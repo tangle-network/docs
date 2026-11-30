@@ -30,14 +30,14 @@ maxNodeVisits: 25                    # optional; loop budget, 1 to 100
 maxRunCostUsd: 5                     # optional; spend cap for one run, at most 10000
 ```
 
-| Field | Rule |
-| --- | --- |
-| `name` | Required. A label for people. |
-| `description` | Optional free text. |
-| `enabled` | Optional, default `true`. A disabled workflow keeps its definition and starts no runs. |
-| `on` | One trigger object (`provider_event`, `schedule` or `webhook`), or a list of 1 to 10. A list means any of them: whichever entry fires, the one `do` body runs once, even when one delivery matches several entries. |
-| `do` | Ordered list of steps, 1 to 50. The cap counts work at run time: a `foreach` counts as its largest fan-out of 50, a `parallel` counts its branches, and a `retry` multiplies its step. |
-| `maxNodeVisits` | Optional, default 25, at most 100. Each entry into a step counts as one visit; a run that exceeds the budget fails with `CYCLE_BUDGET_EXCEEDED`. It matters only for graphs with loops; set it to a small multiple of the rounds you expect. |
+| Field           | Rule                                                                                                                                                                                                                                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`          | Required. A label for people.                                                                                                                                                                                                                                                  |
+| `description`   | Optional free text.                                                                                                                                                                                                                                                            |
+| `enabled`       | Optional, default `true`. A disabled workflow keeps its definition and starts no runs.                                                                                                                                                                                         |
+| `on`            | One trigger object (`provider_event`, `schedule` or `webhook`), or a list of 1 to 10. A list means any of them: whichever entry fires, the one `do` body runs once, even when one delivery matches several entries.                                                            |
+| `do`            | Ordered list of steps, 1 to 50. The cap counts work at run time: a `foreach` counts as its largest fan-out of 50, a `parallel` counts its branches, and a `retry` multiplies its step.                                                                                         |
+| `maxNodeVisits` | Optional, default 25, at most 100. Each entry into a step counts as one visit; a run that exceeds the budget fails with `CYCLE_BUDGET_EXCEEDED`. It matters only for graphs with loops; set it to a small multiple of the rounds you expect.                                   |
 | `maxRunCostUsd` | Optional, a positive number up to 10000. Before each further billable step, the run compares the spend booked so far with the cap and fails with `RUN_COST_CAP_EXCEEDED` once the cap is reached. Without it, the service default applies; with no default the run has no cap. |
 
 Unknown keys are rejected everywhere, so a misspelled field is an error rather than ignored config.
@@ -120,15 +120,15 @@ on:
 
 Common GitHub events and where to read their fields (`trigger.payload` is the raw GitHub webhook body):
 
-| Event | Sub-`actions` | Useful payload paths |
-| --- | --- | --- |
-| `pull_request` | `opened`, `reopened`, `synchronize`, `closed`, `edited`, `ready_for_review`, `converted_to_draft`, `labeled`, `unlabeled` | `pull_request.{number,title,body,draft,head.ref,base.ref,user.login}`, `pull_request.labels[].name`, `label.name` (labeled and unlabeled) |
-| `issues` | `opened`, `edited`, `closed`, `reopened`, `labeled` | `issue.{number,title,body,user.login}` |
-| `issue_comment` | `created`, `edited` | `comment.body`, `issue.number` |
-| `push` | none | `ref`, `before`, `after`, `head_commit.message`, `commits[]` |
-| `release` | `published`, `created` | `release.{tag_name,name,body,html_url}` |
-| `pull_request_review` | `submitted` | `review.{state,body}`, `pull_request.number` |
-| `workflow_run` | `completed` | `workflow_run.{name,conclusion,head_branch,html_url}` |
+| Event                 | Sub-`actions`                                                                                                             | Useful payload paths                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pull_request`        | `opened`, `reopened`, `synchronize`, `closed`, `edited`, `ready_for_review`, `converted_to_draft`, `labeled`, `unlabeled` | `pull_request.{number,title,body,draft,head.ref,base.ref,user.login}`, `pull_request.labels[].name`, `label.name` (labeled and unlabeled) |
+| `issues`              | `opened`, `edited`, `closed`, `reopened`, `labeled`                                                                       | `issue.{number,title,body,user.login}`                                                                                                    |
+| `issue_comment`       | `created`, `edited`                                                                                                       | `comment.body`, `issue.number`                                                                                                            |
+| `push`                | none                                                                                                                      | `ref`, `before`, `after`, `head_commit.message`, `commits[]`                                                                              |
+| `release`             | `published`, `created`                                                                                                    | `release.{tag_name,name,body,html_url}`                                                                                                   |
+| `pull_request_review` | `submitted`                                                                                                               | `review.{state,body}`, `pull_request.number`                                                                                              |
+| `workflow_run`        | `completed`                                                                                                               | `workflow_run.{name,conclusion,head_branch,html_url}`                                                                                     |
 
 Every GitHub payload also carries `repository.full_name` and `repository.owner.login`. GitHub delivers more events than this table lists.
 
@@ -171,21 +171,21 @@ Limits: 256 KiB body, 120 requests a minute per workflow, and a repeat with the 
 
 Each `do` entry is an object with exactly one step kind, plus optional graph fields (`id`, `needs`, `join`) and control fields (`if`, `retry`, `onError`) described below.
 
-| Kind | What it does | Step output |
-| --- | --- | --- |
-| [`agent.run`](#agentrun) | Run an agent in a sandbox, or make one model call with no sandbox | `{ text, usage?, costUsd?, model?, traceRef }`, plus topology keys |
-| [`script.run`](#scriptrun) | Run your TypeScript in a new sandbox | the script's JSON return value |
-| [`sandbox.spawn`](#sandboxspawn) | Start a sandbox with no agent | `{ sandboxId }` |
-| [`sandbox.snapshot`](#sandboxsnapshot-and-resume) | Save a started sandbox's disk | `{ snapshotId }` |
-| [`integration.invoke`](#integrationinvoke) | Call a connected provider | the provider's raw response |
-| [`notify`](#notify) | Post a signed HTTPS request | `{ status }` |
-| [`trace.analyze`](#traceanalyze) | Analyze a saved agent trace | `{ findings, rootCauses, analyzedAt }` |
-| [`decision`](#decision) | Wait for a person to choose | `{ choice, note? }` |
-| [`wait.timer`](#waittimer) | Resume after a delay | `{ waited: true, seconds }` |
-| [`wait.event`](#waitevent) | Resume on a matching event | the delivery's payload |
-| [`workflow.run`](#workflowrun) | Run a child workflow and wait for it | `{ status, steps }` |
-| [`parallel`](#parallel) | Run steps at the same time | `{ branches: [{ status, output }] }` |
-| [`foreach`](#foreach) | Run one step per item of a list | `{ items: [{ status, output }] }` |
+| Kind                                              | What it does                                                      | Step output                                                        |
+| ------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [`agent.run`](#agentrun)                          | Run an agent in a sandbox, or make one model call with no sandbox | `{ text, usage?, costUsd?, model?, traceRef }`, plus topology keys |
+| [`script.run`](#scriptrun)                        | Run your TypeScript in a new sandbox                              | the script's JSON return value                                     |
+| [`sandbox.spawn`](#sandboxspawn)                  | Start a sandbox with no agent                                     | `{ sandboxId }`                                                    |
+| [`sandbox.snapshot`](#sandboxsnapshot-and-resume) | Save a started sandbox's disk                                     | `{ snapshotId }`                                                   |
+| [`integration.invoke`](#integrationinvoke)        | Call a connected provider                                         | the provider's raw response                                        |
+| [`notify`](#notify)                               | Post a signed HTTPS request                                       | `{ status }`                                                       |
+| [`trace.analyze`](#traceanalyze)                  | Analyze a saved agent trace                                       | `{ findings, rootCauses, analyzedAt }`                             |
+| [`decision`](#decision)                           | Wait for a person to choose                                       | `{ choice, note? }`                                                |
+| [`wait.timer`](#waittimer)                        | Resume after a delay                                              | `{ waited: true, seconds }`                                        |
+| [`wait.event`](#waitevent)                        | Resume on a matching event                                        | the delivery's payload                                             |
+| [`workflow.run`](#workflowrun)                    | Run a child workflow and wait for it                              | `{ status, steps }`                                                |
+| [`parallel`](#parallel)                           | Run steps at the same time                                        | `{ branches: [{ status, output }] }`                               |
+| [`foreach`](#foreach)                             | Run one step per item of a list                                   | `{ items: [{ status, output }] }`                                  |
 
 A skipped step's `${steps[N]}` resolves to nothing; later positions do not shift.
 
@@ -235,13 +235,13 @@ Field rules:
 
 `topology` picks how the agent runs:
 
-| Topology | Shape | Rules |
-| --- | --- | --- |
-| omitted | One run in a sandbox; with `source`, a `loop` that repeats until done | The default for repository work. |
-| `single: {}` | One run in a sandbox, with no loop | Turns off the loop default for a `source` step. |
-| `loop: {}` | Repeat the same agent until it reports done | Needs `maxRounds` of 2 or more; each round gets a new sandbox. |
-| `fanout: { models: [...] }` | The same role on 2 to 4 different models at once | Cannot be combined with a top-level `model`. Output adds `{ winner, models: [{ model, text, status }] }`; read `${steps[N].models[k].text}`. |
-| `inference: {}` | One model call, no sandbox | Prompt only: `source`, `skills`, `env`, `connections`, `image`, `size`, `resources`, `fromSnapshot`, `fromSandboxId` and `resume` are rejected. The profile carries only a system prompt; set `model` on the step. |
+| Topology                    | Shape                                                                 | Rules                                                                                                                                                                                                              |
+| --------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| omitted                     | One run in a sandbox; with `source`, a `loop` that repeats until done | The default for repository work.                                                                                                                                                                                   |
+| `single: {}`                | One run in a sandbox, with no loop                                    | Turns off the loop default for a `source` step.                                                                                                                                                                    |
+| `loop: {}`                  | Repeat the same agent until it reports done                           | Needs `maxRounds` of 2 or more; each round gets a new sandbox.                                                                                                                                                     |
+| `fanout: { models: [...] }` | The same role on 2 to 4 different models at once                      | Cannot be combined with a top-level `model`. Output adds `{ winner, models: [{ model, text, status }] }`; read `${steps[N].models[k].text}`.                                                                       |
+| `inference: {}`             | One model call, no sandbox                                            | Prompt only: `source`, `skills`, `env`, `connections`, `image`, `size`, `resources`, `fromSnapshot`, `fromSandboxId` and `resume` are rejected. The profile carries only a system prompt; set `model` on the step. |
 
 Use `inference` for a step whose whole job is turning a prompt into text, such as generating, summarizing or classifying; a sandbox adds compute that step does not use.
 `maxRounds` of 2 or more only makes sense with a loop and is an error anywhere else. A loop's output adds `{ topology: "loop", rounds, gatePassed }`.
@@ -277,13 +277,13 @@ Runs your TypeScript module in a new sandbox, with Node type stripping and no bu
 
 The script lands at `.wf-script/src/index.mts` in the sandbox, and these modules sit read-only one directory above it:
 
-| Import | Purpose |
-| --- | --- |
-| `import { emitFile, readArtifact } from "../artifacts.mjs"` | Save large or binary output as downloadable artifacts and read artifacts back. See [Artifacts](#artifacts-and-state). |
-| `import * as state from "../state.mjs"` | The workflow's key-value store shared across runs. See [State](#artifacts-and-state). |
-| `import { HubClient } from "../hub.mjs"` | Search, describe and call the Tangle Hub actions of your connections. Needs `connections` on the step. |
-| `import { Sandbox } from "../sdk.mjs"` | Start more sandboxes from the script, with the run's `TANGLE_SANDBOX_API_KEY`. `TANGLE_API_KEY` is the Hub key and cannot create sandboxes. |
-| `import { runAgentRounds, createSupervisor, defineStrategy, loopUntil } from "../loops.mjs"` | The agent-runtime loop functions, so one script step can run a whole supervised agent loop. |
+| Import                                                                                       | Purpose                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `import { emitFile, readArtifact } from "../artifacts.mjs"`                                  | Save large or binary output as downloadable artifacts and read artifacts back. See [Artifacts](#artifacts-and-state).                       |
+| `import * as state from "../state.mjs"`                                                      | The workflow's key-value store shared across runs. See [State](#artifacts-and-state).                                                       |
+| `import { HubClient } from "../hub.mjs"`                                                     | Search, describe and call the Tangle Hub actions of your connections. Needs `connections` on the step.                                      |
+| `import { Sandbox } from "../sdk.mjs"`                                                       | Start more sandboxes from the script, with the run's `TANGLE_SANDBOX_API_KEY`. `TANGLE_API_KEY` is the Hub key and cannot create sandboxes. |
+| `import { runAgentRounds, createSupervisor, defineStrategy, loopUntil } from "../loops.mjs"` | The agent-runtime loop functions, so one script step can run a whole supervised agent loop.                                                 |
 
 Return small JSON summaries by value and save reports, CSV files and dumps as artifacts.
 
@@ -814,12 +814,12 @@ do:
 
 `join`, default `all`, decides which dependency outcomes release the step:
 
-| `join` | Releases when | Use for |
-| --- | --- | --- |
-| `all` | every dependency completed successfully | the usual fan-in |
-| `any` | the first dependency completes | either-of fan-in; later completions do nothing |
-| `any_failed` | a dependency fails | an error route; read `${steps.<id>.error}` |
-| `all_done` | every dependency finished, successfully or not | a cleanup step |
+| `join`       | Releases when                                  | Use for                                        |
+| ------------ | ---------------------------------------------- | ---------------------------------------------- |
+| `all`        | every dependency completed successfully        | the usual fan-in                               |
+| `any`        | the first dependency completes                 | either-of fan-in; later completions do nothing |
+| `any_failed` | a dependency fails                             | an error route; read `${steps.<id>.error}`     |
+| `all_done`   | every dependency finished, successfully or not | a cleanup step                                 |
 
 A failed step's output is `{ status: "failed", error }`. A failure goes first to `retry`, then `onError`, then any failure edges; a failure with no step downstream to handle it still fails the run.
 If no dependency can release a step, because every edge is closed or settled without a match, the step is skipped and recorded as skipped.
@@ -874,38 +874,38 @@ Any string value in a step can embed `${...}` expressions, resolved when the ste
 
 ### Roots
 
-| Root | Contents |
-| --- | --- |
-| `trigger` | What started the run. A `provider_event` payload is at `trigger.payload.*`; a webhook body is spread at `trigger.*`; a schedule has no payload. |
-| `steps` | Outputs of steps that ran, by index (`steps[0].text`) or id (`steps.draft.text`). In a loop, `steps.<id>` is the latest visit. |
-| `history` | Graphs only: every visit's output per step, such as `${history.review[0].text}` (from 0) or `${history.review}`, oldest first. Empty in a chain. |
-| `state` | The workflow's shared key-value store: `${state.<key>}`. See [State](#artifacts-and-state). |
-| `item`, `index` | Inside `foreach` only: the current item and its position. |
-| `decision`, `result` | Decision channels only: the question being posted, and what the `notify` call returned, for `handle` maps. |
+| Root                 | Contents                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `trigger`            | What started the run. A `provider_event` payload is at `trigger.payload.*`; a webhook body is spread at `trigger.*`; a schedule has no payload.  |
+| `steps`              | Outputs of steps that ran, by index (`steps[0].text`) or id (`steps.draft.text`). In a loop, `steps.<id>` is the latest visit.                   |
+| `history`            | Graphs only: every visit's output per step, such as `${history.review[0].text}` (from 0) or `${history.review}`, oldest first. Empty in a chain. |
+| `state`              | The workflow's shared key-value store: `${state.<key>}`. See [State](#artifacts-and-state).                                                      |
+| `item`, `index`      | Inside `foreach` only: the current item and its position.                                                                                        |
+| `decision`, `result` | Decision channels only: the question being posted, and what the `notify` call returned, for `handle` maps.                                       |
 
 Paths use dotted segments, `["quoted-key"]`, `[0]` indexes, and one `[]` per path that maps the rest over each list item (`pull_request.labels[].name`).
 A valid path that finds no data resolves to an empty string, with no error, so use each kind's documented fields exactly. Collection functions accept at most 1000 items; a larger list fails the run.
 
 ### String functions
 
-| Function | Result |
-| --- | --- |
-| `truncate(value, n)` | The first `n` characters of the value as a string. |
-| `default(value, "fallback")` | `fallback` when the value is missing or empty. |
-| `upper(value)`, `lower(value)` | Upper or lower case. |
-| `slice(value, start, end)` | A substring. |
-| `join(value, ", ")` | A list joined with a separator. |
+| Function                       | Result                                             |
+| ------------------------------ | -------------------------------------------------- |
+| `truncate(value, n)`           | The first `n` characters of the value as a string. |
+| `default(value, "fallback")`   | `fallback` when the value is missing or empty.     |
+| `upper(value)`, `lower(value)` | Upper or lower case.                               |
+| `slice(value, start, end)`     | A substring.                                       |
+| `join(value, ", ")`            | A list joined with a separator.                    |
 
 ### Collection functions
 
 The first argument is always a path, never a literal or another call:
 
-| Function | Result |
-| --- | --- |
-| `first(path[, n])`, `last(path[, n])` | The first or last item, or the first or last `n`, up to 20. |
-| `pluck(path, "field")` | One field from each object in a list. |
-| `pick(path, "a", "b")` | An object with only the named fields. |
-| `sortBy(path, "field")` | A stable sorted copy: numbers first, then strings, nulls last. |
+| Function                              | Result                                                         |
+| ------------------------------------- | -------------------------------------------------------------- |
+| `first(path[, n])`, `last(path[, n])` | The first or last item, or the first or last `n`, up to 20.    |
+| `pluck(path, "field")`                | One field from each object in a list.                          |
+| `pick(path, "a", "b")`                | An object with only the named fields.                          |
+| `sortBy(path, "field")`               | A stable sorted copy: numbers first, then strings, nulls last. |
 
 Calls do not nest, so `${join(pluck(trigger.payload.pull_request.labels, "name"), ", ")}` is rejected. Write `${join(trigger.payload.pull_request.labels[].name, ", ")}` instead, or use `pluck` in a `script.run`.
 
@@ -924,25 +924,25 @@ when:
         - { path: trigger.payload.pull_request.title, op: contains, value: "[agent]" }
 ```
 
-| Op | Meaning | Notes |
-| --- | --- | --- |
-| `eq`, `neq` | Deep equality, inequality | `neq` is false when the field is missing. |
-| `gt`, `gte`, `lt`, `lte` | Ordered comparison | Numbers with numbers, strings with strings; mixed types are false. |
-| `in` | Membership | `value` is a list of up to 100 scalars. |
-| `contains` | List membership or substring | The value must be a list or a string. |
-| `exists` | Field present | No `value`. An empty projection is not present. |
-| `truthy` | Field truthy | No `value`. A `[]` path needs at least one truthy item. |
+| Op                       | Meaning                      | Notes                                                              |
+| ------------------------ | ---------------------------- | ------------------------------------------------------------------ |
+| `eq`, `neq`              | Deep equality, inequality    | `neq` is false when the field is missing.                          |
+| `gt`, `gte`, `lt`, `lte` | Ordered comparison           | Numbers with numbers, strings with strings; mixed types are false. |
+| `in`                     | Membership                   | `value` is a list of up to 100 scalars.                            |
+| `contains`               | List membership or substring | The value must be a list or a string.                              |
+| `exists`                 | Field present                | No `value`. An empty projection is not present.                    |
+| `truthy`                 | Field truthy                 | No `value`. A `[]` path needs at least one truthy item.            |
 
 There is no regex operator. A condition has at most 40 nodes and 6 levels.
 
 What each condition can read:
 
-| Condition | Reads |
-| --- | --- |
-| Trigger `when` | `trigger.payload.*` |
-| Step `if` | `trigger.*` and the steps the step is certain to run after, by id or index |
-| `needs[].when` | `trigger.*` and any step, by id or index |
-| `wait.event` and `decision` `match` | The delivery (`trigger.*`) only; put step data in `value` |
+| Condition                           | Reads                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| Trigger `when`                      | `trigger.payload.*`                                                        |
+| Step `if`                           | `trigger.*` and the steps the step is certain to run after, by id or index |
+| `needs[].when`                      | `trigger.*` and any step, by id or index                                   |
+| `wait.event` and `decision` `match` | The delivery (`trigger.*`) only; put step data in `value`                  |
 
 ## Artifacts and state
 
@@ -976,13 +976,13 @@ source: |
   }
 ```
 
-| Call | Result |
-| --- | --- |
-| `state.get(key)` | The value, or `undefined` |
-| `state.set(key, value)` | Stores any JSON up to 64 KiB and returns the new version |
-| `state.getEntry(key)` | `{ value, version }` |
+| Call                                     | Result                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `state.get(key)`                         | The value, or `undefined`                                                                               |
+| `state.set(key, value)`                  | Stores any JSON up to 64 KiB and returns the new version                                                |
+| `state.getEntry(key)`                    | `{ value, version }`                                                                                    |
 | `state.cas(key, expectedVersion, value)` | Sets only if the version still matches; throws `KV_VERSION_CONFLICT` otherwise, so read again and retry |
-| `state.delete(key)` | Removes the key |
+| `state.delete(key)`                      | Removes the key                                                                                         |
 
 A workflow holds at most 1000 keys. Any step can read state as `${state.<key>}`.
 A run that waits and resumes reads the value at resume time, not the value when it started waiting; to keep a value from before the wait, put it in a step output.
@@ -1004,26 +1004,26 @@ tangle workflows update <id> wf.yml --note "tighter prompt"
 
 ## Limits
 
-| What | Limit |
-| --- | --- |
-| Steps per workflow | 50, counted at run time |
-| `maxNodeVisits` | default 25, at most 100 |
-| `maxRunCostUsd` | at most 10000 |
-| `parallel` branches | 16; concurrency default 4, at most 8 |
-| `foreach` items | 50; concurrency default 4, at most 8 |
-| `agent.run` | prompt 8192 characters as written (100,000 expanded); `maxRounds` 1 to 10; `timeout` 1 second to 1 hour, default 10 minutes |
-| `fanout` models | 2 to 4, all different |
-| `script.run` | source 32 KiB; timeout default 120 seconds, at most 600 |
-| `decision` | 2 to 20 options; at most 5 notify targets and 25 approvers; timeout at most 30 days |
-| `wait.timer`, `wait.event` | at most 30 days |
-| `workflow.run` depth | 8 |
-| `retry` | 2 to 5 attempts; delay at most 30 seconds |
-| Condition | at most 40 nodes and 6 levels |
-| Collection functions | at most 1000 items; `first` and `last` at most 20 |
-| One expression | at most 1024 characters |
-| Artifacts | 25 MB each, 20 per run; step logs inline up to 64 KiB |
-| State | values up to 64 KiB, at most 1000 keys |
-| Webhook trigger | 256 KiB body, 120 requests a minute |
+| What                       | Limit                                                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Steps per workflow         | 50, counted at run time                                                                                                     |
+| `maxNodeVisits`            | default 25, at most 100                                                                                                     |
+| `maxRunCostUsd`            | at most 10000                                                                                                               |
+| `parallel` branches        | 16; concurrency default 4, at most 8                                                                                        |
+| `foreach` items            | 50; concurrency default 4, at most 8                                                                                        |
+| `agent.run`                | prompt 8192 characters as written (100,000 expanded); `maxRounds` 1 to 10; `timeout` 1 second to 1 hour, default 10 minutes |
+| `fanout` models            | 2 to 4, all different                                                                                                       |
+| `script.run`               | source 32 KiB; timeout default 120 seconds, at most 600                                                                     |
+| `decision`                 | 2 to 20 options; at most 5 notify targets and 25 approvers; timeout at most 30 days                                         |
+| `wait.timer`, `wait.event` | at most 30 days                                                                                                             |
+| `workflow.run` depth       | 8                                                                                                                           |
+| `retry`                    | 2 to 5 attempts; delay at most 30 seconds                                                                                   |
+| Condition                  | at most 40 nodes and 6 levels                                                                                               |
+| Collection functions       | at most 1000 items; `first` and `last` at most 20                                                                           |
+| One expression             | at most 1024 characters                                                                                                     |
+| Artifacts                  | 25 MB each, 20 per run; step logs inline up to 64 KiB                                                                       |
+| State                      | values up to 64 KiB, at most 1000 keys                                                                                      |
+| Webhook trigger            | 256 KiB body, 120 requests a minute                                                                                         |
 
 ## Next
 
