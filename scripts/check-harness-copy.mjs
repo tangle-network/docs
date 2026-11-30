@@ -23,7 +23,9 @@ for (const [line, checked] of [
   ["- `--model` forces the opencode backend.", true],
 ]) {
   if (namesOpenCode(line) !== checked) {
-    console.error(`check-harness-copy fixture failed: ${JSON.stringify(line)} should ${checked ? "" : "not "}be checked`);
+    console.error(
+      `check-harness-copy fixture failed: ${JSON.stringify(line)} should ${checked ? "" : "not "}be checked`,
+    );
     process.exit(2);
   }
 }
