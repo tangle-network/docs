@@ -81,7 +81,7 @@ tangle agent prompt <idOrMessage> [message] [options]
 | `-t, --timeout <ms>` | `300000` | Timeout in milliseconds |
 | `--stream` |  | Stream response in real-time |
 | `--interactive` |  | Spawn the coding agent's interactive TUI in the sandbox, inject this prompt, and print a link to watch + drive the live session in the browser (omit for the default headless run) |
-| `--harness <name>` |  | Coding agent that executes this run (claude-code, codex, kimi-code, opencode, pi, amp, hermes). Defaults to the sandbox's configured backend. The box ships all coding agents, so this is a per-run choice. |
+| `--harness <name>` |  | Coding agent that executes this run: claude-code (Claude Code), codex (Codex), kimi-code (Kimi Code), opencode (OpenCode), pi (Pi), amp (AMP) or hermes (Hermes). Defaults to the sandbox's configured backend. The box ships all coding agents, so this is a per-run choice. |
 | `--profile <source>` |  | Agent profile to run: a local JSON path, an https URL, or github:`<owner>`/`<repo>`/`<path>`[@`<ref>`] |
 | `--skills <ref...>` |  | Attach skills (repeatable): a local file path, or github:`<owner>`/`<repo>`/`<path>`[@`<ref>`] to pull from a repo |
 | `--tools <ref...>` |  | Attach tools (repeatable): a local file path, or github:`<owner>`/`<repo>`/`<path>`[@`<ref>`] |
@@ -101,7 +101,7 @@ tangle agent prompt my-box "Summarize the README" --stream
 - One positional is the prompt and the sandbox comes from `--box`, TANGLE_SANDBOX or `tangle use`; two positionals are `<id>` `<message>`.
 - `--profile` here is an AgentProfile source (path, https URL or github:owner/repo/path@ref), not a credential profile.
 - `--timeout` defaults to 300000 ms.
-- `--harness` picks the coding agent for this run; the help lists claude-code, codex, kimi-code, opencode, pi, amp, hermes.
+- `--harness` picks the coding agent for this run; the help lists claude-code (Claude Code), codex (Codex), kimi-code (Kimi Code), opencode (OpenCode), pi (Pi), amp (AMP), hermes (Hermes).
 - `--connection` grants Hub connections as MCP tools: `<connection>`:`<cap1>`,`<cap2>`, `<connection>`:* or *:*; `--allow-writes` pre-approves write actions of each named connection and refuses the *:* wildcard.
 - A non-successful result exits 1 with guidance: blocked_on_approval prints `tangle hub approvals approve <id>`; awaiting_question suggests re-running with `--interactive`.
 - `--json` (blocking) prints the SDK prompt result; `--json` `--stream` prints one final document with the outcome, response, tokenUsage and durationMs.
@@ -522,7 +522,7 @@ tangle fleet run [prompt] [options]
 | `--keep` |  | Keep the fleet after the run instead of deleting it |
 
 - `--agents` is required: a count, or a JSON file of agent specs; a count needs the [prompt] argument.
-- `--model` forces the opencode backend for every agent.
+- `--model` forces the opencode backend for every agent, in place of any coding agent its spec names, such as Claude Code or Codex.
 - The fleet is deleted even when the run fails, unless `--keep`.
 - Exits 1 when any agent did not complete; `--json` prints `{fleetId, createMs, sandboxes, results, spend, deleted}`.
 
@@ -645,7 +645,7 @@ tangle supervise <task> [options]
 
 | Flag | Default | Description |
 | --- | --- | --- |
-| `--harness <name>` | `claude-code` | Worker coding agent (claude-code \| opencode \| codex \| kimi-code \| prime) |
+| `--harness <name>` | `claude-code` | Worker coding agent: claude-code (Claude Code) \| opencode (OpenCode) \| codex (Codex) \| kimi-code (Kimi Code) \| prime |
 | `--model <id>` |  | Model for the supervisor + workers |
 | `--max-tokens <n>` | `200000` | Conserved token budget for the whole run |
 | `--max-iterations <n>` | `50` | Conserved iteration budget for the whole run |
@@ -659,7 +659,7 @@ tangle supervise "Add input validation to POST /users" --harness opencode --max-
 
 - The supervisor itself calls the Tangle router (TANGLE_ROUTER_URL overrides it) with your key.
 - `--model` must name a provider, e.g. google/`<model>`.
-- `--harness` accepts claude-code, opencode, codex, kimi-code, prime.
+- `--harness` accepts claude-code (Claude Code), opencode (OpenCode), codex (Codex), kimi-code (Kimi Code) and prime.
 
 ## Agent graphs
 
