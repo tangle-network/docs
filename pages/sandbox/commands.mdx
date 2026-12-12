@@ -112,6 +112,58 @@ tangle exec my-project --cwd /home/agent/app --env CI=true -- npm test
 tangle exec my-project -- 'cd app && npm ci && npm test'
 ```
 
+## Install Debian packages for a build
+
+If a build needs `apt-get`, run it in a private Debian container inside a Firecracker sandbox. The ordinary sandbox shell runs without sudo. Inside the container, root maps to your unprivileged sandbox user.
+
+This example installs `jq` and writes its version to a file. `--workspace` mounts the sandbox’s `project` directory at `/workspace` in the container, so a second command can read the file after the container exits.
+
+{/* sandbox-proof: run */}
+
+```ts
+import assert from "node:assert/strict";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const apiKey = process.env.TANGLE_API_KEY;
+if (!apiKey) throw new Error("Set TANGLE_API_KEY first");
+const client = new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" });
+const box = await client.create({
+  agent: false,
+  runtime: "firecracker",
+  ownerContext: "isolated",
+  maxLifetimeSeconds: 300,
+  egressPolicy: {
+    mode: "strict",
+    allowDomains: [
+      "auth.docker.io", "registry-1.docker.io", "production.cloudflare.docker.com",
+      "production.cloudfront.docker.com",
+      "docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
+      "deb.debian.org", "security.debian.org", "cdn-fastly.deb.debian.org",
+    ],
+  },
+});
+try {
+  const image = "docker.io/library/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
+  const build = await box.exec(`
+    mkdir project &&
+    tangle-oci-run --workspace "$PWD/project" ${image} sh -ec '
+      apt-get -o APT::Update::Error-Mode=any update -qq
+      apt-get install -y -qq jq
+      jq --version > version.txt
+    '
+  `, { timeoutMs: 180_000 });
+  assert.equal(build.exitCode, 0, build.stderr || build.stdout);
+  const result = await box.exec("cat project/version.txt");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /^jq-\d/);
+  console.log(result.stdout.trim());
+} finally {
+  await box.delete();
+}
+```
+
+Each `tangle-oci-run` call pulls a digest-pinned image and discards the container when the command ends. Run the install and the build in the same call. The image layers use workspace disk space while the command runs. The [network policy](/sandbox/egress) must allow both the registry and the package sources.
+
 ## Run code in a kernel
 
 `runCode` runs source in a long-lived kernel for `python`, `node`, `typescript` or `bash`. Variables persist across calls that share a `sessionId` and language.
