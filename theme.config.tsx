@@ -117,6 +117,13 @@ const theme: DocsThemeConfig = {
     component: Navigation,
     extraContent: (
       <>
+        {/* The same "Sign in" as the tangle.tools and Sandbox headers, to the same page. */}
+        <a
+          href="https://sandbox.tangle.tools/login"
+          className="whitespace-nowrap px-2 text-sm font-medium text-gray-700 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+        >
+          Sign in
+        </a>
         <HelpDiscordBtn className="hidden xs:inline-block" />
         <ThemeSwitch
           lite
