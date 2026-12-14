@@ -112,6 +112,106 @@ tangle exec my-project --cwd /home/agent/app --env CI=true -- npm test
 tangle exec my-project -- 'cd app && npm ci && npm test'
 ```
 
+## Install Debian packages for a build
+
+If a build needs `apt-get`, run it in a private Debian container inside a Firecracker sandbox. The ordinary sandbox shell runs without sudo. Inside the container, root maps to your unprivileged sandbox user.
+
+This example installs `jq` and writes its version to a file. `--workspace` mounts the sandbox’s `project` directory at `/workspace` in the container, so a second command can read the file after the container exits.
+
+{/* sandbox-proof: run */}
+
+```ts copy
+import assert from "node:assert/strict";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const apiKey = process.env.TANGLE_API_KEY;
+if (!apiKey) throw new Error("Set TANGLE_API_KEY first");
+const client = new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" });
+const box = await client.create({
+  agent: false,
+  runtime: "firecracker",
+  ownerContext: "isolated",
+  maxLifetimeSeconds: 300,
+  egressPolicy: {
+    mode: "strict",
+    allowDomains: [
+      "auth.docker.io", "registry-1.docker.io", "production.cloudflare.docker.com",
+      "production.cloudfront.docker.com",
+      "docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com",
+      "deb.debian.org", "security.debian.org", "cdn-fastly.deb.debian.org",
+    ],
+  },
+});
+try {
+  const image = "docker.io/library/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
+  const build = await box.exec(`
+    mkdir project &&
+    tangle-oci-run --workspace "$PWD/project" ${image} sh -ec '
+      apt-get -o APT::Update::Error-Mode=any update -qq
+      apt-get install -y -qq jq
+      jq --version > version.txt
+    '
+  `, { timeoutMs: 180_000 });
+  assert.equal(build.exitCode, 0, build.stderr || build.stdout);
+  const result = await box.exec("cat project/version.txt");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /^jq-\d/);
+  console.log(result.stdout.trim());
+} finally {
+  await box.delete();
+}
+```
+
+This example pulls Debian for each build. Its image layers use workspace disk space until the command ends. Run the install and the build in the same call, since the container is discarded on exit. The [network policy](/sandbox/egress) must allow both the registry and the package sources.
+
+## Build without pulling an image
+
+For a build that needs Node.js, Python or a C compiler, you can skip the registry download. This example compiles and runs a C program without allowing outbound domains. The second command reads `hello from C` from the project after the build container exits.
+
+Use the two digests together. The first selects a Firecracker environment with the tools installed. The second tells `tangle-oci-run --offline` which image to start. A different image digest fails instead of triggering a download.
+
+{/* sandbox-proof: run */}
+
+```ts copy
+import assert from "node:assert/strict";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const apiKey = process.env.TANGLE_API_KEY;
+if (!apiKey) throw new Error("Set TANGLE_API_KEY first");
+const client = new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" });
+const guest = "ghcr.io/tangle-network/agent-thin@sha256:675879a81c6ba30a113f04b193d1afca51bbf35e2b8576ac29e62f78d25bc683";
+const image = "ghcr.io/tangle-network/sandbox-ci-node@sha256:b4450c23bce1c7bc9f7908213101fe34b565338a248a31beb2f4344205088c1a";
+const box = await client.create({
+  runtime: "firecracker",
+  environment: guest,
+  agent: false,
+  ownerContext: "isolated",
+  resources: { cpuCores: 2, memoryMB: 4096 },
+  maxLifetimeSeconds: 120,
+  egressPolicy: { mode: "strict", allowDomains: [] },
+});
+try {
+  const build = await box.exec(`
+    mkdir project &&
+    echo '#include <stdio.h>' > project/hello.c &&
+    echo 'int main(void) { puts("hello from C"); }' >> project/hello.c &&
+    tangle-oci-run --offline --workspace "$PWD/project" ${image} sh -ec '
+      cc hello.c -o /tmp/hello
+      /tmp/hello > result.txt
+    '
+  `, { timeoutMs: 60_000 });
+  assert.equal(build.exitCode, 0, build.stderr || build.stdout);
+  const result = await box.exec("cat project/result.txt");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.trim(), "hello from C");
+  console.log(result.stdout.trim());
+} finally {
+  await box.delete();
+}
+```
+
+`--offline` skips the image pull. If your build downloads source code or packages, allow those domains in the sandbox’s [network policy](/sandbox/egress).
+
 ## Run code in a kernel
 
 `runCode` runs source in a long-lived kernel for `python`, `node`, `typescript` or `bash`. Variables persist across calls that share a `sessionId` and language.
