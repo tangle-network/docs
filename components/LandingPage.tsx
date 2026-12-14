@@ -30,7 +30,7 @@ const LandingPage = () => {
       </h1>
       <p className="mt-6 max-w-3xl text-lg leading-relaxed text-gray-700 dark:text-gray-300">
         One key. One bill. Compute sandboxes, model inference, and the platform
-        that binds them — on any cloud.
+        that binds them.
       </p>
 
       <section className="mt-16" aria-labelledby="start-here">
