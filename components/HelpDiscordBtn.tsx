@@ -2,7 +2,7 @@ import React from "react";
 
 const HelpDiscordBtn: React.FC<{ className?: string }> = ({ className }) => {
   return (
-    <a href="https://discord.com/invite/cv8EfJu3Tn" className={className}>
+    <a href="https://discord.com/invite/cv8EfJu3Tn" className={className} aria-label="Tangle Discord">
       <div className="flex items-center justify-center">
         <button className="flex items-center px-3 py-1 text-sm font-medium text-gray-800 bg-white border border-gray-300 rounded-md shadow-md h-7 hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-700">
           <svg
@@ -22,7 +22,7 @@ const HelpDiscordBtn: React.FC<{ className?: string }> = ({ className }) => {
               />
             </g>
           </svg>
-          <span className="hidden text-xs lg:inline lg:text-sm">Join</span>
+          <span className="hidden text-xs lg:inline lg:text-sm">Discord</span>
         </button>
       </div>
     </a>
