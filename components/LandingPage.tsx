@@ -15,10 +15,10 @@ const startingPoints = [
     href: "/gateway",
   },
   {
-    name: "Platform",
+    name: "Intelligence",
     state: "Live service",
-    description: "One account, one API key, one balance behind every product.",
-    href: "/platform",
+    description: "Hosted trace analysis for inspecting agent runs.",
+    href: "https://intelligence.tangle.tools/",
   },
 ];
 
@@ -61,6 +61,17 @@ const LandingPage = () => {
             </li>
           ))}
         </ul>
+        {/* The same three live services tangle.tools names; Platform is the account layer under them. */}
+        <p className="mt-4 text-gray-700 dark:text-gray-300">
+          All three run on{" "}
+          <a
+            href="/platform"
+            className="text-blue-700 underline underline-offset-4 dark:text-blue-300"
+          >
+            Platform
+          </a>
+          : one account, one API key and one balance.
+        </p>
       </section>
 
       <section className="mt-10 max-w-3xl">
