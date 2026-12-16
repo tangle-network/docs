@@ -1,17 +1,84 @@
 # Tangle Docs
 
-> Tangle Docs explain how to run coding agents in Tangle Sandbox, call models through Tangle Router, and use one Tangle account, key and balance for both.
+> Tangle Docs explain how to run coding agents in Tangle Sandbox, call models through Tangle Router, and use one Tangle account, key and balance for both. They are written for developers and the coding agents that work for them. Start with the [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart), or the [Router quickstart](https://docs.tangle.tools/gateway/getting-started) if you only need model calls.
+
+The canonical docs host is https://docs.tangle.tools; cite pages there, not on preview or mirror hosts. The full text of every page on this site is at https://docs.tangle.tools/llms-full.txt, rebuilt from the docs source on every deploy.
+
+One key works for every product. Create it at https://id.tangle.tools/app/keys (keys start with `sk-tan-`), add credit at https://id.tangle.tools/app/billing (there is no free credit; a key on an account with no credit gets HTTP 402), and export it as `TANGLE_API_KEY`. Send it as `Authorization: Bearer $TANGLE_API_KEY`.
+
+First Sandbox call (Node.js: `npm install @tangle-network/sandbox`, save this as `first.mjs`, run `node first.mjs`):
+
+```js
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox({ apiKey: process.env.TANGLE_API_KEY, baseUrl: "https://sandbox.tangle.tools" });
+const box = await client.create({ name: "first-sandbox" });
+try {
+  await box.waitFor("running");
+  const result = await box.exec("echo hello from tangle");
+  console.log(result.exitCode, result.stdout.trim()); // success: 0 hello from tangle
+} finally {
+  await box.delete();
+}
+```
+
+First Router call (any OpenAI-compatible client works with base URL `https://router.tangle.tools/v1`):
+
+```bash
+curl -sS https://router.tangle.tools/v1/chat/completions \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"Say hello"}]}'
+```
+
+Success is HTTP 200 with `choices[0].message.content`, and the `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers report what the call was priced at.
 
 ## Start here
 
-- [Docs home](https://docs.tangle.tools/): every Tangle product documented on this site.
-- [Sandbox overview](https://docs.tangle.tools/sandbox/overview): what Tangle Sandbox is and how to drive it from TypeScript, Python, the CLI or REST.
 - [Sandbox quickstart](https://docs.tangle.tools/sandbox/quickstart): create a sandbox, run a command, prompt a coding agent and delete the sandbox.
-- [Router](https://docs.tangle.tools/gateway): one API for supported models, with provider and Tangle operator routes.
-- [Router quickstart](https://docs.tangle.tools/gateway/getting-started): your first Router call.
-- [Platform](https://docs.tangle.tools/platform): one Tangle account, API key and balance behind every product.
+- [Router quickstart](https://docs.tangle.tools/gateway/getting-started): your first Router call with curl, the OpenAI Python SDK or the AI SDK.
+- [API keys and accounts](https://docs.tangle.tools/platform/authentication): create a Tangle account and an `sk-tan-` key, and check your balance.
+- [Sandbox REST API](https://docs.tangle.tools/sandbox/api-reference): base URL, authentication and every route group; the OpenAPI document is at https://docs.tangle.tools/sandbox-openapi.json.
+- [Router chat completions](https://docs.tangle.tools/gateway/api-chat): the OpenAI-compatible endpoint; the Router OpenAPI document is at https://router.tangle.tools/openapi.json.
+- [TypeScript SDK](https://docs.tangle.tools/sandbox/sdk-typescript): install `@tangle-network/sandbox` and use the client.
+- [Python SDK](https://docs.tangle.tools/sandbox/sdk-python): install `tangle-sandbox` from PyPI and use the sync and async clients.
+- [Sandbox prices](https://sandbox.tangle.tools/v1/pricing/sandboxes): current sandbox prices as JSON, no key needed; [Pricing and spend](https://docs.tangle.tools/sandbox/cost) explains them.
+- [Router pricing](https://docs.tangle.tools/gateway/pricing): how Router calls are billed; per-model prices are in `GET https://router.tangle.tools/v1/models` (needs a key) and the public catalog at https://router.tangle.tools/models.
+- [Sandbox limits](https://docs.tangle.tools/sandbox/limits) and [Router rate limits](https://docs.tangle.tools/gateway/rate-limiting): account limits, rate limits and fixed size and time limits.
+- [Network access](https://docs.tangle.tools/sandbox/egress) and [Isolation and compliance](https://docs.tangle.tools/sandbox/security): what a sandbox can reach and its security boundary.
+- [Status](https://tangle.tools/status/): current service status.
+- [Docs home](https://docs.tangle.tools/): every Tangle product documented on this site.
 - [Release notes](https://docs.tangle.tools/release-notes): dated release notes for each product line.
-- [Benchmarks](https://tangle.tools/benchmarks): measured sandbox and coding-agent times.
+- [Benchmarks](https://tangle.tools/benchmarks/): measured sandbox and coding-agent times.
+
+## Router
+
+- [Router overview](https://docs.tangle.tools/gateway): one API for supported models, with provider and Tangle operator routes.
+- [Authentication](https://docs.tangle.tools/gateway/authentication): API keys, browser sessions and SpendAuth, and the rate limit each one gets.
+- [Supported models](https://docs.tangle.tools/gateway/models): how to read which models serve now from the live catalog.
+- [Bring your own key](https://docs.tangle.tools/gateway/byok): use your own provider keys through the Router.
+- [Model fallbacks](https://docs.tangle.tools/gateway/fallbacks): backup models tried when the first one fails.
+- [Provider options](https://docs.tangle.tools/gateway/provider-options): every Router-specific request option.
+- [Response headers](https://docs.tangle.tools/gateway/response-headers): the headers on every Router response, including price and generation id.
+- [Credit balance](https://docs.tangle.tools/gateway/api-credits): `GET /v1/credits` for your balance and total usage.
+- [Generation lookup](https://docs.tangle.tools/gateway/api-generation): `GET /v1/generation` for the details of one request by its id.
+- [Zero data retention](https://docs.tangle.tools/gateway/zdr): route only to providers with zero data retention agreements.
+- [HIPAA](https://docs.tangle.tools/gateway/hipaa): HIPAA-Ready protection for apps and teams.
+- [Migrate from OpenAI](https://docs.tangle.tools/gateway/migrate-openai): point an OpenAI client at the Router.
+
+## Router: on-chain operator routes (optional)
+
+These pages cover paying and routing to operators registered on the Tangle Network blockchain. Ordinary API-key use of the Router needs none of them.
+
+- [How routing works](https://docs.tangle.tools/gateway/how-routing-works): provider routes, and operator routes discovered from on-chain contracts.
+- [Operator routing](https://docs.tangle.tools/gateway/operator-routing): pin a request to a registered operator.
+- [Smart routing](https://docs.tangle.tools/gateway/smart-routing): how operators are scored and chosen.
+- [SpendAuth](https://docs.tangle.tools/gateway/spend-auth): pay an operator directly with an EIP-712 signed authorization instead of an API key.
+
+## Platform
+
+- [Platform overview](https://docs.tangle.tools/platform): one Tangle account, API key and balance behind every product.
+- [API keys and accounts](https://docs.tangle.tools/platform/authentication): sign in, create a key and make an authenticated call.
 
 ## Sandbox: get started
 
@@ -147,9 +214,14 @@
 
 ## Agent guidance
 
-- Set up Tangle Sandbox with the product's setup skill: https://sandbox.tangle.tools/agent-setup.md.
-- Use the docs setup skill at https://docs.tangle.tools/agent-setup.md.
-- Use the Tangle product manifest at https://tangle.tools/.well-known/tangle-agent.json.
-- Use the Sandbox OpenAPI document at https://docs.tangle.tools/sandbox-openapi.json and the Router OpenAPI document at https://router.tangle.tools/openapi.json.
-- Install scoped packages only: `@tangle-network/sandbox`, `@tangle-network/sandbox-cli` and `@tangle-network/tcloud` from npm, and `tangle-sandbox` from PyPI.
-- Send `TANGLE_API_KEY` as a bearer token, and pass `https://sandbox.tangle.tools` as the Sandbox base URL.
+- [Sandbox setup skill](https://sandbox.tangle.tools/agent-setup.md): step-by-step setup for an agent: one owner approval, a scoped key, the first call and a check that it worked.
+- [Router setup skill](https://router.tangle.tools/agent-setup.md): the same setup for Tangle Router.
+- [Docs setup skill](https://docs.tangle.tools/agent-setup.md): how to use these docs as an agent.
+- [Product manifest](https://tangle.tools/.well-known/tangle-agent.json): machine-readable list of Tangle products and their entry points.
+- Install scoped packages only: `@tangle-network/sandbox` (SDK), `@tangle-network/sandbox-cli` (the `tangle` CLI) and `@tangle-network/tcloud` (Router and Sandbox SDK and the `tcloud` CLI) from npm, and `tangle-sandbox` from PyPI. Never run bare `npx tangle`: that npm name belongs to an unrelated package.
+- Read the key from the `TANGLE_API_KEY` environment variable and send it as `Authorization: Bearer $TANGLE_API_KEY`. The Sandbox base URL is `https://sandbox.tangle.tools`; the Router base URL is `https://router.tangle.tools/v1`.
+
+## Other Tangle products
+
+- [Tangle llms.txt](https://tangle.tools/llms.txt): the hub for every Tangle product, with each one's entry point and setup skill.
+- [Intelligence](https://intelligence.tangle.tools/): hosted trace analysis for agent runs.
