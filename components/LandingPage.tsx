@@ -104,7 +104,10 @@ const LandingPage = () => (
           such as Claude Code or Codex in a sandbox.
         </li>
         <li>
-          <a href="/sandbox/snapshots#branch-a-running-sandbox" className={link}>
+          <a
+            href="/sandbox/snapshots#branch-a-running-sandbox"
+            className={link}
+          >
             Try two changes in parallel
           </a>{" "}
           by giving each agent a copy of the same workspace.
