@@ -1,82 +1,97 @@
 ---
 title: Getting Started
-description: Make your first inference request through Tangle Inference in 2 minutes.
+description: Extract an order ID from a support message and check the cost of the request.
 ---
 
 # Your first inference request
 
+Ask a model to find the order ID in a customer message. Check the answer against `TR-48213`, then look up the charge.
+
+[Open the working example](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-start&utm_medium=referral&utm_campaign=first-request#make-your-first-request) to see a model and its current rates. Each run of this example spends prepaid credit.
+
 ## 1. Add credit and get an API key
 
-There is no free tier: a request with your key is paid from your account's credit.
-
-1. Sign up at [id.tangle.tools](https://id.tangle.tools) and verify your email.
-2. Add a card and credit at [id.tangle.tools/app/billing](https://id.tangle.tools/app/billing). Per-model rates are in [`GET /v1/models`](/gateway/models); see [Credits & Pricing](/gateway/pricing).
-3. Create an API key at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys). Keys start with `sk-tan-`.
-
-A key on an account without credit gets 402 `payment_required`.
+1. [Create a Tangle account](https://id.tangle.tools/login?mode=signup) or sign in.
+2. [Add credit](https://id.tangle.tools/app/billing) for the request. If a paid request returns `402 payment_required`, [check your balance](/gateway/pricing).
+3. [Create an API key](https://id.tangle.tools/app/keys). Store it in the `TANGLE_API_KEY` environment variable on your server. Keep it out of browser code and source control.
+4. Set the `TANGLE_MODEL` environment variable to the model ID in the example or one from the [catalog](https://router.tangle.tools/models).
 
 ## 2. Make a request
 
+Choose one example. Each sends a separate request.
+
 ### curl
 
+This command uses `jq` to format the request and display the order ID and cost. The response headers include the generation ID.
+
 ```bash
-curl -X POST "https://router.tangle.tools/v1/chat/completions" \
-  -H "Authorization: Bearer sk-tan-YOUR_KEY" \
+jq -n --arg model "${TANGLE_MODEL:?Set TANGLE_MODEL}" '{
+  model: $model,
+  messages: [
+    {role: "system", content: "Reply with only the order ID in the message."},
+    {role: "user", content: "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement."}
+  ]
+}' | curl -sS --fail-with-body https://router.tangle.tools/v1/chat/completions \
+  -H "Authorization: Bearer ${TANGLE_API_KEY:?Set TANGLE_API_KEY}" \
   -H "Content-Type: application/json" \
-  -d '{
-    "model": "openai/gpt-4o-mini",
-    "messages": [{"role": "user", "content": "What is Tangle?"}],
-    "stream": false
-  }'
+  --dump-header /dev/stderr --data-binary @- |
+  jq 'if .error then .error else {order_id: .choices[0].message.content, cost_usd: .usage.cost} end'
 ```
 
 ### Python (OpenAI SDK)
 
 ```python
+import os
 from openai import OpenAI
 
 client = OpenAI(
-    api_key="sk-tan-YOUR_KEY",
-    base_url="https://router.tangle.tools/v1"
+    api_key=os.environ["TANGLE_API_KEY"],
+    base_url="https://router.tangle.tools/v1",
 )
 
 response = client.chat.completions.create(
-    model="openai/gpt-4o-mini",
-    messages=[{"role": "user", "content": "What is Tangle?"}]
+    model=os.environ["TANGLE_MODEL"],
+    messages=[
+        {"role": "system", "content": "Reply with only the order ID in the message."},
+        {"role": "user", "content": "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement."},
+    ],
 )
 print(response.choices[0].message.content)
+print(getattr(response.usage, "cost", None))
 ```
 
 ### TypeScript (AI SDK)
 
+Use the [chat model](https://ai-sdk.dev/providers/ai-sdk-providers/openai) for Router’s chat completions endpoint.
+
 ```typescript
-import { generateText } from 'ai'
-import { createOpenAI } from '@ai-sdk/openai'
+import { createOpenAI } from "@ai-sdk/openai";
+import { generateText } from "ai";
+
+const { TANGLE_API_KEY, TANGLE_MODEL } = process.env;
+if (!TANGLE_API_KEY || !TANGLE_MODEL) {
+  throw new Error("Set TANGLE_API_KEY and TANGLE_MODEL");
+}
 
 const tangle = createOpenAI({
-  apiKey: 'sk-tan-YOUR_KEY',
-  baseURL: 'https://router.tangle.tools/v1',
-})
+  apiKey: TANGLE_API_KEY,
+  baseURL: "https://router.tangle.tools/v1",
+});
 
 const { text } = await generateText({
-  model: tangle('openai/gpt-4o-mini'),
-  prompt: 'What is Tangle?',
-})
+  model: tangle.chat(TANGLE_MODEL),
+  system: "Reply with only the order ID in the message.",
+  prompt:
+    "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement.",
+});
+console.log(text);
 ```
+
+To print the charge as well, use the [TypeScript example with the OpenAI SDK](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-start&utm_medium=referral&utm_campaign=first-request#typescript).
 
 ## 3. Check the response headers
 
-Every response includes metadata headers:
-
-```
-X-Generation-Id: gen_01J5K7...       # Unique request ID
-X-Tangle-Price-Input: 0.000003       # USD per input token
-X-Tangle-Price-Output: 0.000015      # USD per output token
-X-Tangle-Cache: MISS                 # Response cache status
-X-RateLimit-Remaining: 59            # Requests left in window
-```
-
-Use the generation ID to look up request details later via [`GET /v1/generation`](/gateway/api-generation).
+The response body reports the request cost in USD as `usage.cost`. If this field is absent, the cost is unknown. Save the `X-Generation-Id` header for a [request lookup](/gateway/api-generation). The `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers give the per-token rates for this request.
 
 ## 4. Try different models
 
@@ -84,6 +99,6 @@ The model ID format is `provider/model-name`. [`GET /v1/models`](/gateway/models
 
 ## What's next
 
-- [Bring Your Own Key](/gateway/byok) - use your existing provider API keys for zero markup
+- [Bring Your Own Key](/gateway/byok) - use your existing provider API keys
 - [Model Fallbacks](/gateway/fallbacks) - configure backup models
 - [Zero Data Retention](/gateway/zdr) - compliance for sensitive workloads
