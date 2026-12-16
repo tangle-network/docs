@@ -3,7 +3,8 @@
 // their source record, and banned copy patterns. The same file runs in tangle-website and tangle-docs.
 //
 //   node scripts/check-public.mjs dist <dir> <origin>    pre-deploy: built pages; fails on a broken internal
-//                                                        link, a claim mismatch or a new copy failure
+//                                                        link, a claim mismatch, a new copy failure, or a broken
+//                                                        link, HTML body or stale page list in llms.txt/llms-full.txt
 //   node scripts/check-public.mjs live [--out f.json] [--md f.md]
 //                                                        weekly crawl of the live sites; always writes the report
 //
@@ -104,7 +105,58 @@ function distResolver(dir, redirectFiles) {
     }
     return false;
   };
-  return { resolves, redirects };
+  const isPage = (path) => {
+    const base = join(dir, path === '/' ? '/index' : path.replace(/\/$/, ''));
+    return exists(`${base}.html`) || exists(join(base, 'index.html'));
+  };
+  return { resolves, redirects, isPage };
+}
+
+// ---------- llms.txt ----------
+// llms.txt (https://llmstxt.org) is the index agents read first; llms-full.txt, when a site serves one, is
+// the full text. Both must be plain text, every same-site link in them must resolve, and llms-full.txt must
+// carry a "Source: <url>" section for every page llms.txt lists and none for a page the site no longer has.
+const LLMS_FILES = ['/llms.txt', '/llms-full.txt'];
+const urlsIn = (md) => [...new Set([...md.matchAll(/https?:\/\/[^\s)<>`"'\]]+/g)].map((m) => m[0].replace(/[.,;:!?]+$/, '')))];
+const pathOf = (u) => { const p = new URL(u).pathname.replace(/\/$/, ''); return p || '/'; };
+
+export function checkLlms(dir, origin, { resolves, redirects, isPage }) {
+  const problems = [];
+  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : null);
+  const index = read('llms.txt');
+  if (index === null) return { problems, links: 0 };
+  const full = read('llms-full.txt');
+  for (const [name, body] of [['/llms.txt', index], ['/llms-full.txt', full]]) {
+    if (body === null) continue;
+    if (/^\s*<(!doctype|html|head|body)\b/i.test(body)) problems.push(`${name} is an HTML page, not text`);
+    else if (!/^# \S/.test(body)) problems.push(`${name} does not start with a "# Title" line`);
+  }
+  if (!/^> \S/m.test(index)) problems.push('/llms.txt has no "> summary" line');
+  // A rewrite or redirect on these paths would serve something other than the text file, with another type.
+  for (const name of LLMS_FILES) {
+    for (const [from, to] of redirects) {
+      if (from === name || (from.endsWith('*') && name.startsWith(from.slice(0, -1)))) problems.push(`${name} is caught by the redirect ${from} -> ${to}`);
+    }
+  }
+  // The served Content-Type is checked by the live crawl (liveLlms below); a static .txt file with no rewrite
+  // is served as text/plain.
+  const internal = (body) => urlsIn(body ?? '').filter((u) => { try { return new URL(u).origin === origin; } catch { return false; } });
+  let links = 0;
+  for (const [name, body] of [['/llms.txt', index], ['/llms-full.txt', full]]) {
+    for (const u of new Set(internal(body).map(pathOf))) {
+      links += 1;
+      if (!resolves(u)) problems.push(`broken internal link ${u} in ${name}`);
+    }
+  }
+  if (index.includes(`${origin}/llms-full.txt`)) {
+    if (!full?.trim()) problems.push('/llms.txt links /llms-full.txt, but the build did not write it');
+    else {
+      const sources = new Set([...full.matchAll(/^Source: (\S+)$/gm)].map((m) => pathOf(m[1])));
+      for (const p of new Set(internal(index).map(pathOf))) if (isPage(p) && !sources.has(p)) problems.push(`/llms-full.txt has no text for ${p}, which /llms.txt lists (stale llms-full.txt)`);
+      for (const p of sources) if (!isPage(p)) problems.push(`/llms-full.txt has text for ${p}, which the site does not build (stale llms-full.txt)`);
+    }
+  }
+  return { problems, links };
 }
 
 async function probe(url) {
@@ -324,7 +376,8 @@ function walk(dir) {
 
 async function distMode(dir, origin) {
   const site = new URL(origin).host;
-  const { resolves, redirects } = distResolver(dir, [join(dir, '_redirects'), 'netlify.toml'].filter(existsSync));
+  const resolver = distResolver(dir, [join(dir, '_redirects'), 'netlify.toml'].filter(existsSync));
+  const { resolves, redirects } = resolver;
   const pages = walk(dir).filter((f) => !/(^|\/)(404|500)\.html$/.test(f)).map((f) => {
     const rel = relative(dir, f).replace(/\\/g, '/');
     const route = rel === 'index.html' ? '/' : rel.endsWith('/index.html') ? `/${rel.slice(0, -11)}/` : `/${rel.replace(/\.html$/, '')}`;
@@ -339,16 +392,33 @@ async function distMode(dir, origin) {
   const baselineFile = new URL('./public-baseline.json', import.meta.url);
   const baseline = new Set(existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')).copy : []);
   const fresh = result.copy.failures.filter((f) => !baseline.has(copyKey(site, f)));
+  const llms = checkLlms(dir, origin, resolver);
   const problems = [
+    ...llms.problems,
     ...result.links.internal.broken.map((b) => `broken internal link ${b.url} (on ${b.from.slice(0, 3).join(', ')}${b.from.length > 3 ? `, +${b.from.length - 3}` : ''})`),
     ...result.claims.mismatches.map((m) => `claim mismatch [${m.id}] ${m.page}: "${m.claim}" expected ${m.expected}; found ${m.found}`),
     ...fresh.map((f) => `copy ${f.kind} (${f.rule}) on ${f.page}: "${f.text}"`),
   ];
-  console.log(`check-public ${site}: ${pages.length} pages; internal links ${result.links.internal.checked} checked, ${result.links.internal.broken.length} broken; outbound links ${result.links.outbound.unique} (the weekly crawl checks them); claims ${result.claims.checked} checked, ${result.claims.mismatches.length} mismatched; short copy ${result.copy.failures.length} failures (${result.copy.failures.length - fresh.length} baselined); ${result.copy.body.length} body matches`);
+  console.log(`check-public ${site}: ${pages.length} pages; internal links ${result.links.internal.checked} checked, ${result.links.internal.broken.length} broken; outbound links ${result.links.outbound.unique} (the weekly crawl checks them); claims ${result.claims.checked} checked, ${result.claims.mismatches.length} mismatched; llms files ${llms.links} internal links, ${llms.problems.length} problems; short copy ${result.copy.failures.length} failures (${result.copy.failures.length - fresh.length} baselined); ${result.copy.body.length} body matches`);
   for (const s of result.claims.skipped) console.log(`skipped ${s}`);
   if (arg('--json')) writeFileSync(arg('--json'), JSON.stringify({ site, ...result }, null, 2));
   if (arg('--baseline-out')) writeFileSync(arg('--baseline-out'), `${JSON.stringify({ copy: result.copy.failures.map((f) => copyKey(site, f)).sort() }, null, 2)}\n`);
   if (problems.length) { console.error(`check-public failed:\n- ${problems.join('\n- ')}`); process.exit(1); }
+}
+
+// The served llms files: llms.txt must answer 200 as text; llms-full.txt may be absent (404) but never an HTML page.
+async function liveLlms(origin) {
+  const rows = [];
+  for (const name of LLMS_FILES) {
+    const res = await fetch(`${origin}${name}`, { headers: { 'user-agent': UA }, redirect: 'follow', signal: AbortSignal.timeout(30000) }).catch(() => null);
+    const type = res?.headers.get('content-type') ?? '';
+    const body = res?.ok ? await res.text() : (await res?.body?.cancel(), '');
+    const html = /^\s*<(!doctype|html)\b/i.test(body);
+    if (!res) rows.push(`${name} unreachable`);
+    else if (res.status === 200 && (html || !/^text\/(plain|markdown)\b/i.test(type))) rows.push(`${name} answers 200 as ${type || 'no content type'}${html ? ' with an HTML page' : ''}; it must be text/plain or text/markdown`);
+    else if (res.status !== 200 && !(name === '/llms-full.txt' && res.status === 404)) rows.push(`${name} answers ${res.status}`);
+  }
+  return rows;
 }
 
 async function liveMode() {
@@ -369,7 +439,7 @@ async function liveMode() {
     const result = await analyse(pages.sort((a, b) => a.route.localeCompare(b.route)), { voice: site.name !== 'docs.tangle.tools', outbound: true, internalOk: (key) => probe(`${site.origin}${key}`) });
     const bodyByRule = {};
     for (const b of result.copy.body) bodyByRule[b.rule] = (bodyByRule[b.rule] ?? 0) + 1;
-    const n = { pages: pages.length, pageErrors, ...result, copy: { pages: result.copy.pages, failures: result.copy.failures, bodyMatches: result.copy.body.length, bodyByRule, body: result.copy.body } };
+    const n = { pages: pages.length, pageErrors, llms: await liveLlms(site.origin), ...result, copy: { pages: result.copy.pages, failures: result.copy.failures, bodyMatches: result.copy.body.length, bodyByRule, body: result.copy.body } };
     report.sites[site.name] = n;
     console.log(`${site.name}: ${n.pages} pages, internal broken ${n.links.internal.broken.length}/${n.links.internal.checked}, outbound broken ${n.links.outbound.broken.length}/${n.links.outbound.checked}, claim mismatches ${n.claims.mismatches.length}, copy failures ${n.copy.failures.length}, body matches ${n.copy.bodyMatches}`);
   }
@@ -385,6 +455,7 @@ function markdown(report) {
     if (s.error) { out.push(`## ${name}`, `Crawl failed: ${s.error}`, ''); drift += 1; continue; }
     const rows = [
       ...s.pageErrors.map((p) => `- page ${p.route} answered ${p.status}`),
+      ...(s.llms ?? []).map((l) => `- ${l}`),
       ...s.links.internal.broken.map((b) => `- internal link ${b.url} answers ${b.status}; ${from(b)}`),
       ...s.links.outbound.broken.map((b) => `- outbound link ${b.url} answers ${b.status}; ${from(b)}`),
       ...s.claims.mismatches.map((m) => `- claim [${m.id}] ${m.page}: "${m.claim}" expected ${m.expected}, found ${m.found}. Source: ${m.source}`),
