@@ -31,7 +31,8 @@ tangle hub status                            # Hub sign-in and connection status
 
 ## Find the actions a connection offers
 
-Each action has a path such as `gmail.messages.list`.
+Each action has a path. For Gmail, `gmail.list_messages` returns message
+headers. Use `gmail.read_message` with a message ID to read the body.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
@@ -39,7 +40,8 @@ Each action has a path such as `gmail.messages.list`.
 tangle hub tools sources                     # tool sources by provider
 tangle hub tools search unread email         # search actions by keyword
 tangle hub tools search issues --provider github
-tangle hub tools describe gmail.messages.list
+tangle hub tools describe gmail.list_messages
+tangle hub tools describe gmail.read_message
 ```
 
 Run an action yourself before you grant it to an agent:
@@ -47,7 +49,7 @@ Run an action yourself before you grant it to an agent:
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle hub call gmail.messages.list '{}' --connection <connection-id>
+tangle hub call gmail.list_messages '{"query":"is:unread","maxResults":5}' --connection gmail
 ```
 
 `--connection` takes a connection id or `provider[:account]`.
@@ -61,7 +63,7 @@ agent sees the granted actions as MCP tools.
 
 ```bash
 tangle agent prompt <sandbox-id> "Summarize my unread email from today." \
-  --connection <connection-id>:gmail.messages.list,gmail.messages.get
+  --connection <connection-id>:gmail.list_messages,gmail.read_message
 ```
 
 | Spec | Grants |
@@ -87,7 +89,7 @@ agent started from it gets the same tools:
   "connections": [
     {
       "connectionId": "<connection-id>",
-      "capabilities": ["gmail.messages.list", "gmail.messages.get"]
+      "capabilities": ["gmail.list_messages", "gmail.read_message"]
     }
   ]
 }
@@ -111,7 +113,7 @@ Read actions are allowed. Each other action follows its permission: `allow`,
 ```bash
 tangle hub permissions list --connection <connection-id>
 tangle hub permissions set --connection <connection-id> \
-  --action gmail.messages.send --decision ask
+  --action gmail.send --decision ask
 ```
 
 `--allow-writes` on `tangle agent prompt` allows every write action of each
