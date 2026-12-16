@@ -8,11 +8,26 @@ Decide which hosts a sandbox can reach, change that while it runs, and see what 
 |---|---|
 | `open` | Any host. |
 | `strict` | The hosts in `allowDomains`, plus the model endpoint and providers the platform provisioned into the sandbox. |
-| `blocked` | No outbound internet. |
+| `blocked` | Nothing. No outbound request leaves the sandbox, Tangle's control plane included. |
+| `blocked` with `allowControlPlane: true` | Tangle's control plane only. |
 
-Every mode, `blocked` included, reaches the Tangle control plane without listing it: `sandbox.tangle.tools` and its exec origins, `router.tangle.tools` for model calls, and the Hub and workflow routes on `id.tangle.tools`. A sandbox can create sibling sandboxes or publish a preview link under any policy.
+`open` and `strict` reach the Tangle control plane without listing it: `sandbox.tangle.tools` and its exec origins, `router.tangle.tools` for model calls, and the Hub and workflow routes on `id.tangle.tools`. Through it the egress proxy redeems the credentials the platform placed in the sandbox: its Router key, which spends inference on your account, and its Hub key, which reads the accounts you connected.
 
-From inside a sandbox, the control plane accepts only its owner's credentials: the sandbox's own key, any key of the owner's account, and for a team sandbox the team's keys. A key of any other account gets a `403` with code `EGRESS_REQUEST_REFUSED` and policy `sandbox-owner`, in every mode.
+Under `blocked` those keys reach nothing: an agent in the sandbox cannot call Router, and code in it cannot publish a preview link. Set `allowControlPlane: true` for a blocked sandbox that runs an agent or creates other sandboxes:
+
+{/* sandbox-proof: skip Fragment; box is a sandbox created as in the programs below */}
+
+```ts
+await box.egress.update({ mode: "blocked", allowControlPlane: true });
+```
+
+From the CLI, `tangle sandbox create --block-egress --allow-control-plane` does the same at create.
+
+Inbound calls work in every mode: `exec`, file reads and writes, and `fs.upload` reach the sandbox from your client, not from inside it.
+
+A sandbox's own key cannot create sandboxes, whatever its policy. Code in a sandbox creates sibling sandboxes only with a key that can: the key a workflow `script.run` sandbox is handed, or a key you put in the sandbox yourself. Either way it needs a policy that reaches the Sandbox API.
+
+From inside a sandbox, the control plane accepts only its owner's credentials: the sandbox's own key, any key of the owner's account, and for a team sandbox the team's keys. A key of any other account gets a `403` with code `EGRESS_REQUEST_REFUSED` and policy `sandbox-owner`, in every mode that reaches it.
 
 ## What a sandbox reaches by default
 
@@ -182,7 +197,7 @@ try {
 
 ### Install, then cut the network
 
-Untrusted code should run without network access. Install under a strict policy, then switch to `blocked`, which leaves only the Tangle control plane reachable:
+Untrusted code should run without network access. Install under a strict policy, then switch to `blocked`, which leaves nothing reachable, Tangle's control plane included. An agent in the sandbox that still needs Router takes `{ mode: "blocked", allowControlPlane: true }` instead:
 
 {/* sandbox-proof: run */}
 
