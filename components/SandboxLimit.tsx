@@ -9,4 +9,5 @@ export function SandboxLimit({ name }: { name: Name }) {
   return <>{limit.text}</>;
 }
 
-export const sandboxLimitsSource = `${limits.package}@${limits.version}`;
+// "name@version" would read as an email address to the CDN's address obfuscation, which hides it from HTML readers.
+export const sandboxLimitsSource = `${limits.package} version ${limits.version}`;

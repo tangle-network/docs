@@ -47,7 +47,7 @@ function inlineValues(line) {
       if (!limit) throw new Error(`unknown Sandbox limit ${name}`);
       return limit.text;
     })
-    .replace(/<code>\{sandboxLimitsSource\}<\/code>/g, `\`${sandboxLimits.package}@${sandboxLimits.version}\``);
+    .replace(/<code>\{sandboxLimitsSource\}<\/code>/g, `\`${sandboxLimits.package}\` version ${sandboxLimits.version}`);
 }
 
 const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
