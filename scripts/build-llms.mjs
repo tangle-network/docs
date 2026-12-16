@@ -38,6 +38,18 @@ function frontmatter(src) {
   return { data, body: src.slice(m[0].length) };
 }
 
+// <SandboxLimit name="X" /> renders data/sandbox-limits.json; the text file gets the same value.
+const sandboxLimits = JSON.parse(readFileSync(join(ROOT, 'data', 'sandbox-limits.json'), 'utf8'));
+function inlineValues(line) {
+  return line
+    .replace(/<SandboxLimit name="([\w$]+)" \/>/g, (_, name) => {
+      const limit = sandboxLimits.values[name];
+      if (!limit) throw new Error(`unknown Sandbox limit ${name}`);
+      return limit.text;
+    })
+    .replace(/<code>\{sandboxLimitsSource\}<\/code>/g, `\`${sandboxLimits.package}@${sandboxLimits.version}\``);
+}
+
 const attr = (tag, name) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
 const absolute = (line) => line.replace(/\]\(\/(?!\/)/g, `](${ORIGIN}/`);
 
@@ -84,7 +96,7 @@ export function mdxToText(body) {
     if (/^<\/?picture>/.test(t) || /^<source\b/.test(t)) continue;
     if (/^<img\b/.test(t)) { const alt = attr(t, 'alt'); if (alt) out.push(`[Image: ${alt}]`); continue; }
     if (/^<[A-Z][\w.]*\b[^>]*\/>$/.test(t)) continue; // a self-closing component with no text, such as <LandingPage />
-    out.push(absolute(line));
+    out.push(absolute(inlineValues(line)));
   }
   if (fence) throw new Error('unclosed code fence');
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -99,7 +111,7 @@ function leftovers(text) {
     if (fence) { if (t.startsWith(fence) && t.replace(/[`~]/g, '') === '') fence = null; continue; }
     const open = /^(`{3,}|~{3,})/.exec(t);
     if (open) { fence = open[1]; continue; }
-    if (/^<\/?[A-Z][\w.]*[\s>/]/.test(t) || /^\{\/\*/.test(t) || /^(import|export) .* from /.test(t)) bad.push(t.slice(0, 100));
+    if (/^<\/?[A-Z][\w.]*[\s>/]/.test(t) || /<SandboxLimit\b/.test(t) || /^\{\/\*/.test(t) || /^(import|export) .* from /.test(t)) bad.push(t.slice(0, 100));
   }
   return bad;
 }

@@ -4,6 +4,7 @@ description: The account limits you read at runtime, the API rate limit, and the
 ---
 
 import { Tabs } from "nextra/components";
+import { SandboxLimit, sandboxLimitsSource } from "../../components/SandboxLimit";
 
 # Limits and timeouts
 
@@ -117,17 +118,19 @@ See [Sessions](/sandbox/sessions) and [Stream output](/sandbox/streaming).
 
 ## Files and request bodies
 
+Where the published TypeScript SDK states a limit, the value here is read from it (<code>{sandboxLimitsSource}</code>) each time this site is built. The service enforces the same values.
+
 | Limit | Value |
 |---|---|
-| Body of a request sent through the API to a sandbox | 1 MiB |
+| Body of a request sent through the API to a sandbox | <SandboxLimit name="SANDBOX_PROXY_REQUEST_MAX_BYTES" /> |
 | Body of a file request sent straight to the sandbox | 32 MiB |
-| Content of one file write | 5 MiB |
-| One multipart upload | 5 MiB |
+| Content of one file write | <SandboxLimit name="FILE_DECODED_WRITE_MAX_BYTES" /> |
+| One multipart upload | <SandboxLimit name="FILE_MULTIPART_UPLOAD_MAX_BYTES" /> |
 | One archive upload | 10 MiB |
 | One JSON file read | 10 MiB |
-| One chunked upload, such as `box.fs.upload(localPath)` | 64 MiB, sent in parts of up to 768 KiB |
-| All chunked uploads open in one sandbox at once | 128 MiB. Over it, a new upload fails with 429; retry when one finishes. |
-| `box.uploadDirectory()` archive | 100 MB |
+| One chunked upload, such as `box.fs.upload(localPath)` | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent in parts of <SandboxLimit name="FILE_UPLOAD_PART_MAX_BYTES" />. |
+| All chunked uploads open in one sandbox at once | 4 GiB. Over it, a new upload fails with 429; retry when one finishes. |
+| `box.uploadDirectory()` archive | <SandboxLimit name="maxTarBytes" /> |
 | Inline file content in a create request | 256 KiB. Write larger files after the sandbox starts. |
 | File write through the E2B-compatible routes | 5 MiB |
 
@@ -135,14 +138,14 @@ See [Sessions](/sandbox/sessions) and [Stream output](/sandbox/streaming).
 
 | Limit | Value |
 |---|---|
-| Tasks per batch | 1,000 |
+| Tasks per batch | <SandboxLimit name="BATCH_MAX_TASKS" /> |
 | Coding agents per batch | 20 |
-| One task message | 64 KiB |
-| Whole batch request | 512 KiB |
-| Shared context | 64 KiB |
-| AgentProfile | 128 KiB |
+| One task message | <SandboxLimit name="BATCH_MAX_MESSAGE_LENGTH" /> characters |
+| Whole batch request | <SandboxLimit name="BATCH_MAX_REQUEST_BYTES" /> |
+| Shared context | <SandboxLimit name="BATCH_MAX_CONTEXT_BYTES" /> |
+| AgentProfile | <SandboxLimit name="BATCH_MAX_PROFILE_BYTES" /> |
 | JSON nesting | 16 levels |
-| Batch or task `timeoutMs` | 86,400,000 ms (24 hours) |
+| Batch or task `timeoutMs` | <SandboxLimit name="BATCH_MAX_TIMEOUT_MS" /> (24 hours) |
 
 ## Network
 
