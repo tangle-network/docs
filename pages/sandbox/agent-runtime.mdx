@@ -5,25 +5,41 @@ description: Run a supervisor that spawns coding agents in their own sandboxes u
 
 # Supervise agents with agent-runtime
 
-`@tangle-network/agent-runtime` runs an [AgentProfile](/sandbox/cloud-agents-profiles)
-as an exact execution: the coding agent, provider and model you declare are the
-ones that run, and spend is recorded as measured, never guessed. Its
-`supervise()` runs a supervisor agent that spawns workers, each in its own
-sandbox, under one budget they all draw from.
+A status page should count overlapping outages once. Ask two agents to
+implement that rule independently, then check whether they agree on the
+same incident log.
 
-Use it when one agent should split a task across workers and you want a hard
-budget over the whole tree. For a fixed set of agents with their own tasks, use
-[fleets](/sandbox/agents-fleet). For a fixed topology written as data, use
-[agent graphs](/sandbox/agents-graphs).
+In `@tangle-network/agent-runtime`, a supervisor assigns the work and
+compares the results. Each worker gets a fresh sandbox. Here one runs
+Python and the other runs JavaScript.
+
+[Create a Sandbox key](https://id.tangle.tools/app/keys/new?for=sandbox)
+and [set `TANGLE_API_KEY` in your terminal](/sandbox/quickstart#get-an-api-key).
+You pay for model calls through Tangle Router and for the workers’ sandbox
+time. [Check your balance](https://id.tangle.tools/app/billing) before you start.
 
 ## Supervise from the CLI
+
+[Install the CLI](/sandbox/cli#install). The command supplies the incident
+log directly. It does not upload your working directory.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle supervise "Add input validation to every API route and cover it with tests" \
-  --harness codex --max-tokens 200000 --max-iterations 50 --max-workers 4
+tangle supervise 'Ask two workers to write and run a function for total downtime.
+One should use Python and the other JavaScript.
+Count overlaps once. Test incidents [0,50), [20,80), [120,150) in seconds.
+Return both functions, their outputs and any disagreement.' \
+  --harness opencode --max-tokens 200000 --max-iterations 50 --max-workers 4
 ```
+
+Both functions should return **110 seconds**. The first two incidents
+overlap for 30 seconds, so together they cover 80 seconds. The last adds
+another 30. A result of 140 counts the overlap twice.
+
+The supervisor and its workers share the token and iteration limits.
+To assign each agent a task yourself, see [fleets](/sandbox/agents-fleet)
+or [agent graphs](/sandbox/agents-graphs).
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -34,10 +50,8 @@ tangle supervise "Add input validation to every API route and cover it with test
 | `--max-workers` | none | Each worker reserves `max-tokens / n` tokens and `max-iterations / n` iterations, so at most `n` run at once. |
 | `--json` | off | Prints the task, result, worker sandboxes, token usage and cost. Exits 1 without a winner. |
 
-The supervisor runs on the Tangle Router with your key; each worker is a
-sandbox running the chosen coding agent. The command prints the result, input
-and output tokens, and cost, or "Unavailable" where a provider did not report
-them.
+The command prints the result, input and output tokens, and cost. It prints
+"Unavailable" for figures the provider did not report.
 
 ## Supervise from TypeScript
 
@@ -66,7 +80,7 @@ const workerSeam = kernel.workerFromBackend({
   maxIterations: 1,
 });
 const makeWorkerAgent: MakeWorkerAgent = (profile, context) =>
-  workerSeam({ ...profile, harness: "claude-code" }, context);
+  workerSeam({ ...profile, harness: "opencode" }, context);
 
 const supervisor: SupervisorProfile = {
   name: "supervisor",
@@ -80,7 +94,12 @@ const supervisor: SupervisorProfile = {
 
 const result = await kernel.supervise(
   supervisor,
-  { goal: "Add input validation to every API route and cover it with tests" },
+  {
+    goal: `Ask two workers to write and run a function for total downtime.
+One should use Python and the other JavaScript.
+Count overlaps once. Test incidents [0,50), [20,80), [120,150) in seconds.
+Return both functions, their outputs and any disagreement.`,
+  },
   {
     budget: { maxTokens: 200_000, maxIterations: 50 },
     perWorker: { maxTokens: 50_000, maxIterations: 12 },
@@ -118,7 +137,8 @@ key, or the [model list](/gateway/models).
 | `runGraph` | A fixed topology expressed as data. See [agent graphs](/sandbox/agents-graphs). |
 | `startRetainedRun` | Work that must outlive the process that started it. |
 
-Every function takes an AgentProfile, so the same profile runs on a Tangle
+Every function takes an [AgentProfile](/sandbox/cloud-agents-profiles),
+so the same profile runs on a Tangle
 sandbox, in a local process or on another sandbox cloud through
 `providerAsSandboxClient`. See [Run on E2B, Daytona and more](/sandbox/other-providers).
 
