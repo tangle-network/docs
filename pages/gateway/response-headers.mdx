@@ -15,14 +15,20 @@ Every response from the gateway includes metadata headers.
 | `X-Tangle-Price-Input`  | USD per input token         | `0.000003`          |
 | `X-Tangle-Price-Output` | USD per output token        | `0.000015`          |
 | `X-Tangle-Cache`        | Response cache status       | `HIT` or `MISS`     |
+| `X-Tangle-Requested-Model` | The model id the request asked for | `openai/gpt-4o-mini` |
+| `X-Tangle-Served-Model` | The model id that answered; compare it with `X-Tangle-Requested-Model` | `openai/gpt-4o-mini` |
 | `X-RateLimit-Limit`     | Requests allowed per window | `60`                |
 | `X-RateLimit-Remaining` | Requests remaining          | `42`                |
 | `X-RateLimit-Reset`     | Window reset (Unix seconds) | `1712793600`        |
 
 ## Conditional headers
 
+The charge for one request: a non-streamed response carries it in `X-Tangle-Cost-USD` when it is known exactly. A streamed response has no cost header; it carries the charge in `usage.cost` on its final usage chunk, the last data frame before `data: [DONE]`, under the same rule.
+
 | Header                   | When present                               | Description                     |
 | ------------------------ | ------------------------------------------ | ------------------------------- |
+| `X-Tangle-Cost-USD`      | On a non-streamed response whose exact charge is known (not on operator-routed requests) | USD charged for this request |
+| `X-Tangle-Failover`      | When the gateway answered with a different model than the one requested | `from=<model>; to=<model>; trigger=<reason>; degraded=<true\|false>` |
 | `X-Tangle-Routing-Trace` | When `ENABLE_ROUTING_TRACE` is on          | Compact routing path            |
 | `X-Tangle-Operator`      | When served by an operator                 | Operator slug                   |
 | `X-Tangle-BYOK`          | When BYOK credentials used                 | `true`                          |
