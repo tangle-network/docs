@@ -10,6 +10,7 @@ Tangle Docs (https://docs.tangle.tools/) explains how to run coding agents in Ta
 ## 1. Start from the agent surfaces
 
 - Fetch https://docs.tangle.tools/llms.txt first. It is the index of the docs' most useful pages for an agent.
+- Fetch https://docs.tangle.tools/llms-full.txt when you need the full text of every page in one file; it is rebuilt from the docs source on every deploy.
 - Fetch https://docs.tangle.tools/.well-known/tangle-agent.json for the machine-readable manifest: recommended first reads and the scoped packages (`@tangle-network/sandbox` and `@tangle-network/tcloud` on npm, `tangle-sandbox` on PyPI).
 - The cross-product manifest at https://tangle.tools/.well-known/tangle-agent.json lists every Tangle product.
 
@@ -26,7 +27,7 @@ Cite docs pages by their canonical URL, `https://docs.tangle.tools/<path>`. The 
   - Error codes: https://docs.tangle.tools/sandbox/errors
 - Router: https://docs.tangle.tools/gateway: the model-routing gateway; its OpenAPI document is at https://router.tangle.tools/openapi.json.
 - Platform: https://docs.tangle.tools/platform: one account, API key and balance across products.
-- Benchmarks: https://tangle.tools/benchmarks: measured sandbox and coding-agent times.
+- Benchmarks: https://tangle.tools/benchmarks/: measured sandbox and coding-agent times.
 - Protocol and Blueprint SDK: https://github.com/tangle-network/blueprint.
 - Release notes: https://docs.tangle.tools/release-notes.
 
