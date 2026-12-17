@@ -13,13 +13,13 @@ Use supervision when the next step depends on what a worker finds. For example, 
 
 ## Check a release score before you trust it
 
-Your team changed its coding agent. The test dashboard says it passed three times. A teammate asks how many *different tasks* it solved. Your runner retries failures, and the same task can pass more than once.
+Your team changed its coding agent. The test dashboard says it passed three times. A teammate asks how many _different tasks_ it solved. Your runner retries failures, and the same task can pass more than once.
 
-| Task | Attempts in order | Solved? |
-| --- | --- | --- |
-| Export a report | Failed, passed | Yes |
-| Process a refund | Failed | No |
-| Reset a password | Passed, passed | Yes |
+| Task             | Attempts in order | Solved? |
+| ---------------- | ----------------- | ------- |
+| Export a report  | Failed, passed    | Yes     |
+| Process a refund | Failed            | No      |
+| Reset a password | Passed, passed    | Yes     |
 
 Ask the supervisor for two independent scoring scripts, one in Python and one in JavaScript. Both workers get the same five attempts. The right answer is **2 of 3 tasks**. Counting passing attempts gives 3 of 5, a different measure.
 
@@ -49,7 +49,7 @@ Collect both scripts and their results. Explain any disagreement.' \
 
 Check that both scripts count `export` and `reset` once each and leave `refund` unsolved. If you only get one report, you still need the second check. The supervisor chooses which workers to start. A successful exit alone cannot establish agreement.
 
-- `--harness` selects the program each worker uses to write and run code. Here it’s OpenCode.
+- `--harness` selects the program each worker uses to write and run code. This example uses OpenCode. You can also choose Codex or Claude Code.
 - `--max-tokens` and `--max-iterations` set a shared budget for the supervisor and its workers.
 - `--max-workers 4` sets the default reservation per worker to a quarter of that budget. It leaves room for the supervisor’s own work. The prompt asks for two workers.
 - `--json` prints a result your program can read. The command exits with status 1 if there is no winner. An unavailable cost is unknown.
@@ -101,6 +101,7 @@ the fraction solved, like "python 1/4". Collect both reports.`,
       sandboxClient: new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" }),
       maxIterations: 1,
     },
+    // Other worker programs include Codex and Claude Code.
     resolveSpawnProfile: (profile) => ({ ...profile, harness: "opencode", model }),
     workerSlots: 1,
     budget: { maxTokens: 200_000, maxIterations: 50 },
@@ -130,7 +131,7 @@ if (result.kind === "winner") {
 npx tsx score.mts
 ```
 
-The supervisor can start and observe workers. `resolveSpawnProfile` tells them to use OpenCode and the selected [model](/gateway/models). Set `workerSlots` to `2` if your account has space for both at once.
+The supervisor can start and observe workers. `resolveSpawnProfile` tells them which program and [model](/gateway/models) to use. Set `workerSlots` to `2` if your account has space for both at once.
 
 A `winner` here contains the two reports, `python 2/3` and `javascript 2/3`, in either order. A missing, malformed or incorrect report leaves the run without an accepted result. Read `result.reason` before retrying. If `usdKnown` or `tokensKnown` is false, the corresponding total in `spentTotal` is incomplete.
 
