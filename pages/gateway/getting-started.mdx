@@ -1,28 +1,25 @@
 ---
-title: Getting Started
-description: Extract an order ID from a support message and check the cost of the request.
+title: Your first Router request
+description: Send one support message, check the order ID, identify the model that answered and look up the charge.
 ---
 
-# Your first inference request
+# Your first Router request
 
-Ask a model to find the order ID in a customer message. Check the answer against `TR-48213`, then look up the charge.
+Use [Tangle Router](/gateway) to extract an order ID from a support message. The result should be exactly `TR-48213`. Each example sends the same request, so choose one language.
 
-[Open the working example](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-start&utm_medium=referral&utm_campaign=first-request#make-your-first-request) to see a model and its current rates. Each run of this example spends prepaid credit.
+## Choose a model and set a limit
 
-## 1. Add credit and get an API key
+1. [See the current example and its rates](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-start&utm_medium=referral&utm_campaign=first-request#make-your-first-request). Copy the full model ID into the `TANGLE_MODEL` environment variable. Choose a chat model that accepts text.
+2. [Create a Router key](https://id.tangle.tools/app/keys/new?for=model). Sign in or create your account when prompted. Set a spending limit and save the key as `TANGLE_API_KEY` on your server or in your terminal. Keep it out of browser code and source control.
+3. [Check your balance](https://id.tangle.tools/app/billing). A paid request spends prepaid credit. If you need to add funds, the top-up is a deposit. You can check the charge for this request separately.
 
-1. [Create a Tangle account](https://id.tangle.tools/login?mode=signup) or sign in.
-2. [Add credit](https://id.tangle.tools/app/billing) for the request. If a paid request returns `402 payment_required`, [check your balance](/gateway/pricing).
-3. [Create an API key](https://id.tangle.tools/app/keys). Store it in the `TANGLE_API_KEY` environment variable on your server. Keep it out of browser code and source control.
-4. Set the `TANGLE_MODEL` environment variable to the model ID in the example or one from the [catalog](https://router.tangle.tools/models).
+## Send one request
 
-## 2. Make a request
-
-Choose one example. Each sends a separate request.
+The `X-Tangle-Require-Model` header tells Router to reject a switch to a different model. This matters when you’re comparing two models. The examples also print the generation ID, a reference you can use to [look up the request](/gateway/api-generation).
 
 ### curl
 
-This command uses `jq` to format the request and display the order ID and cost. The response headers include the generation ID.
+Use `jq` to build the request and show the fields you need. Look for `X-Generation-Id` and `X-Tangle-Served-Model` in the headers above the answer.
 
 ```bash
 jq -n --arg model "${TANGLE_MODEL:?Set TANGLE_MODEL}" '{
@@ -34,11 +31,14 @@ jq -n --arg model "${TANGLE_MODEL:?Set TANGLE_MODEL}" '{
 }' | curl -sS --fail-with-body https://router.tangle.tools/v1/chat/completions \
   -H "Authorization: Bearer ${TANGLE_API_KEY:?Set TANGLE_API_KEY}" \
   -H "Content-Type: application/json" \
+  -H "X-Tangle-Require-Model: true" \
   --dump-header /dev/stderr --data-binary @- |
   jq 'if .error then .error else {order_id: .choices[0].message.content, cost_usd: .usage.cost} end'
 ```
 
-### Python (OpenAI SDK)
+### Python
+
+Install the [OpenAI Python SDK](https://github.com/openai/openai-python) with `python -m pip install openai`.
 
 ```python
 import os
@@ -47,58 +47,68 @@ from openai import OpenAI
 client = OpenAI(
     api_key=os.environ["TANGLE_API_KEY"],
     base_url="https://router.tangle.tools/v1",
+    max_retries=0,
 )
-
-response = client.chat.completions.create(
+raw = client.chat.completions.with_raw_response.create(
     model=os.environ["TANGLE_MODEL"],
     messages=[
         {"role": "system", "content": "Reply with only the order ID in the message."},
         {"role": "user", "content": "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement."},
     ],
+    extra_headers={"X-Tangle-Require-Model": "true"},
 )
-print(response.choices[0].message.content)
-print(getattr(response.usage, "cost", None))
+reply = raw.parse()
+print({
+    "order_id": reply.choices[0].message.content,
+    "served_model": raw.headers.get("X-Tangle-Served-Model"),
+    "generation_id": raw.headers.get("X-Generation-Id"),
+    "cost_usd": getattr(reply.usage, "cost", None),
+})
 ```
 
-### TypeScript (AI SDK)
+### TypeScript
 
-Use the [chat model](https://ai-sdk.dev/providers/ai-sdk-providers/openai) for Router’s chat completions endpoint.
+Install the [OpenAI JavaScript SDK](https://github.com/openai/openai-node) and a TypeScript runner with `npm install openai tsx`. Save as `order.mts` and run `npx tsx order.mts`.
 
 ```typescript
-import { createOpenAI } from "@ai-sdk/openai";
-import { generateText } from "ai";
+import OpenAI from "openai";
 
 const { TANGLE_API_KEY, TANGLE_MODEL } = process.env;
 if (!TANGLE_API_KEY || !TANGLE_MODEL) {
   throw new Error("Set TANGLE_API_KEY and TANGLE_MODEL");
 }
 
-const tangle = createOpenAI({
+const client = new OpenAI({
   apiKey: TANGLE_API_KEY,
   baseURL: "https://router.tangle.tools/v1",
+  maxRetries: 0,
 });
+const { data, response } = await client.chat.completions
+  .create(
+    {
+      model: TANGLE_MODEL,
+      messages: [
+        { role: "system", content: "Reply with only the order ID in the message." },
+        { role: "user", content: "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement." },
+      ],
+    },
+    { headers: { "X-Tangle-Require-Model": "true" } },
+  )
+  .withResponse();
 
-const { text } = await generateText({
-  model: tangle.chat(TANGLE_MODEL),
-  system: "Reply with only the order ID in the message.",
-  prompt:
-    "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement.",
+console.log({
+  order_id: data.choices[0].message.content,
+  served_model: response.headers.get("X-Tangle-Served-Model"),
+  generation_id: response.headers.get("X-Generation-Id"),
+  cost_usd: data.usage && "cost" in data.usage ? data.usage.cost : null,
 });
-console.log(text);
 ```
 
-To print the charge as well, use the [TypeScript example with the OpenAI SDK](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-start&utm_medium=referral&utm_campaign=first-request#typescript).
+## Check the answer and the charge
 
-## 3. Check the response headers
+- **Answer.** Check that `order_id` contains only `TR-48213`. A successful HTTP response can still contain the wrong answer.
+- **Model.** Compare the served model with the one you requested. If the header is missing, use the generation ID to [look up the model](/gateway/api-generation) before attributing the answer to it.
+- **Cost.** Read `usage.cost` in dollars. If the cost is missing or null, use the same lookup and check `data.total_cost`. A missing value means the charge is unknown. Sending the prompt again can incur another charge.
+- **Errors.** For `401`, check the key. For `402`, check your balance and spending limit. If the model is unavailable, [list the models your key can use](/gateway/models).
 
-The response body reports the request cost in USD as `usage.cost`. If this field is absent, the cost is unknown. Save the `X-Generation-Id` header for a [request lookup](/gateway/api-generation). The `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers give the per-token rates for this request.
-
-## 4. Try different models
-
-The model ID format is `provider/model-name`. [`GET /v1/models`](/gateway/models) with your key lists the models it can call.
-
-## What's next
-
-- [Bring Your Own Key](/gateway/byok) - use your existing provider API keys
-- [Model Fallbacks](/gateway/fallbacks) - configure backup models
-- [Zero Data Retention](/gateway/zdr) - compliance for sensitive workloads
+To compare a second model, change only `TANGLE_MODEL` and run the same example once more. Each call has its own generation ID and charge.

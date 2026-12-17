@@ -4,11 +4,19 @@ description: Score sandbox agents on fixed cases with @tangle-network/agent-eval
 ---
 
 # Evaluate agents
+Your new agent passes four out of five tests. So did the old one. Should you ship it?
 
-`@tangle-network/agent-eval` runs your agent on a fixed set of cases, scores
-each result with a judge, and reports the scores so you can compare one change
-against another. The sandbox runs the agent; agent-eval runs in your own
-TypeScript process.
+| Test | Current agent | New agent |
+| --- | --- | --- |
+| Export a report | Failed | Passed |
+| Refund a payment | Passed | Failed |
+| Three other tests | Passed | Passed |
+
+The new agent fixed exports and broke refunds. Decide which tests must keep passing before you compare the totals. A test that used to pass and now fails is a **regression**.
+
+`@tangle-network/agent-eval` runs the same tasks against different versions of your agent. You supply the cases and a way to judge each result. Your TypeScript program collects the scores. In the first example each coding agent works in a separate Tangle Sandbox, so you pay for the machines and any paid model calls.
+
+Use [one sandbox](/sandbox/quickstart) to try a single task or [supervise agents](/sandbox/agent-runtime) when one agent should decide what to investigate next.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
@@ -21,10 +29,12 @@ agent-eval needs Node.js 20.19 or later.
 | Word | Meaning |
 |---|---|
 | Case (scenario) | One task, with an `id` and a `kind`. |
-| Surface | The thing you change between runs: a prompt, a model, a coding agent or a whole configuration. |
+| Surface | What you change between runs, such as a model, a prompt or a coding agent. |
 | Judge | Scores one result on named dimensions and returns a composite score. |
 
 ## Score a coding agent on fixed cases
+
+The [example repository](https://github.com/tangle-network/sandbox-demo) has three failing tests. Give two agents the same three tasks. Compare the individual test results before you use the average score.
 
 `defineAgentEval` takes the cases, the agent and the judge. The agent receives
 the surface and one case and returns an artifact; here, the exit code of the

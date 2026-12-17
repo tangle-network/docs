@@ -1,68 +1,41 @@
 ---
-title: Router
-description: Use one OpenAI-compatible client to compare model replies and the cost of each request.
+title: Tangle Router
+description: Call models from different providers through one OpenAI-compatible API. Check which model answered and how much each request cost.
 ---
 
-# Router
+# Tangle Router
 
-Use one OpenAI-compatible client to call different models. Change the model ID to try the same task with another provider.
+Tangle Router gives your application one API for calling AI models from different providers. You choose a model. Router sends your message to a service that runs it and returns the answer to your app.
 
-[Try the order lookup](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-overview&utm_medium=referral&utm_campaign=first-request#make-your-first-request) in Python, TypeScript or curl. Check the rates before sending the message. Paid requests use prepaid credit. The reply includes the charge in `usage.cost`.
+If you already use the OpenAI SDK, keep your client and message format. Set the base URL to `https://router.tangle.tools/v1`, supply a Tangle API key and choose a [model ID](https://router.tangle.tools/models). To try another model, change that ID.
 
-<video
-  autoPlay
-  muted
-  loop
-  playsInline
-  controls
-  width="100%"
-  aria-label="A first request in the Tangle Router chat at router.tangle.tools/chat: a one-line question to openai/gpt-5 and its two-sentence reply"
->
-  <source src="/images/docs/router-chat.webm" type="video/webm" />
-  <source src="/images/docs/router-chat.mp4" type="video/mp4" />
-</video>
+## Which model would you put in production?
 
-## One key for supported models
+Suppose your support team wants to look up an order as soon as a customer writes in.
 
-- **Supported provider routes.** [Browse models and rates](https://router.tangle.tools/models) before signing in. With a key, [list the models your account can call](/gateway/models).
-- **Explicit operator routes.** Use an operator-pinned request or SpendAuth for a registered [Blueprint](/developers/blueprints/introduction) operator.
-- **Compliance routing.** Zero Data Retention and no-train filtering with verified provider agreements.
-- **BYOK.** [Use your own provider key](/gateway/byok) and check the [applicable rate](/gateway/pricing).
-- **On-chain payments.** Pay operators directly via SpendAuth, no credit card required.
+> Hi, order TR-48213 arrived with a cracked lid. Please send a replacement.
 
-## Quick example
+Your app needs `TR-48213`. A friendly reply or the wrong number could send an agent looking for the wrong purchase. Send the same instruction and message to two models. Keep three things for each request.
 
-A customer writes “Hi, order TR-48213 arrived with a cracked lid. Please send a replacement.” Your support app needs the order ID to find the purchase.
+| What to check | Where to look |
+| --- | --- |
+| Did it return just `TR-48213`? | `choices[0].message.content` in the response body |
+| Which model answered? | The `X-Tangle-Served-Model` response header, when present |
+| What did this request cost? | `usage.cost` in US dollars, when reported |
 
-1. [Set up a key and credit](/gateway/getting-started).
-2. [Send the message](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-overview&utm_medium=referral&utm_campaign=first-request#make-your-first-request) and ask the model for just the order ID.
-3. Check for `TR-48213` and [look up the charge](/gateway/api-generation) with the generation ID.
+[Send your first request](/gateway/getting-started) in Python, TypeScript or curl. You can [see the model and rates](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-overview&utm_medium=referral&utm_campaign=first-request#make-your-first-request) before you sign up. Each paid request draws from your prepaid balance.
 
-## Architecture
+One correct answer tells you the connection works. Before switching models, repeat the comparison with examples your app finds difficult, including messages with no order number. Count wrong answers and add up the charges for the whole set.
 
-Router uses two request paths:
+## Where does the message go?
 
-| Tier          | What                                                            | When                                    |
-| ------------- | --------------------------------------------------------------- | --------------------------------------- |
-| **Direct**    | Supported provider APIs                                         | Standard requests and compliance routes |
-| **Operators** | Tangle-registered inference operators with advertised endpoints | Operator-pinned requests and SpendAuth  |
+A **model** generates the answer. A **provider** runs the model and exposes it through an API. A registered **operator** can also run a model on its own infrastructure. [Routing](/gateway/how-routing-works) determines which eligible service handles a request.
 
-When [Zero Data Retention](/gateway/zdr) or [no-train](/gateway/no-train) is requested, operators are skipped. The gateway routes directly to verified providers only.
+- If a job must use a particular model, [pin the model](/gateway/getting-started#send-one-request) and record what served it.
+- If your app should keep working when that model is down, [choose backup models](/gateway/fallbacks).
+- If you have rules about where the message can go, review [zero data retention](/gateway/zdr) and [training restrictions](/gateway/no-train) before sending customer data.
+- If you already pay a provider directly, see [how to use your provider key](/gateway/byok).
 
-## Where the gateway sits
+## When does an agent need a sandbox?
 
-```
-Standard request → Router → supported provider API
-Explicit route   → Router → registered operator
-```
-
-Agents can call Router for model access.
-Standard requests use supported provider APIs.
-Explicit operator routes use a registered operator and may use the [protocol](/network/overview) for settlement.
-
-## Next steps
-
-- [Getting Started](/gateway/getting-started) - send a request and check the charge
-- [Supported Models](/gateway/models) - browse the model catalog
-- [How Routing Works](/gateway/how-routing-works) - understand the 2-tier architecture
-- [Zero Data Retention](/gateway/zdr) - compliance for regulated industries
+Router can return a piece of code. To run it, give your agent a [sandbox](/sandbox/overview), an isolated computer with files and a terminal. [Supervise agents](/sandbox/agent-runtime) shows how to use both services to get two independent answers and check them.
