@@ -30,43 +30,18 @@ To build and deploy your own inference Blueprint, see the [Blueprint SDK docs](/
 
 ## Routing to operators
 
-### Automatic (default)
+### Choose an operator
 
-In `auto` mode, the gateway checks for operators serving the requested model before trying centralized providers:
+[Automatic routing](/gateway/how-routing-works) can use an operator or a provider API. To require an operator, start with the [first request](/gateway/getting-started#send-one-request) and add one of the headers below. Replace the example values with the IDs or address of a service that offers your model.
 
-```bash
-curl -X POST "https://router.tangle.tools/v1/chat/completions" \
-  -H "Authorization: Bearer sk-tan-YOUR_KEY" \
-  -d '{"model": "llama-3.1-70b", "messages": [...]}'
-```
+| Header                             | What it selects                                           |
+| ---------------------------------- | --------------------------------------------------------- |
+| `X-Tangle-Routing: operator`       | Any eligible operator for the requested model             |
+| `X-Tangle-Blueprint: 42`           | An operator running the specified service template        |
+| `X-Tangle-Service: 7`              | An operator for a particular service instance             |
+| `X-Tangle-Operator: tangle-core-1` | The named operator. You can also use its Ethereum address |
 
-### Pin to a Blueprint
-
-Route only to operators registered under a specific Blueprint:
-
-```bash
-curl -X POST "https://router.tangle.tools/v1/chat/completions" \
-  -H "X-Tangle-Blueprint: 42" \
-  -d '{"model": "llama-3.1-70b", "messages": [...]}'
-```
-
-### Pin to an operator
-
-Route to a specific operator by slug or Ethereum address:
-
-```bash
-curl -X POST "https://router.tangle.tools/v1/chat/completions" \
-  -H "X-Tangle-Operator: tangle-core-1" \
-  -d '{"model": "llama-3.1-70b", "messages": [...]}'
-```
-
-### Pin to a service instance
-
-```bash
-curl -X POST "https://router.tangle.tools/v1/chat/completions" \
-  -H "X-Tangle-Service: 7" \
-  -d '{"model": "llama-3.1-70b", "messages": [...]}'
-```
+If the selected operator cannot answer, the request fails. Omit these headers to allow automatic routing again.
 
 ## What's verified on-chain
 
@@ -79,7 +54,7 @@ curl -X POST "https://router.tangle.tools/v1/chat/completions" \
 | Endpoint URL              | No (self-reported at registration) |
 | Backing provider          | No (not tracked)                   |
 
-Because endpoint URL and backing provider are self-reported, operator routing is **not compatible with [ZDR](/gateway/zdr) or [no-train](/gateway/no-train)** compliance requirements. When compliance is required, operators are skipped and the gateway routes directly to verified providers.
+A request that requires [zero data retention](/gateway/zdr), [no training on prompts](/gateway/no-train) or data residency must go to a qualifying provider. Combining those rules with an operator-only request returns HTTP `400`.
 
 ## Payment
 

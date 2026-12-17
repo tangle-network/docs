@@ -12,24 +12,28 @@ Every command prints JSON with `--json`, so the same commands work in scripts an
 
 ## Install
 
-The installer brings its own Node.js runtime, so it needs no Node, npm or sudo:
+On macOS or Linux, use the [installer](https://sandbox.tangle.tools/install.sh). It includes Node.js and runs without sudo. You can [read the CLI help](https://tangle.tools/cli.txt) before installing.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
 curl -fsSL https://sandbox.tangle.tools/install.sh | sh
-export PATH="$HOME/.local/share/tangle-cli/bin:$PATH"
-tangle --version
 ```
 
-With Node.js 22.19 or newer, `npm install -g @tangle-network/sandbox-cli` installs the same CLI.
+Open a new terminal or run the `export` line the installer prints. Explore the commands before you log in. These help commands run locally.
 
-![A terminal after the CLI install: curl -fsSL https://sandbox.tangle.tools/install.sh | sh, the PATH export, and tangle --version printing 0.22.120](/images/docs/cli-install.png)
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
-To run it once without installing, use `npx @tangle-network/sandbox-cli` or `npx tangle-sandbox`.
+```bash
+tangle --help
+tangle sandbox --help
+tangle supervise --help
+```
+
+With [Node.js 22.19 or newer](https://www.npmjs.com/package/@tangle-network/sandbox-cli), you can install the CLI with `npm install -g @tangle-network/sandbox-cli` or run `npx @tangle-network/sandbox-cli --help` once.
 
 <Callout type="warning">
-Never run bare `npx tangle`. That npm name belongs to an unrelated package.
+Use the full package name. The npm package called `tangle` belongs to a different project.
 </Callout>
 
 ## Log in
@@ -79,12 +83,12 @@ There is no global `--profile` flag. Set `TANGLE_PROFILE` to pick a profile for 
 
 `--profile` means a different thing on different commands:
 
-| Command | `--profile` means |
-| --- | --- |
-| `tangle auth`, `tangle team`, `tangle solve` | the credential profile to use |
-| `tangle agent prompt` | an agent profile to run: a JSON path, an https URL or `github:owner/repo/path@ref` |
-| `tangle sandbox create` | an agent profile file or a saved profile name to install in the sandbox |
-| `tangle sandbox get` | an on/off switch that prints the sandbox's agent profile provenance |
+| Command                                      | `--profile` means                                                                  |
+| -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `tangle auth`, `tangle team`, `tangle solve` | the credential profile to use                                                      |
+| `tangle agent prompt`                        | an agent profile to run: a JSON path, an https URL or `github:owner/repo/path@ref` |
+| `tangle sandbox create`                      | an agent profile file or a saved profile name to install in the sandbox            |
+| `tangle sandbox get`                         | an on/off switch that prints the sandbox's agent profile provenance                |
 
 ## The active sandbox
 
@@ -103,29 +107,29 @@ tangle exec my-box -- ls
 
 These work before or after any command.
 
-| Option | What it does |
-| --- | --- |
-| `--json` | Print one JSON document on stdout, including errors. Spinners stop and status lines move to stderr. |
-| `--api-key <key>` | Use this key for one command. |
-| `--base-url <url>` | Send this command to another host. |
-| `-V, --version` | Print the CLI version. |
+| Option             | What it does                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `--json`           | Print one JSON document on stdout, including errors. Spinners stop and status lines move to stderr. |
+| `--api-key <key>`  | Use this key for one command.                                                                       |
+| `--base-url <url>` | Send this command to another host.                                                                  |
+| `-V, --version`    | Print the CLI version.                                                                              |
 
 `--base-url` names a different service for each command family: the Sandbox API for sandbox, exec, file and agent commands, Tangle Platform for `workflows`, `hub` and `lines`, and the Intelligence API for `traces`.
 `tangle keys` takes `--platform-url` for the Platform host.
 
 ## Common tasks
 
-| Task | Command | Reference |
-| --- | --- | --- |
-| Create a sandbox with SSH | `tangle sandbox create --name my-box --ssh` | [Sandbox commands](/sandbox/cli/sandboxes) |
-| Run a command | `tangle exec my-box -- npm test` | [Sandbox commands](/sandbox/cli/sandboxes) |
-| Open a shell | `tangle ssh my-box` | [Sandbox commands](/sandbox/cli/sandboxes) |
-| Copy a file in or out | `tangle fs upload my-box ./data.csv /home/agent/data.csv` | [File, git, process and preview commands](/sandbox/cli/workspace) |
-| Give a coding agent a task | `tangle agent prompt my-box "Fix the failing test" --stream` | [Agent commands](/sandbox/cli/agents) |
-| Drive a coding agent's own terminal UI | `tangle agent prompt my-box "Start" --interactive --harness codex` | [Interactive mode](/sandbox/interactive) |
-| Save and restore the disk | `tangle snapshot create my-box --tags green` | [Sandbox commands](/sandbox/cli/sandboxes) |
-| Share a running app | `tangle preview create my-box 3000` | [File, git, process and preview commands](/sandbox/cli/workspace) |
-| See usage and credits | `tangle usage` | [Sandbox commands](/sandbox/cli/sandboxes#tangle-usage) |
+| Task                                   | Command                                                            | Reference                                                         |
+| -------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| Create a sandbox with SSH              | `tangle sandbox create --name my-box --ssh`                        | [Sandbox commands](/sandbox/cli/sandboxes)                        |
+| Run a command                          | `tangle exec my-box -- npm test`                                   | [Sandbox commands](/sandbox/cli/sandboxes)                        |
+| Open a shell                           | `tangle ssh my-box`                                                | [Sandbox commands](/sandbox/cli/sandboxes)                        |
+| Copy a file in or out                  | `tangle fs upload my-box ./data.csv /home/agent/data.csv`          | [File, git, process and preview commands](/sandbox/cli/workspace) |
+| Give a coding agent a task             | `tangle agent prompt my-box "Fix the failing test" --stream`       | [Agent commands](/sandbox/cli/agents)                             |
+| Drive a coding agent's own terminal UI | `tangle agent prompt my-box "Start" --interactive --harness codex` | [Interactive mode](/sandbox/interactive)                          |
+| Save and restore the disk              | `tangle snapshot create my-box --tags green`                       | [Sandbox commands](/sandbox/cli/sandboxes)                        |
+| Share a running app                    | `tangle preview create my-box 3000`                                | [File, git, process and preview commands](/sandbox/cli/workspace) |
+| See usage and credits                  | `tangle usage`                                                     | [Sandbox commands](/sandbox/cli/sandboxes#tangle-usage)           |
 
 `tangle usage` prints active and total sandboxes, compute minutes, GPU seconds and spend, your plan and credit balance, and the reporting period.
 
@@ -188,19 +192,19 @@ Without `--json`, an error prints one line on stderr with the cause, the next st
 
 ### Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| 0 | Success |
-| 1 | Failure. Also: `fs exists` found nothing (without `--json`), a fleet or batch member failed, a coding agent stopped to wait for an approval or an answer |
-| 2 | `agent connect` got an unknown framework |
-| 64 | Usage error: unknown command or option, missing graph parameter, unknown Hub provider |
-| 65 | Invalid input: graph, agent profile (`PROFILE_INVALID`), workflow file or Hub tool |
-| 69 | A dependency is unavailable: coding agent not installed, MCP server or network unreachable |
-| 75 | Temporary: rate limited or at a limit; retry later |
-| 77 | Log in again: expired or wrong credential, any HTTP 401, Hub not connected or approval needed |
-| 78 | Configuration: subscription required, model not found, MCP blocked |
-| 130 | Stopped with Ctrl-C (graph run, batch, interactive session) |
-| 143 | An interactive session ended by SIGTERM |
+| Code | Meaning                                                                                                                                                  |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Success                                                                                                                                                  |
+| 1    | Failure. Also: `fs exists` found nothing (without `--json`), a fleet or batch member failed, a coding agent stopped to wait for an approval or an answer |
+| 2    | `agent connect` got an unknown framework                                                                                                                 |
+| 64   | Usage error: unknown command or option, missing graph parameter, unknown Hub provider                                                                    |
+| 65   | Invalid input: graph, agent profile (`PROFILE_INVALID`), workflow file or Hub tool                                                                       |
+| 69   | A dependency is unavailable: coding agent not installed, MCP server or network unreachable                                                               |
+| 75   | Temporary: rate limited or at a limit; retry later                                                                                                       |
+| 77   | Log in again: expired or wrong credential, any HTTP 401, Hub not connected or approval needed                                                            |
+| 78   | Configuration: subscription required, model not found, MCP blocked                                                                                       |
+| 130  | Stopped with Ctrl-C (graph run, batch, interactive session)                                                                                              |
+| 143  | An interactive session ended by SIGTERM                                                                                                                  |
 
 `exec`, `run`, `sandbox gpu run` and `process spawn --blocking` exit with the remote command's exit code. `ssh` exits with ssh's exit code.
 
@@ -208,12 +212,12 @@ Without `--json`, an error prints one line on stderr with the cause, the next st
 
 Destructive commands ask y/N on stderr. In CI there is no answer, so pass the skip flag or the command fails with `Pass <flag> to skip the confirmation`.
 
-| Command | Skip flag |
-| --- | --- |
-| `sandbox delete` | `--force` (`--json` does not skip it) |
-| `secret delete`, `team transfer`, `team secret delete`, `team templates delete`, `hub connections revoke`, `workflows delete` | `--force` |
-| `team leave` | `--force` or `--json` |
-| `keys revoke`, `solve device revoke`, `lines connect` | `--yes` |
+| Command                                                                                                                       | Skip flag                             |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `sandbox delete`                                                                                                              | `--force` (`--json` does not skip it) |
+| `secret delete`, `team transfer`, `team secret delete`, `team templates delete`, `hub connections revoke`, `workflows delete` | `--force`                             |
+| `team leave`                                                                                                                  | `--force` or `--json`                 |
+| `keys revoke`, `solve device revoke`, `lines connect`                                                                         | `--yes`                               |
 
 ### Timeouts and remote arguments
 
@@ -232,28 +236,28 @@ tangle exec my-box -- ls -la /home/agent
 
 ### Environment variables
 
-| Variable | What it does |
-| --- | --- |
-| `TANGLE_API_KEY` | API key |
-| `TANGLE_API_KEY_FILE` | Path to a file holding an `sk-tan-` key; read on every use and wins over `TANGLE_API_KEY` |
-| `TANGLE_BASE_URL`, `SANDBOX_BASE_URL` | Sandbox API host |
-| `TANGLE_PROFILE`, `SANDBOX_PROFILE` | Credential profile |
-| `TANGLE_SANDBOX` | Default sandbox for the one-argument `agent prompt` |
-| `TANGLE_PLATFORM_URL` | Tangle Platform host for `keys`, `hub` and `workflows` |
-| `TANGLE_HUB_URL` | Hub host |
-| `TANGLE_SKIP_HUB_KEY` | Do not exchange a browser login for a short-lived Platform key |
-| `TANGLE_HUB_CAPABILITY_TOKEN` | An `hct_` token, accepted only to run Hub tools |
-| `TANGLE_LINE_TOKEN` | An `lrc_` token inside a line sandbox, for `context` and `lines` |
-| `TANGLE_SSH_PROXY_AUTH_TOKEN` | The credential `ssh-proxy` presents; `tangle ssh` sets it |
-| `TANGLE_SANDBOX_WEB_URL` | Web app origin used in the interactive session link |
-| `TANGLE_INTELLIGENCE_API_KEY` | Key `tangle connect` writes for telemetry |
-| `TANGLE_INTELLIGENCE_BASE_URL` | Intelligence API host for `tangle traces` |
-| `TANGLE_ROUTER_URL` | Model router `tangle supervise` calls |
-| `OPENCODE_BASE_URL` | OpenCode server for `opencode-exporter` (Claude Code, Codex and other coding agents connect with `tangle connect`) |
-| `BRAID_BIN` | Braid executable for `graph analyze` |
-| `TANGLE_GRAPH_ANALYSIS_SOURCE` | Analysis profile source for `graph analyze` |
-| `TANGLE_SOLVE_API_KEY`, `TANGLE_SOLVE_API_URL` | Solve credential and host |
-| `SHELL` | Picks `~/.zshrc` or `~/.bashrc` for `tangle connect claude-code` |
+| Variable                                       | What it does                                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `TANGLE_API_KEY`                               | API key                                                                                                            |
+| `TANGLE_API_KEY_FILE`                          | Path to a file holding an `sk-tan-` key; read on every use and wins over `TANGLE_API_KEY`                          |
+| `TANGLE_BASE_URL`, `SANDBOX_BASE_URL`          | Sandbox API host                                                                                                   |
+| `TANGLE_PROFILE`, `SANDBOX_PROFILE`            | Credential profile                                                                                                 |
+| `TANGLE_SANDBOX`                               | Default sandbox for the one-argument `agent prompt`                                                                |
+| `TANGLE_PLATFORM_URL`                          | Tangle Platform host for `keys`, `hub` and `workflows`                                                             |
+| `TANGLE_HUB_URL`                               | Hub host                                                                                                           |
+| `TANGLE_SKIP_HUB_KEY`                          | Do not exchange a browser login for a short-lived Platform key                                                     |
+| `TANGLE_HUB_CAPABILITY_TOKEN`                  | An `hct_` token, accepted only to run Hub tools                                                                    |
+| `TANGLE_LINE_TOKEN`                            | An `lrc_` token inside a line sandbox, for `context` and `lines`                                                   |
+| `TANGLE_SSH_PROXY_AUTH_TOKEN`                  | The credential `ssh-proxy` presents; `tangle ssh` sets it                                                          |
+| `TANGLE_SANDBOX_WEB_URL`                       | Web app origin used in the interactive session link                                                                |
+| `TANGLE_INTELLIGENCE_API_KEY`                  | Key `tangle connect` writes for telemetry                                                                          |
+| `TANGLE_INTELLIGENCE_BASE_URL`                 | Intelligence API host for `tangle traces`                                                                          |
+| `TANGLE_ROUTER_URL`                            | Model router `tangle supervise` calls                                                                              |
+| `OPENCODE_BASE_URL`                            | OpenCode server for `opencode-exporter` (Claude Code, Codex and other coding agents connect with `tangle connect`) |
+| `BRAID_BIN`                                    | Braid executable for `graph analyze`                                                                               |
+| `TANGLE_GRAPH_ANALYSIS_SOURCE`                 | Analysis profile source for `graph analyze`                                                                        |
+| `TANGLE_SOLVE_API_KEY`, `TANGLE_SOLVE_API_URL` | Solve credential and host                                                                                          |
+| `SHELL`                                        | Picks `~/.zshrc` or `~/.bashrc` for `tangle connect claude-code`                                                   |
 
 ### Things that surprise scripts
 
@@ -285,15 +289,15 @@ tangle skill path
 
 ## Command reference
 
-| Page | Commands |
-| --- | --- |
-| [Sandbox commands](/sandbox/cli/sandboxes) | `sandbox`, `use`, `exec`, `ssh`, `ssh-proxy`, `ssh-keys`, `snapshot`, `branch`, `usage` |
-| [File, git, process and preview commands](/sandbox/cli/workspace) | `fs`, `search`, `git`, `process`, `preview`, `run` |
-| [Agent, fleet, batch and graph commands](/sandbox/cli/agents) | `agent`, `backend`, `batch`, `fleet`, `mcp`, `supervise`, `graph`, `skill` |
-| [Account, key, secret, team and template commands](/sandbox/cli/account) | `auth`, `keys`, `secret`, `team`, `template`, `environments` |
-| [Workflow commands](/sandbox/cli/workflows) | `workflows` |
-| [Hub and line commands](/sandbox/cli/hub-and-lines) | `hub`, `lines`, `context` |
-| [Intelligence, trace and Solve commands](/sandbox/cli/intelligence) | `intelligence`, `traces`, `connect` (Claude Code, Codex, OpenCode and other coding agents), `opencode-exporter`, `solve` |
+| Page                                                                     | Commands                                                                                                                 |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| [Sandbox commands](/sandbox/cli/sandboxes)                               | `sandbox`, `use`, `exec`, `ssh`, `ssh-proxy`, `ssh-keys`, `snapshot`, `branch`, `usage`                                  |
+| [File, git, process and preview commands](/sandbox/cli/workspace)        | `fs`, `search`, `git`, `process`, `preview`, `run`                                                                       |
+| [Agent, fleet, batch and graph commands](/sandbox/cli/agents)            | `agent`, `backend`, `batch`, `fleet`, `mcp`, `supervise`, `graph`, `skill`                                               |
+| [Account, key, secret, team and template commands](/sandbox/cli/account) | `auth`, `keys`, `secret`, `team`, `template`, `environments`                                                             |
+| [Workflow commands](/sandbox/cli/workflows)                              | `workflows`                                                                                                              |
+| [Hub and line commands](/sandbox/cli/hub-and-lines)                      | `hub`, `lines`, `context`                                                                                                |
+| [Intelligence, trace and Solve commands](/sandbox/cli/intelligence)      | `intelligence`, `traces`, `connect` (Claude Code, Codex, OpenCode and other coding agents), `opencode-exporter`, `solve` |
 
 `tangle <command> --help` prints the same flags.
 

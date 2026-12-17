@@ -1,56 +1,36 @@
 ---
-title: How Routing Works
-description: The two-tier routing architecture behind Tangle Inference.
+title: How routing works
+description: Choose who can serve a model, when Router can try a different service and how to tell what handled the request.
 ---
 
-# How Routing Works
+# How routing works
 
-Every request passes through up to two routing tiers. The gateway tries each tier in order and returns the first successful response.
+A **model** is what you ask to answer. A **route** is how Router reaches a service that can run that model. Several services can host the same model. Changing the service and changing the model are separate decisions.
 
-## The two tiers
+## Choose a service
 
-```
-Request → Tier 1: Operators → Tier 2: Direct Provider → Response
-```
+For [chat completions](/gateway/api-chat), leave the routing header out to use automatic routing. Add a header when the choice of service matters to your application.
 
-### Tier 1: Operator routing
+| Request header                     | Who can answer                                                      |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `X-Tangle-Routing: auto` (default) | An eligible [operator](/gateway/operator-routing) or a provider API |
+| `X-Tangle-Routing: provider`       | A provider API                                                      |
+| `X-Tangle-Routing: operator`       | A registered operator. If none qualifies, the request fails         |
 
-Operators run [Blueprints](/developers/blueprints/introduction): service templates like the [LLM Inference Blueprint](https://github.com/tangle-network/llm-inference-blueprint). They stake tokens, serve models, and compete on price, latency, and reputation.
+An **operator** is an independent service registered on Tangle. In automatic mode Router can try an eligible operator first and use a provider API if the operator cannot serve the request. Some requests go straight to a provider, including requests with [your own provider credentials](/gateway/byok) or an explicit [provider order](/gateway/provider-options).
 
-- Selected by [scoring algorithm](/gateway/smart-routing): reputation (40%) + latency (30%) + price (30%)
-- Discovered automatically from on-chain [Blueprint Service Manager](/developers/blueprints/service-lifecycle) contracts
-- Can be pinned by blueprint, service, or operator address
-- See [Operator Routing](/gateway/operator-routing) for the full Blueprint catalog
+To choose a particular operator, service or [Blueprint](/developers/blueprints/introduction), use `X-Tangle-Operator`, `X-Tangle-Service` or `X-Tangle-Blueprint`. Each of these restricts the request to operators. Omit them when you want a direct provider.
 
-**When it's used:** Default for `auto` routing mode, required for SpendAuth (on-chain payments).
+## Apply data restrictions
 
-**When it's skipped:** Only in two cases. When a compliance flag is set ([ZDR](/gateway/zdr), [no-train](/gateway/no-train), or data residency), because operators can't verify compliance. And when `providerOptions.gateway.order` is supplied.
+[Zero data retention](/gateway/zdr), [no training on prompts](/gateway/no-train) and data residency rules exclude operators. With automatic routing, Router looks for a provider that meets the request’s restrictions. An operator-only request with any of these restrictions returns HTTP `400`. Remove the operator restriction to retain your data rules.
 
-### Tier 2: Direct provider
+## Decide whether another model can answer
 
-The gateway calls the provider API directly using platform credentials (or [BYOK](/gateway/byok) credentials).
+If you are measuring a particular model, set `X-Tangle-Require-Model: true`. Router will refuse a substitution that changes the model. Use a specific model ID and record the served model with the result.
 
-**When it's used:** Default for standard requests, and the fallback when tier 1 fails. Only tier used when compliance routing is active.
+If availability matters more, [configure backup models](/gateway/fallbacks). Decide up front which alternatives you can accept and what they cost.
 
-**Always used for:** ZDR requests, no-train requests, BYOK with compliance flags.
+## Check a request
 
-## Compliance mode
-
-When `zeroDataRetention` or `disallowPromptTraining` is set:
-
-```
-Request → Tier 2: Direct Provider (verified only) → Response
-```
-
-Tier 1 is bypassed. The gateway routes only to providers with verified compliance agreements. See [Zero Data Retention](/gateway/zdr) for the trust model.
-
-## Routing control
-
-| Method                          | Effect                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------- |
-| `routing: "auto"`               | Try both tiers (default)                                                   |
-| `routing: "operator"`           | Operators only. Fails if no operator available.                            |
-| `X-Tangle-Blueprint: <id>`      | Pin to operators under this Blueprint.                                     |
-| `X-Tangle-Operator: <slug>`     | Pin to a specific operator.                                                |
-| `providerOptions.gateway.order` | Control which providers are tried and in what order. Also skips operators. |
-| `providerOptions.gateway.only`  | Restrict to these providers only.                                          |
+Save the [response headers](/gateway/response-headers). Compare `X-Tangle-Requested-Model` with `X-Tangle-Served-Model` when provided. Use `X-Generation-Id` to [look up the request](/gateway/api-generation), including the provider and the charge when known.

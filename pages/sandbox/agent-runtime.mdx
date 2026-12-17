@@ -1,149 +1,144 @@
 ---
-title: Supervise agents with agent-runtime
-description: Run a supervisor that spawns coding agents in their own sandboxes under one token and iteration budget, from the CLI or from TypeScript with @tangle-network/agent-runtime.
+title: Supervise agents with Tangle Agent Runtime
+description: Give a supervisor a goal, let it assign work to coding agents in separate sandboxes and set a rule for which results your app accepts.
 ---
 
-# Supervise agents with agent-runtime
+# Supervise agents with Tangle Agent Runtime
 
-A status page should count overlapping outages once. Ask two agents to
-implement that rule independently, then check whether they agree on the
-same incident log.
+Tangle Agent Runtime is a TypeScript library for running agents. Its `supervise` function lets one agent divide a job among other agents, follow their progress and decide when it has enough information to answer.
 
-In `@tangle-network/agent-runtime`, a supervisor assigns the work and
-compares the results. Each worker gets a fresh sandbox. Here one runs
-Python and the other runs JavaScript.
+The agent in charge is the **supervisor**. Each agent it asks for help is a **worker**. In this guide, every worker gets its own **sandbox**, an isolated Linux computer where it can write files and run tests. Two workers can try different approaches without overwriting each other’s code.
 
-[Create a Sandbox key](https://id.tangle.tools/app/keys/new?for=sandbox)
-and [set `TANGLE_API_KEY` in your terminal](/sandbox/quickstart#get-an-api-key).
-You pay for model calls through Tangle Router and for the workers’ sandbox
-time. [Check your balance](https://id.tangle.tools/app/billing) before you start.
+Use supervision when the next step depends on what a worker finds. For example, a supervisor can ask a second worker to investigate a surprising result. If you already know every task and who should run it, use a [fleet](/sandbox/agents-fleet). For one straightforward change, [run one agent](/sandbox/quickstart).
+
+## Check a release score before you trust it
+
+Your team changed its coding agent. The test dashboard says it passed three times. A teammate asks how many _different tasks_ it solved. Your runner retries failures, and the same task can pass more than once.
+
+| Task             | Attempts in order | Solved? |
+| ---------------- | ----------------- | ------- |
+| Export a report  | Failed, passed    | Yes     |
+| Process a refund | Failed            | No      |
+| Reset a password | Passed, passed    | Yes     |
+
+Ask the supervisor for two independent scoring scripts, one in Python and one in JavaScript. Both workers get the same five attempts. The right answer is **2 of 3 tasks**. Counting passing attempts gives 3 of 5, a different measure.
+
+The CLI lets you inspect what the agents report. The TypeScript version adds a rule that your application enforces before it accepts a result. Choose one to start. Each run uses paid services.
+
+## Before you run it
+
+1. [Create a key](https://id.tangle.tools/app/keys/new) with **All products** selected. This example uses the same key for the supervisor’s [model calls](/gateway) and the workers’ [sandboxes](/sandbox/overview). A key restricted to Sandbox cannot make both requests.
+2. Set a spending limit on the key and [check your balance](https://id.tangle.tools/app/billing). Model calls and machine time both cost money. The token and iteration budgets below limit the amount of work. Use the key’s spending limit for dollars.
+3. Store the key in the `TANGLE_API_KEY` environment variable in your terminal. Keep it out of your repository and browser code.
+4. Check your [account limits](/sandbox/limits). For two simultaneous workers you need room for two sandboxes. The TypeScript example runs one worker at a time by default.
 
 ## Supervise from the CLI
 
-[Install the CLI](/sandbox/cli#install). The command supplies the incident
-log directly. It does not upload your working directory.
+[Install the CLI](/sandbox/cli#install). Give the supervisor a goal and the data it needs. This command sends the five attempts in the prompt. Your working directory stays on your computer.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle supervise 'Ask two workers to write and run a function for total downtime.
-One should use Python and the other JavaScript.
-Count overlaps once. Test incidents [0,50), [20,80), [120,150) in seconds.
-Return both functions, their outputs and any disagreement.' \
+tangle supervise 'Ask two workers to score these test attempts independently.
+One should write and run Python, the other JavaScript.
+Data: export fail, export pass, refund fail, reset pass, reset pass.
+A task is solved if any attempt passed. Count each task once.
+Collect both scripts and their results. Explain any disagreement.' \
   --harness opencode --max-tokens 200000 --max-iterations 50 --max-workers 4
 ```
 
-Both functions should return **110 seconds**. The first two incidents
-overlap for 30 seconds, so together they cover 80 seconds. The last adds
-another 30. A result of 140 counts the overlap twice.
+Check that both scripts count `export` and `reset` once each and leave `refund` unsolved. If you only get one report, you still need the second check. The supervisor chooses which workers to start. A successful exit alone cannot establish agreement.
 
-The supervisor and its workers share the token and iteration limits.
-To assign each agent a task yourself, see [fleets](/sandbox/agents-fleet)
-or [agent graphs](/sandbox/agents-graphs).
-
-| Flag | Default | Effect |
-|---|---|---|
-| `--harness` | `claude-code` | The coding agent each worker runs: Claude Code (`claude-code`), OpenCode (`opencode`), Codex (`codex`), Kimi Code (`kimi-code`) or `prime`. |
-| `--model` | A fast Router model | The supervisor's model, and the only model workers may use. Pass a canonical id with its provider, such as `google/<model-id>`. |
-| `--max-tokens` | `200000` | Token budget for the whole run. |
-| `--max-iterations` | `50` | Iteration budget for the whole run. |
-| `--max-workers` | none | Each worker reserves `max-tokens / n` tokens and `max-iterations / n` iterations, so at most `n` run at once. |
-| `--json` | off | Prints the task, result, worker sandboxes, token usage and cost. Exits 1 without a winner. |
-
-The command prints the result, input and output tokens, and cost. It prints
-"Unavailable" for figures the provider did not report.
+- `--harness` selects the program each worker uses to write and run code. This example uses OpenCode. You can also choose Codex or Claude Code.
+- `--max-tokens` and `--max-iterations` set a shared budget for the supervisor and its workers.
+- `--max-workers 4` sets the default reservation per worker to a quarter of that budget. It leaves room for the supervisor’s own work. The prompt asks for two workers.
+- `--json` prints a result your program can read. The command exits with status 1 if there is no winner. An unavailable cost is unknown.
 
 ## Supervise from TypeScript
+
+Suppose the release pipeline should stop if either report is missing or wrong. Pass a **finalizer** to `supervise`. It’s a function you write that reads the delivered reports and returns the value your application will accept. Returning `undefined` declines the result.
+
+Use [Node.js 22.19 or later](https://github.com/tangle-network/agent-runtime/blob/v15.0.17/package.json). Install the packages and save the program as `score.mts`.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
-npm install @tangle-network/agent-runtime @tangle-network/agent-interface @tangle-network/sandbox
+npm install @tangle-network/agent-runtime @tangle-network/agent-interface @tangle-network/sandbox tsx
 ```
 
-agent-runtime needs Node.js 22.19 or later.
-
-{/* sandbox-proof: owed model The supervisor runs on a Router model and its workers must complete a coding goal; the synthetic echo model cannot */}
+{/* sandbox-proof: owed model The supervisor runs on a Router model and its workers must complete a coding goal. The synthetic echo model cannot run that comparison. */}
 
 ```ts
-import { randomUUID } from "node:crypto";
-import * as kernel from "@tangle-network/agent-runtime/kernel";
-import type { MakeWorkerAgent, SupervisorProfile } from "@tangle-network/agent-runtime/kernel";
+import { supervise, type SandboxLeafOut } from "@tangle-network/agent-runtime/kernel";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const apiKey = process.env.TANGLE_API_KEY!;
-const client = new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" });
+const key = process.env.TANGLE_API_KEY;
+if (!key) throw new Error("Set TANGLE_API_KEY");
 
-const workerSeam = kernel.workerFromBackend({
-  backend: "sandbox",
-  sandboxClient: client,
-  maxIterations: 1,
-});
-const makeWorkerAgent: MakeWorkerAgent = (profile, context) =>
-  workerSeam({ ...profile, harness: "opencode" }, context);
-
-const supervisor: SupervisorProfile = {
-  name: "supervisor",
-  harness: "cli-base",
-  model: { default: "gemini-3.5-flash-lite", provider: "google" },
-  tools: {
-    agent_runtime_coordination_spawn_worker: true,
-    agent_runtime_coordination_observe_agent: true,
-  },
-};
-
-const result = await kernel.supervise(
-  supervisor,
+const model = { provider: "google", default: "gemini-3.5-flash-lite" };
+const result = await supervise(
   {
-    goal: `Ask two workers to write and run a function for total downtime.
-One should use Python and the other JavaScript.
-Count overlaps once. Test incidents [0,50), [20,80), [120,150) in seconds.
-Return both functions, their outputs and any disagreement.`,
+    name: "release-reviewer",
+    harness: "cli-base",
+    model,
+    tools: {
+      agent_runtime_coordination_spawn_worker: true,
+      agent_runtime_coordination_observe_agent: true,
+    },
   },
   {
+    goal: `Start exactly two workers, one for Python and one for JavaScript.
+Each must independently write and run a script on these attempts:
+export fail, export pass, refund fail, reset pass, reset pass.
+Count a task once if any attempt passed. Count every distinct task in the total.
+Each worker must reply with only its lowercase language name, a space and
+the fraction solved, like "python 1/4". Collect both reports.`,
+  },
+  {
+    router: { routerBaseUrl: "https://router.tangle.tools/v1", routerKey: key },
+    backend: {
+      backend: "sandbox",
+      sandboxClient: new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" }),
+      maxIterations: 1,
+    },
+    // Other worker programs include Codex and Claude Code.
+    resolveSpawnProfile: (profile) => ({ ...profile, harness: "opencode", model }),
+    workerSlots: 1,
     budget: { maxTokens: 200_000, maxIterations: 50 },
-    perWorker: { maxTokens: 50_000, maxIterations: 12 },
-    makeWorkerAgent,
-    router: { routerBaseUrl: "https://router.tangle.tools/v1", routerKey: apiKey },
-    runId: `supervise-${randomUUID()}`,
+    finalizer({ delivered }) {
+      const reports = delivered.map(({ out }) =>
+        (out as SandboxLeafOut | undefined)?.content?.trim(),
+      );
+      if (reports.length === 2 && reports.includes("python 2/3") &&
+          reports.includes("javascript 2/3")) return reports;
+      return undefined;
+    },
   },
 );
 
-if (result.kind === "winner") console.log(result.out);
-else console.log("no winner:", result.reason);
 console.log(result.spentTotal);
+if (result.kind === "winner") {
+  console.log(result.out);
+} else {
+  console.error(result.reason);
+  process.exitCode = 1;
+}
 ```
 
-`harness: "cli-base"` makes the supervisor a model that calls tools, not a
-coding agent process. The two coordination tools let it spawn workers and
-watch them. Each worker is a fresh sandbox from `sandboxClient.create()`.
+{/* sandbox-proof: skip Local command to execute the preceding program */}
 
-`result.kind` is `"winner"`, with the delivered output in `out`, or
-`"no-winner"`, with a `reason`. `spentTotal` holds `usd`, `tokens` and
-`iterations` for the whole tree; `usdKnown: false` or `tokensKnown: false`
-means a provider did not report that number, and it is not zero.
+```bash
+npx tsx score.mts
+```
 
-The model list for the supervisor is `GET /v1/router-models` with your Sandbox
-key, or the [model list](/gateway/models).
+The supervisor can start and observe workers. `resolveSpawnProfile` tells them which program and [model](/gateway/models) to use. Set `workerSlots` to `2` if your account has space for both at once.
 
-## Other entry points
+A `winner` here contains the two reports, `python 2/3` and `javascript 2/3`, in either order. A missing, malformed or incorrect report leaves the run without an accepted result. Read `result.reason` before retrying. If `usdKnown` or `tokensKnown` is false, the corresponding total in `spentTotal` is incomplete.
 
-| Function | Use it for |
-|---|---|
-| `runAgentTaskStream` | One agent turn and a normalized event stream. |
-| `runToolLoop` | A model calling tools until it answers or stops. |
-| `runAgentRounds` | Your own plan and decide loop over agent turns. |
-| `supervise` | A supervisor driving workers under one budget. |
-| `runGraph` | A fixed topology expressed as data. See [agent graphs](/sandbox/agents-graphs). |
-| `startRetainedRun` | Work that must outlive the process that started it. |
+This example checks the text of the reports. A worker could guess the answer. For a real release, run the submitted code against [tests you control](/sandbox/evaluation) and keep the output for each case. A higher total can still hide a regression.
 
-Every function takes an [AgentProfile](/sandbox/cloud-agents-profiles),
-so the same profile runs on a Tangle
-sandbox, in a local process or on another sandbox cloud through
-`providerAsSandboxClient`. See [Run on E2B, Daytona and more](/sandbox/other-providers).
+## Choose what runs next
 
-## Next
-
-- [Agent graphs](/sandbox/agents-graphs)
-- [Run on E2B, Daytona and more](/sandbox/other-providers)
-- [Evaluate agents](/sandbox/evaluation)
+- [Agent graphs](/sandbox/agents-graphs) let you specify the order of steps and the conditions for retrying them.
+- [Other sandbox providers](/sandbox/other-providers) let you bring an existing environment.
+- [Evaluate agents](/sandbox/evaluation) shows how to compare changes on the same inputs.
