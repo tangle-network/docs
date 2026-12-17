@@ -39,9 +39,11 @@ Refusal does not cut the network of a sandbox that is running.
 
 ## Stopped sandboxes and snapshots
 
-A stopped sandbox does not bill compute, disk and the hourly minimum included. It keeps its disk without charge until you delete it or until `deleteAfterStoppedSeconds` passes. An attached GPU lease bills until it is detached or its time cap passes.
+A stopped sandbox does not bill compute: no vCPU, memory, disk or hourly-minimum charge. Its files are kept without charge for resume. An attached GPU lease is the exception: it bills until it is detached or its time cap passes, at most 24 hours.
 
-Deleting a sandbox does not delete the snapshots you saved from it. They stay until you delete them; see [Snapshots and forks](/sandbox/snapshots).
+A stopped sandbox is kept until you delete it, until `deleteAfterStoppedSeconds` passes, or 7 days after the platform finds your balance at zero while it is stopped.
+
+Deleting a sandbox does not delete its snapshots at once. Ones the platform keeps for you are removed 30 days after the sandbox is deleted; ones you wrote to your own bucket stay until you delete them. See [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps).
 
 ## Stop and delete sandboxes on a schedule
 
@@ -49,7 +51,7 @@ Deleting a sandbox does not delete the snapshots you saved from it. They stay un
 |---|---|
 | `idleTimeoutSeconds` | Stops the sandbox after this long with no activity. The disk is kept. |
 | `maxLifetimeSeconds` | Stops the sandbox this long after create or resume, busy or not. The disk is kept. |
-| `deleteAfterStoppedSeconds` | Deletes a sandbox that has been stopped this long. The default is 30 days. |
+| `deleteAfterStoppedSeconds` | Deletes a sandbox that has been stopped this long. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero. |
 
 Leave a timer out and the platform's policy applies. The CLI sets `--lifetime` and `--idle-timeout`, in seconds, and defaults them to 3600 and 900.
 
@@ -161,9 +163,12 @@ Pass `{ cascade: true }` to delete branches with their parents. From Python or t
 
 | Scope | How to cap it |
 |---|---|
-| An API key | `tangle keys create ci-agents --budget-usd 25`. Calls with the key are refused once it has spent its budget. |
+| One sandbox | `maxSpendUsd` on create caps the sandbox's whole-life compute and its Router model calls together. A model call that would pass the cap is refused before it runs, nothing past the cap is billed, and the running sandbox is stopped with its workspace kept, usually within 2 to 4 minutes. |
+| An API key | `tangle keys create ci-agents --budget-usd 25`. Calls with the key are refused once it has spent its budget, and its running sandboxes are stopped with their workspaces kept. |
 | A fleet | `policy.maxSpendUsd` on `client.fleets.create()`. The fleet's sandboxes charge a key with that budget; read it with `fleet.spend()`. See [Fleets](/sandbox/agents-fleet). |
 | A GPU lease | `maxSpendUsd` and `maxLifetimeSeconds`, required on every lease. See [GPU leases](/sandbox/gpu-leases). |
+
+An empty paid balance stops running sandboxes the same way. A sandbox created by a key with no budget and without `maxSpendUsd` has its own model key capped at 25 USD; a sandbox cap or key budget bounds model spend instead.
 
 Give each automation its own key with a budget. A runaway loop then stops at that key's budget instead of using the account's credit.
 `tangle keys create` needs an API-key login; see [API keys and tokens](/sandbox/authentication#limit-what-a-key-can-do).
