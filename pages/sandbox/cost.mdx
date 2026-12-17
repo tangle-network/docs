@@ -51,7 +51,7 @@ Deleting a sandbox does not delete its snapshots at once. Ones the platform keep
 |---|---|
 | `idleTimeoutSeconds` | Stops the sandbox after this long with no activity. The disk is kept. |
 | `maxLifetimeSeconds` | Stops the sandbox this long after create or resume, busy or not. The disk is kept. |
-| `deleteAfterStoppedSeconds` | Deletes a sandbox that has been stopped this long. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero. |
+| `deleteAfterStoppedSeconds` | Deletes a sandbox that has been stopped this long. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero while it is stopped. |
 
 Leave a timer out and the platform's policy applies. The CLI sets `--lifetime` and `--idle-timeout`, in seconds, and defaults them to 3600 and 900.
 
@@ -125,7 +125,7 @@ tangle sandbox delete nightly-review --force
 </Tabs.Tab>
 </Tabs>
 
-Delete every sandbox you create in a `finally` block. Timers stop a sandbox; only a delete or `deleteAfterStoppedSeconds` removes it.
+Delete every sandbox you create in a `finally` block. Timers stop a sandbox; only a delete, `deleteAfterStoppedSeconds`, or 7 days at a zero balance while stopped removes it.
 
 ### Clean up by metadata
 
@@ -165,7 +165,7 @@ Pass `{ cascade: true }` to delete branches with their parents. From Python or t
 |---|---|
 | One sandbox | `maxSpendUsd` on create caps the sandbox's whole-life compute and its Router model calls together. A model call that would pass the cap is refused before it runs, nothing past the cap is billed, and the running sandbox is stopped with its workspace kept, usually within 2 to 4 minutes. |
 | An API key | `tangle keys create ci-agents --budget-usd 25`. Calls with the key are refused once it has spent its budget, and its running sandboxes are stopped with their workspaces kept. |
-| A fleet | `policy.maxSpendUsd` on `client.fleets.create()`. The fleet's sandboxes charge a key with that budget; read it with `fleet.spend()`. See [Fleets](/sandbox/agents-fleet). |
+| A fleet | `budgetUsd` on `client.fleets.create()`. The fleet's sandboxes charge a key with that budget; read it with `fleet.spend()`. `policy.maxSpendUsd` alone is only a create-time estimate check. |
 | A GPU lease | `maxSpendUsd` and `maxLifetimeSeconds`, required on every lease. See [GPU leases](/sandbox/gpu-leases). |
 
 An empty paid balance stops running sandboxes the same way. A sandbox created by a key with no budget and without `maxSpendUsd` has its own model key capped at 25 USD; a sandbox cap or key budget bounds model spend instead.
