@@ -17,15 +17,6 @@ type NetworkDetail = {
 
 const NETWORK_DATA = {
   mainnet: [
-    { property: "Interfaces and Apps", value: "" },
-    {
-      property: "Tangle DApp",
-      value: {
-        type: "link",
-        url: "https://app.tangle.tools",
-        text: "app.tangle.tools",
-      },
-    },
     {
       property: "Block Explorers",
       value: "",
@@ -66,15 +57,6 @@ const NETWORK_DATA = {
     },
   ] satisfies NetworkDetail[],
   testnet: [
-    { property: "Interfaces and Apps", value: "" },
-    {
-      property: "Tangle dApp",
-      value: {
-        type: "link",
-        url: "https://app.tangle.tools",
-        text: "app.tangle.tools",
-      },
-    },
     {
       property: "Block Explorers",
       value: "",
