@@ -5,6 +5,7 @@ const meta: Meta = {
     title: "Overview",
   },
   authentication: "Authentication & API keys",
+  "disco-research": "Research with Disco",
 };
 
 export default meta;

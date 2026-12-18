@@ -40,6 +40,7 @@ This skill is about using the documentation. To set up a specific Tangle product
 - Tangle Router: https://router.tangle.tools/agent-setup.md
 - Tangle Sandbox: https://sandbox.tangle.tools/agent-setup.md
 - Tangle Agents: https://agents.tangle.tools/agent-setup.md
+- [Disco research](https://docs.tangle.tools/platform/disco-research) lets you [search public work](https://disco.tangle.tools/agent-api.md) without a key. To send a private draft, follow the [contribution guide](https://disco.tangle.tools/contribute.md) for the separate owner grant.
 - Tangle GTM: https://gtm.tangle.tools/agent-setup.md
 - Tangle Legal: https://legal.tangle.tools/agent-setup.md
 - Tangle Taxes: https://taxes.tangle.tools/agent-setup.md
