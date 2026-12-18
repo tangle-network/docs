@@ -21,25 +21,33 @@ A search miss means this query found no match. Try the name of a method or a dif
 
 ## Verify a download
 
-This example uses Python 3 and its standard library. It fetches the paper into memory, checks the byte count and SHA-256 digest, and prints the citation link. It does not run downloaded code.
+Save this example as `check-paper.mjs` and run `node check-paper.mjs` with Node.js 22 or newer. It downloads the paper into memory, checks its length and SHA-256 digest, and prints the citation link. It never runs downloaded code.
 
-```python
-import hashlib
-import json
-from urllib.request import urlopen
+```js
+import { createHash } from "node:crypto";
 
-base = "https://disco.tangle.tools"
-with urlopen(base + "/api/research/study/sealed-boxes", timeout=30) as response:
-    study = json.load(response)
+const origin = "https://disco.tangle.tools";
 
-paper = next(item for item in study["files"] if item["name"] == "sealed-boxes-article.pdf")
-with urlopen(paper["url"], timeout=30) as response:
-    data = response.read()
+async function read(url) {
+  if (new URL(url).origin !== origin) throw new Error("Unexpected download site");
+  const response = await fetch(url, { redirect: "error" });
+  if (!response.ok) throw new Error(`Disco returned HTTP ${response.status}`);
+  return response;
+}
 
-if len(data) != paper["bytes"] or hashlib.sha256(data).hexdigest() != paper["sha256"]:
-    raise ValueError("The file differs from its published record")
+const record = await read(origin + "/api/research/study/sealed-boxes");
+const study = await record.json();
+const paper = study.files.find((f) => f.name === "sealed-boxes-article.pdf");
+if (!paper) throw new Error("The paper is no longer listed");
 
-print(study["status"], study["title"], study["url"], sep="\n")
+const file = await read(paper.url);
+const bytes = new Uint8Array(await file.arrayBuffer());
+const digest = createHash("sha256").update(bytes).digest("hex");
+if (bytes.length !== paper.bytes || digest !== paper.sha256) {
+  throw new Error("The file differs from its published record");
+}
+
+console.log([study.status, study.title, study.url].join("\n"));
 ```
 
 You should see `Working paper`, the title and a link to the study. The digest tells you that the bytes match the record. To assess the result, inspect the assumptions and reproduce the calculation. If the check fails, fetch the record again before citing the file.
