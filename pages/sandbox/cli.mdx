@@ -1,18 +1,28 @@
 ---
 title: tangle CLI
-description: Install the tangle CLI, log in, run sandboxes and coding agents from the terminal, and script it with JSON output and exit codes.
+description: Install the Tangle CLI, estimate the cost of a Linux command without signing in, and give a coding agent its own spending limit.
 ---
 
 import { Callout } from "nextra/components";
 
 # tangle CLI
 
-`tangle` creates sandboxes, runs commands and coding agents in them, and moves files, snapshots and previews from your terminal.
-Every command prints JSON with `--json`, so the same commands work in scripts and CI.
+`tangle` runs Linux commands and coding agents in cloud sandboxes. You can [check the price](#check-the-price) before you sign in.
+
+To run a command, [give an agent access](#give-an-agent-access) or [log in yourself](#log-in).
 
 ## Install
 
-On macOS or Linux, use the [installer](https://sandbox.tangle.tools/install.sh). It includes Node.js and runs without sudo. You can [read the CLI help](https://tangle.tools/cli.txt) before installing.
+With [Node.js 22.19 or newer](https://www.npmjs.com/package/@tangle-network/sandbox-cli), install the CLI and check that your terminal can find it.
+
+{/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
+
+```bash
+npm install -g @tangle-network/sandbox-cli
+tangle --help
+```
+
+On macOS or Linux without Node.js, use the [installer](https://sandbox.tangle.tools/install.sh). It includes Node.js and runs without sudo.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
@@ -20,23 +30,45 @@ On macOS or Linux, use the [installer](https://sandbox.tangle.tools/install.sh).
 curl -fsSL https://sandbox.tangle.tools/install.sh | sh
 ```
 
-Open a new terminal or run the `export` line the installer prints. Explore the commands before you log in. These help commands run locally.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle --help
-tangle sandbox --help
-tangle supervise --help
-```
-
-With [Node.js 22.19 or newer](https://www.npmjs.com/package/@tangle-network/sandbox-cli), you can install the CLI with `npm install -g @tangle-network/sandbox-cli` or run `npx @tangle-network/sandbox-cli --help` once.
+Open a new terminal or run the `export` line the installer prints. To see the commands without installing, [read the CLI help](https://tangle.tools/cli.txt) or run `npx @tangle-network/sandbox-cli --help` once.
 
 <Callout type="warning">
 Use the full package name. The npm package called `tangle` belongs to a different project.
 </Callout>
 
+## Check the price
+
+List the available products, then estimate the cost of running a command in a sandbox. Both commands work without an account or API key.
+
+```bash
+tangle explore --json
+tangle sandbox try --json
+```
+
+`estimateUsd` is the price for the full five minutes at the [current Sandbox rates](https://sandbox.tangle.tools/v1/pricing/sandboxes). The response includes the command and machine size. No machine starts and you pay nothing for the estimate.
+
+## Give an agent access
+
+Have the agent run this command on the machine where it will work. This example requests access to Sandbox alone with a $1 lifetime limit.
+
+{/* sandbox-proof: skip Interactive authentication prerequisite */}
+
+```bash
+tangle signup sandbox --budget-usd 1 --json
+```
+
+1. For `needs_approval`, the agent sends you `approval_url` and `user_code` privately. Check the code, account and spending limit before approving. The agent repeats the same command after approval, waiting at least `retry_after_seconds` between attempts.
+2. For `saved`, the CLI stores the key locally and returns its path in `key_file`. Your login stays selected. If `source` is `local_file`, check the owner and key status in [Keys](https://id.tangle.tools/app/keys) before reuse.
+
+**Before the paid run**, check the estimate and your [personal prepaid credit](https://id.tangle.tools/app/billing). The spending limit adds no funds.
+
+When you approve the run, have the agent execute `trial.paid_run` from the saved response once. This runs `tangle sandbox try --run` with `TANGLE_API_KEY_FILE` set to the agent's own key file. Never paste the key into chat.
+
+The sandbox prints a greeting and the operating system. Check `firstCommandMs` for elapsed time and `cleanup` for removal. If the CLI cannot confirm creation or removal, follow its instructions to check the machine before trying again.
+
 ## Log in
+
+For your own terminal session, sign in through your browser.
 
 {/* sandbox-proof: skip Interactive authentication prerequisite */}
 
@@ -46,8 +78,8 @@ tangle auth status
 ```
 
 `tangle auth login` opens your browser and waits up to 2 minutes for you to sign in.
-On a machine without a browser, `tangle auth login --no-browser` prints a URL and a device code; finish on any device within 15 minutes.
-To use an API key instead, run `tangle auth login --api-key sk-tan-...`, or skip login and set `TANGLE_API_KEY`.
+On a machine without a browser, `tangle auth login --no-browser` prints a URL and a device code. Finish on any device within 15 minutes.
+If you already have a key in a private file, point `TANGLE_API_KEY_FILE` at its path to keep the key out of shell history.
 
 Login stores the credential in your OS keychain: the macOS keychain, or `secret-tool` on Linux.
 On a Linux server or container with no keychain, login writes `~/.tangle/credentials.json` (mode 0600) instead; `TANGLE_API_KEY` or `TANGLE_API_KEY_FILE` skip the login.
