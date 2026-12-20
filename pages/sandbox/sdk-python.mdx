@@ -184,35 +184,15 @@ asyncio.run(main())
 `create()` sends an `Idempotency-Key` with every attempt. When the service is out of capacity it sends the same request again for up to 150 s or the client timeout, whichever comes first, so a retry joins the first create instead of making a second sandbox.
 If `create()` times out, the `TimeoutError` message names the key. Call `create()` again with `CreateSandboxOptions(idempotency_key=...)` set to that key to pick up the same sandbox.
 
-## What Python can do, and what to use for the rest
+## Interactive sessions and spending caps
 
-The Python SDK covers the core lifecycle, commands, text files, git, snapshots, network rules, coding agent prompts, batches, secrets, teams and traces.
-For anything below, use the TypeScript SDK or the CLI, or call the REST route with `client.fetch(method, path, json=..., params=...)`.
-`client.fetch` sends your key, returns the raw `httpx.Response` and does not raise on a 4xx or 5xx status.
+- To start Claude Code, use `box.session().interactive()`. [Share the live terminal](/sandbox/interactive) with `box.share`, list links with `box.list_shares()` and end access with `box.revoke_share(link.id)`.
+- To cap compute and Router calls, set `max_spend_usd` in `CreateSandboxOptions`. Read [spent, held and remaining amounts](/sandbox/cost#cap-what-can-be-spent) with `box.get_spend_cap()`.
 
-| Task | TypeScript | CLI | REST |
-| --- | --- | --- | --- |
-| Interactive terminal | `box.terminals` | `tangle ssh`, `tangle agent prompt --interactive` | WebSocket; see [Shells and terminals](/sandbox/terminals) |
-| List, move, upload and download files; binary files | `box.fs.*`, `box.uploadDirectory` | `tangle fs` | see [Files](/sandbox/files) |
-| Run code with structured output | `box.runCode` | `tangle run` | see [Run commands and code](/sandbox/commands) |
-| Background processes and logs | `box.process.*` | `tangle process` | see [Run commands and code](/sandbox/commands) |
-| Separate stderr | `box.exec` | `tangle exec` | |
-| Expose a port or share a preview link | `box.network.exposePort`, `box.previewLinks` | `tangle sandbox expose`, `tangle preview` | see [Ports and preview links](/sandbox/ports-previews) |
-| Named agent sessions, answers and history | `box.createSession`, `box.sessions` | `tangle agent prompt --session` | see [Sessions](/sandbox/sessions) |
-| Branch or fork a running sandbox | `box.branch`, `box.fork` | `tangle branch create` | see [Snapshots and forks](/sandbox/snapshots) |
-| Revert to or delete a snapshot | `box.revertToSnapshot`, `box.deleteSnapshot` | `tangle snapshot revert`, `tangle snapshot delete` | see [Snapshots and forks](/sandbox/snapshots) |
-| Rebuild a sandbox, poll an operation | `box.rebuild`, `box.getOperation` | | |
-| Resource usage and runtime health | `box.resourceUsage`, `box.runtimeHealth` | | |
-| MCP endpoint and computer use | `box.getMcpEndpoint` | | `GET /v1/sandboxes/{id}/mcp` |
-| TEE sandboxes and attestation | `confidential` on create, `box.getTeeAttestation` | `tangle sandbox create --tee`, `tangle sandbox attestation` | |
-| Egress usage and activity | `box.egress.usage`, `box.egress.activity` | | `GET /v1/sandboxes/{id}/egress/usage`, `GET /v1/sandboxes/{id}/egress/activity` |
-| GPU leases | `box.gpu.*` | `tangle sandbox gpu` | see [GPU leases](/sandbox/gpu-leases) |
-| SSH keys, public templates, lines, runs | `client.sshKeys`, `client.publicTemplates`, `client.lines`, `client.runs` | `tangle ssh-keys`, `tangle template`, `tangle lines` | |
-| Sizes and coding agents on offer | `client.shapes()`, `client.listBackends()` | `tangle sandbox shapes` | `GET /v1/shapes`, `GET /v1/backends` |
-| List team or all sandboxes | `client.list({ scope })` | `tangle sandbox list --team`, `--all-scopes` | `GET /v1/sandboxes?scope=team` |
-| Team secrets and templates, ownership transfer | `client.teams.upsertSecret`, `createTemplate`, `transferOwnership` | `tangle team secret`, `tangle team templates`, `tangle team transfer` | see [Teams](/sandbox/teams) |
-| Create fields Python lacks: `cwd`, `ephemeral`, `retain`, `startupScriptIds`, `gpuLease`, `compliance` | `client.create` | some as `tangle sandbox create` flags | `POST /v1/sandboxes` |
-| List every fleet | `client.fleets` | `tangle fleet list` | `GET /v1/fleets` |
+## Call an HTTP route
+
+`client.fetch(method, path, json=..., params=...)` sends your key and returns
+an `httpx.Response`. Check its status or call `raise_for_status()` before using the result.
 
 For example, list the coding agents the service offers:
 
@@ -230,9 +210,4 @@ print(response.status_code, [b["type"] for b in response.json()["backends"]][:3]
 - [Fleets and optional modules](/sandbox/sdk-python/fleets-and-extras): fleets, the agent tool, trace export and the extras.
 - [Types and errors](/sandbox/sdk-python/types-and-errors): every option and result type, and `SandboxError`.
 - [Python examples](/sandbox/examples/python): complete programs with their output.
-
-## Next
-
-- [Python examples](/sandbox/examples/python)
-- [Sandbox and AsyncSandbox](/sandbox/sdk-python/client)
 - [Error codes](/sandbox/errors)

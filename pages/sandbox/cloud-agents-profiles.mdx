@@ -1,21 +1,19 @@
 ---
-title: Define agents with AgentProfiles
-description: Describe a coding agent once in an AgentProfile (instructions, model, skills, tools, MCP servers and connections) and run it on any coding agent and any credential.
+title: Run an agent from a profile
+description: Save review instructions and a skill in one profile, validate it, then run Claude Code and share the live review.
 ---
 
 import { Tabs } from 'nextra/components'
 
-# Define agents with AgentProfiles
+# Run an agent from a profile
 
-An AgentProfile says what an agent is: its instructions, model, skills, tools,
-MCP servers and connections. The backend says which coding agent runs it and
-how the model is paid for. Keep the profile in a file in your repository, and
-every agent you start from it behaves the same way on Claude Code, Codex,
-OpenCode or Pi.
+Give Claude Code a checklist for reviewing the last commit. Save the
+instructions and skill in an `AgentProfile` so you can run the same review
+on the next change. To let someone follow along, [share a live review](/sandbox/interactive).
 
 ## A profile in one file
 
-Save this as `agents/reviewer.json`:
+Save this as `agents/reviewer.json` in your project.
 
 {/* sandbox-proof: skip Configuration or response data; consumed by the adjacent client program */}
 
@@ -39,10 +37,12 @@ Save this as `agents/reviewer.json`:
 }
 ```
 
+Run `tangle agent profile validate agents/reviewer.json`. Look for `Profile valid: "reviewer"` before you create a sandbox.
+
 | Field | Purpose |
 |---|---|
 | `prompt.appendSystemPrompt` | Text added to the coding agent's own system prompt. Use it for a role. |
-| `prompt.systemPrompt` | Replaces the system prompt. |
+| `prompt.systemPrompt` | Replaces the system prompt on agents that support replacement. Claude Code accepts `appendSystemPrompt` instead. |
 | `prompt.instructions` | Lines added to the agent's project instructions. |
 | `harness` | The coding agent the profile expects, such as `"claude-code"`. |
 | `model` | Model hints such as `default` and `provider`. |
@@ -58,7 +58,14 @@ GitHub, `{ "kind": "github", "repository", "path", "ref" }`.
 
 ## Start an agent from the profile
 
-<Tabs items={["TypeScript", "Python", "CLI"]}>
+Use a [Sandbox key and prepaid credit](/sandbox/quickstart#get-an-api-key).
+Router bills for the model unless you [use your Claude plan](/sandbox/cloud-agents-claude-code).
+Set a [spending cap](/sandbox/cost#cap-what-can-be-spent) before you start.
+
+For a [live review](/sandbox/interactive), run the first CLI command and
+change the prompt flags as described below. For a written review, run both.
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: skip Requires the local profile, SSH key, or workflow file created in the preceding steps */}
 
@@ -118,20 +125,21 @@ finally:
 ```bash
 tangle sandbox create --name pr-reviewer --backend claude-code \
   --profile agents/reviewer.json --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt <sandbox-id> "Review the last commit." --session review --stream
+tangle agent prompt pr-reviewer "Review the last commit." --session review --stream
 ```
 </Tabs.Tab>
 </Tabs>
 
-Swap the backend and keep the profile: the same `reviewer.json` runs on
-[Codex with your ChatGPT plan](/sandbox/cloud-agents-codex), on a
-[coding plan](/sandbox/cloud-agents-coding-plans) through OpenCode, or on the
-Tangle Router with no credential.
+To share the terminal, replace `--stream` with
+`--profile agents/reviewer.json --interactive --share`. Anyone with the
+link sees the prompt and output. Press **Ctrl-]** and send **Watch only (share)**. Keep **Watch & drive** for your own input.
+[Revoke the link](/sandbox/interactive#share-a-live-review) when you're done.
 
-To watch the agent work in its own terminal, add `--interactive` to
-`tangle agent prompt`. The CLI prints a Watch & drive link that opens the live
-session in your browser, where you can type to take over. See
-[Interactive mode](/sandbox/interactive).
+Both SDK programs delete the sandbox. With the CLI, run
+`tangle sandbox delete pr-reviewer --force` after the review.
+
+You can reuse the checklist with [Codex](/sandbox/cloud-agents-codex)
+or a [coding plan](/sandbox/cloud-agents-coding-plans) through OpenCode.
 
 ## Profiles from the CLI
 
@@ -139,28 +147,10 @@ session in your browser, where you can type to take over. See
 with `.` or `/` or ends in `.json`. Any other value is a profile name from the
 platform catalog: built-in profiles plus the ones you stored.
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle sandbox create --backend claude-code --profile ./agents/reviewer.json
-tangle sandbox create --backend claude-code --profile <catalog-name>
-cat agents/reviewer.json | tangle sandbox create --backend claude-code --profile-stdin
-```
-
-`tangle agent prompt --profile <source>` applies a profile to one turn. It
-takes a local JSON file, an `https://` URL, or
-`github:<owner>/<repo>/<path>[@<ref>]`, so a team can share one profile from a
-repository:
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle agent prompt <sandbox-id> "Review the last commit." \
-  --profile github:<owner>/<repo>/agents/reviewer.json@main
-```
-
-`--skills`, `--tools` and `--system-prompt` on the same command add to or
-override the profile for that turn.
+Use `--profile-stdin` to read a profile from standard input.
+For a single turn, `tangle agent prompt --profile` accepts a local JSON file,
+an HTTPS URL or a GitHub source such as
+`github:<owner>/<repo>/agents/reviewer.json@main`.
 
 ## Create and check a profile
 

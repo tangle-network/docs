@@ -7,17 +7,120 @@ import { Callout, Tabs } from "nextra/components";
 
 # Pricing and spend controls
 
-A running sandbox is billed per second from your account's credit.
-This page lists what you pay for, where to read the current rates, how to see what you have spent, and the settings that stop sandboxes and cap spend.
+[Estimate a run](/sandbox/cli#check-the-price) before you sign in.
+Running sandboxes use [prepaid credit](https://id.tangle.tools/app/billing)
+by the second. An estimate starts no machine and sets no spending limit.
 
-Current prices are on the [pricing page](https://sandbox.tangle.tools/pricing).
+## Cap what can be spent
+
+To limit one sandbox, set a dollar cap when you create it. The cap covers
+compute and Router model calls across stops and resumes. Your own provider
+key or coding subscription bills its account separately.
+
+- In **TypeScript**, set `maxSpendUsd` on create and read `box.getSpendCap()`.
+- In **Python**, set `max_spend_usd` in `CreateSandboxOptions` and read `box.get_spend_cap()`.
+- In the **CLI**, use `--max-spend-usd` on `tangle sandbox create`, then run `tangle sandbox spend-cap` with the sandbox ID.
+
+The cap comes out of the creating key's budget. If a $5 cap has $2 spent
+and $1 held for work in progress, $2 is available. Deleting the sandbox
+returns its unused allocation to the key.
+
+A model call that could cost more than the remaining amount is refused.
+If compute would exceed the cap, the sandbox stops with its files intact.
+For `budget_exhausted`, [raise the cap](https://sandbox.tangle.tools/docs/cost#cap-one-sandbox)
+before resuming. For `insufficient_balance`, [add credit](https://id.tangle.tools/app/billing).
+
+### Limit more than one run
+
+- Give each automation a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). All its sandboxes draw from that budget. When it runs out, running sandboxes stop and new calls fail.
+- Set `budgetUsd` on `client.fleets.create()` and read `fleet.spend()` to limit a fleet. `policy.maxSpendUsd` checks only the estimate at creation.
+- Set a separate budget and time limit on each [GPU lease](/sandbox/gpu-leases). Detach the lease to stop its charges even when the machine is stopped.
+
+## See what you have spent
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```ts
+import assert from "node:assert/strict";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox({
+  apiKey: process.env.TANGLE_API_KEY!,
+  baseUrl: "https://sandbox.tangle.tools",
+});
+
+const usage = await client.usage();
+const plan = await client.subscription();
+assert(Number.isFinite(usage.computeMinutes));
+assert(Number.isInteger(usage.activeSandboxes));
+assert(Number.isFinite(plan.creditsAvailableUsd));
+assert(Number.isFinite(plan.creditsUsedUsd));
+console.log(usage.computeMinutes, usage.gpuCostUsd, usage.activeSandboxes);
+console.log(plan.creditsAvailableUsd, plan.creditsUsedUsd);
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+
+```python
+usage = client.usage()
+plan = client.subscription()
+print(usage, plan)
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle usage
+tangle usage --json
+```
+
+</Tabs.Tab>
+</Tabs>
+
+`usage()` covers the current UTC day: compute minutes, GPU seconds and GPU spend, and active and total sandboxes.
+`subscription()` returns the plan, credit available and used, and the plan's limits. `creditsAvailableUsd` can be negative on plans that allow overage.
+The [dashboard billing page](https://sandbox.tangle.tools/dashboard/billing) shows the credit balance and account activity.
+
+One sandbox's egress this month, in TypeScript:
+
+{/* sandbox-proof: run */}
+
+```ts
+import assert from "node:assert/strict";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox({
+  apiKey: process.env.TANGLE_API_KEY!,
+  baseUrl: "https://sandbox.tangle.tools",
+});
+
+const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+try {
+  const egress = await box.egress.usage();
+  assert(Number.isFinite(egress.bytes));
+  assert(Number.isFinite(egress.chargeUsd));
+  assert(Number.isFinite(egress.accountBytes));
+  console.log(egress.bytes, egress.chargeUsd, egress.accountBytes, egress.accountIncludedBytes);
+} finally {
+  await box.delete();
+}
+```
 
 ## What you pay for
 
 | Charge | When it is billed | Where to read the rate |
 |---|---|---|
-| Compute | Per second while a sandbox runs, for its vCPUs, memory and disk, with an hourly minimum. Billing stops when the compute stops. | `GET /v1/pricing/sandboxes` |
-| Egress | Outbound bytes beyond your plan's monthly allowance, counted per account per UTC calendar month. Inbound traffic is free. | `GET /v1/pricing/egress` |
+| Compute | Per second while a sandbox runs, for its vCPUs, memory and disk, with a floor on the hourly rate. | [Compute rates](https://sandbox.tangle.tools/v1/pricing/sandboxes) |
+| Egress | Outbound bytes beyond your plan's monthly allowance, counted per account per UTC calendar month. Inbound traffic is free. | [Egress terms](https://sandbox.tangle.tools/v1/pricing/egress) |
 | Model use | Only when the coding agent calls models through the Tangle Router. On your own key or subscription, your provider bills you instead. | [Tangle Router](https://router.tangle.tools) |
 | GPU leases | While a lease is attached, up to the spend limit you set on it. | [GPU leases](/sandbox/gpu-leases) |
 
@@ -30,7 +133,10 @@ curl -s https://sandbox.tangle.tools/v1/pricing/sandboxes
 curl -s https://sandbox.tangle.tools/v1/pricing/egress
 ```
 
-The sandbox rate card gives USD per vCPU-hour, per GB-hour of memory and per GB-hour of disk, and the hourly minimum. A sandbox costs `vCPUs × cpuCoreHourUsd + memoryGB × memoryGBHourUsd + diskGB × diskGBHourUsd` per hour, and never less than `minChargeHourUsd`.
+For the general pool, add the hourly CPU, memory and disk charges. Use
+`cpuCoreHourUsd` for shared CPU or `dedicatedCpuCoreHourUsd` for dedicated CPU.
+Use the larger of that sum and `minChargeHourUsd`. A five-minute run costs
+one twelfth of that hourly rate.
 
 The egress terms list each plan's `includedBytes` and whether overage is `billed` at `usdPerGb` per 10^9 bytes or `refused`.
 On a plan that refuses overage, new sandboxes and prompts are refused once the account reaches its allowance, and nothing is charged.
@@ -53,7 +159,7 @@ Deleting a sandbox does not delete its snapshots at once. Ones the platform keep
 | `maxLifetimeSeconds` | Stops the sandbox this long after create or resume, busy or not. The disk is kept. |
 | `deleteAfterStoppedSeconds` | Deletes a sandbox that has been stopped this long. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero while it is stopped. |
 
-Leave a timer out and the platform's policy applies. The CLI sets `--lifetime` and `--idle-timeout`, in seconds, and defaults them to 3600 and 900.
+Set `--lifetime` and `--idle-timeout` explicitly for a scheduled job. See the [CLI defaults](/sandbox/cli/sandboxes#tangle-sandbox-create) or run `tangle sandbox create --help` for your installed version.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -158,99 +264,6 @@ try {
 
 It deletes only your own sandboxes whose metadata values start with the prefixes you pass. `result.complete` is `true` once every match is confirmed gone, and the call is safe to repeat.
 Pass `{ cascade: true }` to delete branches with their parents. From Python or the CLI, call `POST /v1/sandboxes/delete-matching`.
-
-## Cap what can be spent
-
-| Scope | How to cap it |
-|---|---|
-| One sandbox | `maxSpendUsd` on create caps the sandbox's whole-life compute and its Router model calls together. A model call that would pass the cap is refused before it runs, nothing past the cap is billed, and the running sandbox is stopped with its workspace kept, usually within 2 to 4 minutes. |
-| An API key | `tangle keys create ci-agents --budget-usd 25`. Calls with the key are refused once it has spent its budget, and its running sandboxes are stopped with their workspaces kept. |
-| A fleet | `budgetUsd` on `client.fleets.create()`. The fleet's sandboxes charge a key with that budget; read it with `fleet.spend()`. `policy.maxSpendUsd` alone is only a create-time estimate check. |
-| A GPU lease | `maxSpendUsd` and `maxLifetimeSeconds`, required on every lease. See [GPU leases](/sandbox/gpu-leases). |
-
-An empty paid balance stops running sandboxes the same way. A sandbox created by a key with no budget and without `maxSpendUsd` has its own model key capped at 25 USD; a sandbox cap or key budget bounds model spend instead.
-
-Give each automation its own key with a budget. A runaway loop then stops at that key's budget instead of using the account's credit.
-`tangle keys create` needs an API-key login; see [API keys and tokens](/sandbox/authentication#limit-what-a-key-can-do).
-
-## See what you have spent
-
-<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
-<Tabs.Tab>
-
-{/* sandbox-proof: run */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const usage = await client.usage();
-const plan = await client.subscription();
-assert(Number.isFinite(usage.computeMinutes));
-assert(Number.isInteger(usage.activeSandboxes));
-assert(Number.isFinite(plan.creditsAvailableUsd));
-assert(Number.isFinite(plan.creditsUsedUsd));
-console.log(usage.computeMinutes, usage.gpuCostUsd, usage.activeSandboxes);
-console.log(plan.creditsAvailableUsd, plan.creditsUsedUsd);
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```python
-usage = client.usage()
-plan = client.subscription()
-print(usage, plan)
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle usage
-tangle usage --json
-```
-
-</Tabs.Tab>
-</Tabs>
-
-`usage()` covers the current UTC day: compute minutes, GPU seconds and GPU spend, and active and total sandboxes.
-`subscription()` returns the plan, credit available and used, and the plan's limits. `creditsAvailableUsd` can be negative on plans that allow overage.
-The [dashboard billing page](https://sandbox.tangle.tools/dashboard/billing) shows the credit balance and account activity.
-
-One sandbox's egress this month, in TypeScript:
-
-{/* sandbox-proof: run */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  const egress = await box.egress.usage();
-  assert(Number.isFinite(egress.bytes));
-  assert(Number.isFinite(egress.chargeUsd));
-  assert(Number.isFinite(egress.accountBytes));
-  console.log(egress.bytes, egress.chargeUsd, egress.accountBytes, egress.accountIncludedBytes);
-} finally {
-  await box.delete();
-}
-```
 
 ## Model spend per turn
 

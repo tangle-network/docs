@@ -5,7 +5,10 @@ description: Browse the models and providers available through Tangle Router.
 
 # Supported Models
 
-Tangle Router reaches every supported provider through a single API. Which models serve right now changes when a provider account refuses or recovers, so this page names none of them. The live catalog does: [`GET /v1/models`](https://router.tangle.tools/v1/models) with your API key.
+Pick a chat model in the [live catalog](https://router.tangle.tools/models).
+Copy its full ID into `TANGLE_MODEL` in your
+[first Router request](/gateway/getting-started). To list models from code,
+send `GET /v1/models` with your [Router key](/gateway/authentication).
 
 ## What serves now
 
@@ -23,7 +26,7 @@ By default the catalog lists `available` and `unknown` rows. Add `?availability=
 
 A request for a model whose every route is refused gets `503 provider_quota_exhausted` at once, with no upstream call. The error names the provider, when the refusal began and, when one exists, a model of the same family that serves now.
 
-Plus operators registered on Tangle and running [Blueprints](/developers/blueprints/introduction):
+Operators can also serve models on Tangle through [Blueprints](https://github.com/tangle-network/blueprint).
 
 | Blueprint                                                                  | Models                                          | How to route                         |
 | -------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------ |
@@ -35,15 +38,9 @@ Operators set their own pricing and the gateway [scores them](/gateway/smart-rou
 
 ## Model ID format
 
-Use `provider/model-name`:
-
-```
-openai/gpt-4o-mini
-google/gemini-2.5-flash
-deepseek/deepseek-v4.1-flash
-```
-
-Or use bare names: the gateway resolves the provider by prefix. A resolved provider can still be refusing; check the row's `availability`.
+Copy the full `provider/model-name` from the catalog, including the prefix.
+For a bare name, Router infers the provider from the prefix. Check
+`availability` before sending a request.
 
 | Prefix                      | Resolves to |
 | --------------------------- | ----------- |
