@@ -5,25 +5,22 @@ description: Check your credit balance and total usage.
 
 # GET /v1/credits
 
-Check your credit balance. Requires authentication.
+Read the spendable account balance in US dollars with your
+[Router key](/gateway/authentication). A [limit on one key](/gateway/pricing)
+can restrict spending even when the account has credit.
 
 ## Request
 
-```
-GET https://router.tangle.tools/v1/credits
-Authorization: Bearer sk-tan-YOUR_KEY
+Set `TANGLE_API_KEY` and run this with curl and jq. It prints the
+remaining balance without sending a model request.
+
+```bash
+printf 'Authorization: Bearer %s\n' "$TANGLE_API_KEY" |
+  curl -fsS -H @- https://router.tangle.tools/v1/credits |
+  jq '.data | .total_credits - .total_usage'
 ```
 
 ## Response
-
-```json
-{
-  "data": {
-    "total_credits": 100.0,
-    "total_usage": 4.5
-  }
-}
-```
 
 | Field           | Description                                                   |
 | --------------- | ------------------------------------------------------------- |
