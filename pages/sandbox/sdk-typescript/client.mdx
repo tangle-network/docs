@@ -42,8 +42,8 @@ console.log(timings.map((entry) => ({ name: entry.name, status: entry.status, du
 
 | Option | Meaning |
 |---|---|
-| `apiKey` | Required. A missing key throws at construction. |
-| `baseUrl` | Required. A trailing slash is removed. |
+| `apiKey` | Defaults to `TANGLE_API_KEY`. With neither one set, construction throws `AuthError`. |
+| `baseUrl` | Defaults to `TANGLE_BASE_URL`, then `SANDBOX_BASE_URL`, then `https://sandbox.tangle.tools`. A trailing slash is removed. |
 | `platformUrl` | The account API. Set automatically only when `baseUrl` is exactly `https://sandbox.tangle.tools`. `client.run()`, `client.runs`, fleet budget keys and prompt `costUsd` need it. |
 | `timeoutMs` | Default per-request timeout; see `SDK_TIMEOUTS.default`. |
 | `signal` | Cancels every request from this client. |
@@ -283,7 +283,7 @@ Deletes every sandbox you own whose metadata value for each key in `metadataPref
 
 ## Python and REST
 
-The Python client has `create`, `list`, `get`, `usage`, `subscription`, `health` and `close`. `create` returns before the sandbox runs; call `box.wait_for(SandboxStatus.RUNNING)`. It has no `create_isolated`, `shapes`, `list_backends`, `get_identity`, `wait_for_running`, `run_generations` or `delete_matching`. Call those routes through `client.fetch`, which returns the raw response and does not raise on an error status:
+The Python client supports `create`, `create_isolated` and [listing by scope or run](/sandbox/sdk-python/client#list). Call `box.wait_for(SandboxStatus.RUNNING)` before running a command. To query shapes or backends directly, use `client.fetch` and check the response status.
 
 {/* sandbox-proof: skip Uses the client initialized in the preceding example */}
 

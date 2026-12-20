@@ -3,15 +3,27 @@ import SectionLink from "./SectionLink";
 const startingPoints = [
   {
     name: "Sandbox",
-    description: "Create a Linux sandbox, run a command and delete it.",
-    action: "Run a command",
+    description: "Run a command in Linux from TypeScript, Python or the CLI.",
+    action: "Start a sandbox",
     href: "/sandbox/quickstart",
   },
   {
+    name: "Cloud agents",
+    description: "Give Claude Code a review profile and share its live terminal.",
+    action: "Run a review",
+    href: "/sandbox/cloud-agents-profiles",
+  },
+  {
     name: "Router",
-    description: "Call a model and check the cost of its reply.",
+    description: "Use the OpenAI SDK to extract an order ID and check the charge.",
     action: "Send a request",
-    href: "https://router.tangle.tools/docs/quickstart",
+    href: "/gateway/getting-started",
+  },
+  {
+    name: "Billing",
+    description: "Limit one sandbox or set a budget for every run on a key.",
+    action: "Cap spending",
+    href: "/sandbox/cost",
   },
   {
     name: "Intelligence",
@@ -30,20 +42,8 @@ const LandingPage = () => (
       className="max-w-3xl text-4xl font-normal leading-tight text-gray-900 dark:text-white sm:text-5xl"
     >
       Build and run AI agents on Tangle
-      <SectionLink id="page-title" />
     </h1>
-    <p className="mt-4 max-w-3xl text-lg leading-relaxed text-gray-700 dark:text-gray-300">
-      Give each agent a computer, connect it to a model and see what it did.
-    </p>
-
-    <section className="mt-10" aria-labelledby="start-here">
-      <h2
-        id="start-here"
-        className="text-2xl font-semibold text-gray-900 dark:text-white"
-      >
-        Quickstarts
-        <SectionLink id="start-here" />
-      </h2>
+    <section className="mt-8" aria-label="Quickstarts" id="start-here">
       <ul className="mt-4 divide-y divide-gray-200 border-y border-gray-200 dark:divide-gray-800 dark:border-gray-800">
         {startingPoints.map((point) => (
           <li key={point.name}>
@@ -113,10 +113,10 @@ const LandingPage = () => (
           by giving each agent a copy of the same workspace.
         </li>
         <li>
-          <a href="/gateway/getting-started" className={link}>
+          <a href="/gateway/migrate-openai" className={link}>
             Connect an OpenAI client
           </a>{" "}
-          to Router with a new base URL and API key.
+          to Router with a new key, base URL and model ID.
         </li>
       </ul>
     </section>

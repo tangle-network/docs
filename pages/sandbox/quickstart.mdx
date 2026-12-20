@@ -1,24 +1,20 @@
 ---
-title: "Quickstart: run your first sandbox"
-description: Create a sandbox, run a command in it, ask a coding agent to do a task and delete the sandbox, from TypeScript, Python or the tangle CLI.
+title: Run your first sandbox
+description: Create a Linux sandbox, run one command and delete it from TypeScript, Python or the CLI.
 ---
 
 import { Callout, Tabs } from "nextra/components";
 
-# Quickstart: run your first sandbox
+# Run your first sandbox
 
-Want Claude Code or Codex to run your first command? [Set up your coding agent](#set-up-a-coding-agent-to-use-tangle-sandbox) and skip the manual steps below.
-
-To run it yourself, choose TypeScript, Python or the [Tangle CLI](https://tangle.tools/cli/). You'll create a sandbox, run a command, give a coding agent a task and delete the sandbox.
-
-Already running the same job elsewhere? See the equivalent code for [E2B](/sandbox/migrate-e2b#the-same-program-on-tangle) or [Daytona](/sandbox/migrate-daytona#the-same-program-on-tangle).
+Run a Python calculation on a Linux machine and delete it. You pay for
+[compute by the second](/sandbox/cost). The [coding agent task](#give-a-coding-agent-a-task) is optional and bills separately.
 
 ## Get an API key
 
-Create a Sandbox key at [id.tangle.tools/app/keys/new?for=sandbox](https://id.tangle.tools/app/keys/new?for=sandbox). Keys start with `sk-tan-`.
-The page that shows the new key also shows this quickstart's first program, with a Copy button that carries the key.
-
-Before you create a sandbox, [add credit](https://id.tangle.tools/app/billing) to your account. If a command failed for insufficient credit, run it again after you add funds.
+1. [Create a Sandbox key](https://id.tangle.tools/app/keys/new?for=sandbox). Copy it before you leave the page.
+2. [Add prepaid credit](https://id.tangle.tools/app/billing). The [minimum first top-up](https://sandbox.tangle.tools/v1/pricing/sandboxes) is $5. You can [estimate a run](/sandbox/cli#check-the-price) before signing in.
+3. Set the key in the terminal you'll use for the example.
 
 {/* sandbox-proof: skip Local credential or environment setup prerequisite */}
 
@@ -26,8 +22,7 @@ Before you create a sandbox, [add credit](https://id.tangle.tools/app/billing) t
 export TANGLE_API_KEY="sk-tan-..."
 ```
 
-The key can create, run and delete every sandbox on your account. Keep it on a server, in a CI secret or in the CLI's keychain.
-Browser code gets a short-lived token instead; see [API keys and tokens](/sandbox/authentication).
+Keep this key out of browser code and source control. Use a [short-lived token](/sandbox/authentication) in a browser.
 
 ## Install
 
@@ -40,13 +35,12 @@ Browser code gets a short-lived token instead; see [API keys and tokens](/sandbo
 npm install @tangle-network/sandbox tsx
 ```
 
-Save each program with the `.mts` extension and run it with `npx tsx <file>.mts`.
-Top-level `await` needs a module, and a `.ts` file in a new npm project compiles as CommonJS.
+Use the `.mts` extension so the program can use `await` at the top level.
 
 </Tabs.Tab>
 <Tabs.Tab>
 
-The package is [`tangle-sandbox` on PyPI](https://pypi.org/project/tangle-sandbox/) and needs Python 3.10 or newer.
+Use Python 3.10 or newer for [`tangle-sandbox`](https://pypi.org/project/tangle-sandbox/).
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
@@ -57,7 +51,7 @@ pip install tangle-sandbox
 </Tabs.Tab>
 <Tabs.Tab>
 
-The installer brings its own Node.js runtime, so it needs no Node, npm or sudo, on macOS or Linux.
+On macOS or Linux, the installer includes Node.js and runs without sudo.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
@@ -67,24 +61,18 @@ export PATH="$HOME/.local/share/tangle-cli/bin:$PATH"
 tangle auth login --api-key "$TANGLE_API_KEY"
 ```
 
-The installer adds `tangle` to your shell profile; the `export` puts it on this terminal's PATH.
-`tangle auth login --api-key` checks the key and saves it in the OS keychain, or in `~/.tangle/credentials.json` (mode 0600) on a machine without one, so a new terminal needs no export.
-Without `--api-key`, `tangle auth login` signs in through your browser; `--no-browser` prints a device code instead.
-
-With Node.js 22.19 or newer you can install the same CLI with `npm install -g @tangle-network/sandbox-cli`. Never run bare `npx tangle`: that npm name belongs to an unrelated package.
+The CLI saves the login for your next terminal. For browser login or
+installation with npm, see [Install the CLI](/sandbox/cli#install).
 
 </Tabs.Tab>
 </Tabs>
 
 ## Create a sandbox and run a command
 
-<video autoPlay muted loop playsInline controls width="100%" aria-label="A terminal running npm install @tangle-network/sandbox tsx, then npx tsx run-code.mts, which prints 0 499999500000">
-  <source src="/images/docs/sdk-quickstart.webm" type="video/webm" />
-  <source src="/images/docs/sdk-quickstart.mp4" type="video/mp4" />
-</video>
-
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
+
+Save the program as `run-code.mts`.
 
 {/* sandbox-proof: run */}
 
@@ -111,16 +99,17 @@ try {
 npx tsx run-code.mts
 ```
 
-{/* sandbox-proof: skip Example terminal output or API field reference */}
+<video autoPlay muted loop playsInline width="100%" aria-label="A terminal running npm install @tangle-network/sandbox tsx, then npx tsx run-code.mts, which prints 0 499999500000">
+  <source src="/images/docs/sdk-quickstart.webm" type="video/webm" />
+  <source src="/images/docs/sdk-quickstart.mp4" type="video/mp4" />
+</video>
 
-```text
-0 499999500000
-```
-
-`client.create()` returns once the sandbox is running. `exec` does not throw on a non-zero exit, so read `exitCode`.
+The first number is the exit code. Check it even when `exec` returns normally.
 
 </Tabs.Tab>
 <Tabs.Tab>
+
+Save the program as `run_code.py` and run `python3 run_code.py`.
 
 {/* sandbox-proof: run */}
 
@@ -145,13 +134,13 @@ finally:
     client.close()
 ```
 
-{/* sandbox-proof: skip Example terminal output or API field reference */}
+<video autoPlay muted loop playsInline width="100%" aria-label="A terminal running the Python quickstart">
+  <source src="/images/docs/python-quickstart.webm" type="video/webm" />
+  <source src="/images/docs/python-quickstart.mp4" type="video/mp4" />
+</video>
 
-```text
-0 499999500000
-```
-
-Pass `SandboxStatus.RUNNING`, not the string `"running"`: the string form raises `AttributeError` instead of `TimeoutError` when the wait times out.
+Pass `SandboxStatus.RUNNING` to `wait_for`. The Python client returns a
+sandbox before it's ready to accept commands.
 
 </Tabs.Tab>
 <Tabs.Tab>
@@ -163,27 +152,22 @@ tangle sandbox create --name hello --idle-timeout 900
 tangle exec hello -- python3 -c 'print(sum(range(1_000_000)))'
 ```
 
-{/* sandbox-proof: skip Example terminal output or API field reference */}
-
-```text
-✓ Sandbox created: <sandbox id>
-...
-499999500000
-```
-
-`tangle sandbox create` waits up to 120 seconds for the sandbox to run, then prints its details.
-`--idle-timeout 900` stops the sandbox after 15 idle minutes; a stopped sandbox keeps its files and `tangle exec` resumes it.
-Put `--` before the remote command so the CLI does not read its flags. `tangle exec` exits with the remote command's exit code.
+Run `tangle sandbox delete hello --force` when you're done. To try the
+agent task below, keep `hello` until the end of that step.
+The idle timer stops the machine after 15 idle minutes and keeps its files.
 
 </Tabs.Tab>
 </Tabs>
 
-Neither SDK reads environment variables, so pass `baseUrl` (`base_url` in Python) every time.
+Check for `499999500000` in the output. Both SDK programs delete the
+sandbox in `finally`. If you interrupted the program, check the
+[dashboard](https://sandbox.tangle.tools/dashboard) for a running machine.
 
 ## Give a coding agent a task
 
-A new sandbox has a coding agent installed. Unless you give it your own credential, it calls models through the [Tangle Router](https://router.tangle.tools), which bills model use to your account.
-`GET /v1/router-models` lists the models your key can run; [Router models](/gateway/models) describes them.
+This step is optional. The SDKs create a new sandbox. The CLI reuses
+`hello`. The coding agent calls [Tangle Router](/gateway/models), so
+[model charges](/gateway/pricing) apply in addition to compute.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -253,7 +237,7 @@ tangle sandbox delete hello --force
 ```
 
 `--stream` prints the reply as it arrives, then the duration and token counts; without it the CLI waits and prints the whole reply.
-The agent is the sandbox's default, OpenCode, on the Router's default model (`zai/glm-5.3` on 2026-11-10). `--model <id>` picks another model, and `--harness <name>` another coding agent, such as `claude-code` (Claude Code) or `codex` (Codex).
+The agent is the sandbox's default, OpenCode, on the Router's default model. `--model <id>` picks another model, and `--harness <name>` another coding agent, such as `claude-code` (Claude Code) or `codex` (Codex).
 `--interactive` opens the coding agent's own terminal UI. See [Interactive mode](/sandbox/interactive).
 `tangle sandbox delete` asks for confirmation unless you pass `--force`.
 
@@ -268,14 +252,7 @@ A finished turn is not a finished task: check the work with a command, as the ex
 ## Delete what you create
 
 `maxLifetimeSeconds` and `idleTimeoutSeconds` stop a sandbox and keep its disk. They do not delete it.
-Delete in a `finally` block, as every example here does, or set `deleteAfterStoppedSeconds`. See [Create, stop and delete](/sandbox/lifecycle).
-
-## What you did
-
-- Created an API key and a client pointed at `https://sandbox.tangle.tools`.
-- Started an isolated Linux sandbox and ran a command in it.
-- Gave the sandbox's coding agent a task and checked its result.
-- Deleted the sandbox and its disk. A stopped sandbox also bills nothing, disk included; see [Pricing and spend](/sandbox/cost).
+Delete in a `finally` block or set `deleteAfterStoppedSeconds`. See [Create, stop and delete](/sandbox/lifecycle).
 
 ## Set up a coding agent to use Tangle Sandbox
 
@@ -289,4 +266,4 @@ Give the agent the [Sandbox setup guide](https://sandbox.tangle.tools/agent-setu
 
 - [How sandboxes work](/sandbox/concepts): states, what survives a stop, and the security boundary.
 - [Run a coding agent](/sandbox/cloud-agents): pick the agent, model and credential.
-- [Interactive mode](/sandbox/interactive): drive a coding agent's own terminal UI inside a sandbox.
+- [Share a live review](/sandbox/interactive): run Claude Code from a profile and let someone watch.

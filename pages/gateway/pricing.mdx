@@ -1,59 +1,44 @@
 ---
-title: Credits & Pricing
-description: How billing works on Tangle Inference.
+title: Router credits and pricing
+description: Check your balance, set a spending limit on a Router key and find the cost of one generation.
 ---
 
-# Credits & Pricing
+# Router credits and pricing
 
-## Pricing model
-
-| Credential type                  | Markup                                      |
-| -------------------------------- | ------------------------------------------- |
-| Platform credentials             | Provider list price × `pricing_policy.markup` |
-| [BYOK](/gateway/byok)            | provider list price × `pricing_policy.byokMarkup`     |
-| [SpendAuth](/gateway/spend-auth) | Operator-set prices (shown at request time) |
-
-Read the current multiplier from `pricing_policy.markup` in [`GET /v1/models`](/gateway/models) with your key; BYOK requests use `pricing_policy.byokMarkup`. The platform markup on non-BYOK requests funds operator payouts and platform infrastructure. Operators earn a share of every request routed through them.
+[Add credit](https://id.tangle.tools/app/billing) to fund the account.
+[Set a limit on a Router key](https://id.tangle.tools/app/keys/new?for=model)
+to cap what one application can spend. A key can reach its limit while the
+account still has credit.
 
 ## Credits
 
-Credits are denominated in USD. Purchase via Stripe or receive as part of a subscription plan.
+Read [`GET /v1/credits`](/gateway/api-credits) with the same key. Subtract
+`total_usage` from `total_credits` to get the remaining balance in US dollars.
+For example, $100 in lifetime credits and $4.50 in usage leave $95.50.
 
-Check your balance:
-
-```bash
-curl -H "Authorization: Bearer sk-tan-YOUR_KEY" \
-  https://router.tangle.tools/v1/credits
-```
-
-```json
-{
-  "data": {
-    "total_credits": 100.0,
-    "total_usage": 4.5
-  }
-}
-```
-
-`total_credits` is every credit ever granted (balance plus lifetime spend) and `total_usage` is lifetime consumption, so your remaining balance is `total_credits` - `total_usage`.
+If you see `402`, check the balance and the key limit separately. Adding
+credit leaves the limit on the key in place. For calls from a sandbox,
+check its [compute and model cap](/sandbox/cost#cap-what-can-be-spent) too.
 
 ## Cost per request
 
-Each request is charged based on tokens:
+Read `usage.cost` for the charge in US dollars. When Router knows the exact
+charge, a non-streamed response also includes [`X-Tangle-Cost-USD`](/gateway/response-headers).
+For a stream, read the final usage chunk before `[DONE]`.
 
-```
-cost = (input_tokens × input_price) + (output_tokens × output_price)
-```
+Save `X-Generation-Id`. If the charge is missing, look up
+[`total_cost` for that generation](/gateway/api-generation).
+[Send a request from TypeScript or Python](/gateway/getting-started) to see these fields.
 
-Pricing varies by model. Check per-model pricing in `data[].pricing` of [`GET /v1/models`](/gateway/models) or in the `X-Tangle-Price-Input` / `X-Tangle-Price-Output` response headers.
+## Pricing model
 
-## Pricing headers on every response
+Check the [live catalog](https://router.tangle.tools/models) before you choose
+a model. The [model API](/gateway/models) returns the rates in `data[].pricing`
+and the multipliers in `pricing_policy`.
 
-Every response includes pricing headers so you know the cost before it hits your balance:
+- For platform credentials, read `pricing_policy.markup`.
+- For [your own provider key](/gateway/byok), read `pricing_policy.byokMarkup`.
+- For [SpendAuth](/gateway/spend-auth), check the operator's price at request time.
 
-```
-X-Tangle-Price-Input: 0.000003      # USD per input token
-X-Tangle-Price-Output: 0.000015     # USD per output token
-```
-
-Look up detailed billing for any request via [`GET /v1/generation`](/gateway/api-generation).
+`X-Tangle-Price-Input` and `X-Tangle-Price-Output` are rates per token.
+Multiply each rate by its token count and add the two for a text estimate.

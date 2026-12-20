@@ -1,75 +1,35 @@
 ---
-title: Migrate from OpenAI
-description: Switch from OpenAI's API to Tangle Inference in under 5 minutes.
+title: Use the OpenAI SDK with Tangle Router
+description: Configure the TypeScript or Python client with a Tangle key, the Router base URL and a model ID from the catalog.
 ---
 
-# Migrate from OpenAI
+# Use the OpenAI SDK with Tangle Router
 
-Tangle Inference is OpenAI-compatible. Change two lines and you're done.
+Keep your `chat.completions.create` call and messages. Change the client
+credentials, the base URL and the model you request.
 
-## Python
+| Setting | TypeScript | Python |
+| --- | --- | --- |
+| [Router key](https://id.tangle.tools/app/keys/new?for=model) | `apiKey` from `process.env.TANGLE_API_KEY` | `api_key` from `os.environ["TANGLE_API_KEY"]` |
+| Server | `baseURL` | `base_url` |
+| [Model ID](https://router.tangle.tools/models) | `model` from `process.env.TANGLE_MODEL` | `model` from `os.environ["TANGLE_MODEL"]` |
 
-```diff
-  from openai import OpenAI
+Set the server to `https://router.tangle.tools/v1`. The SDK adds
+`/chat/completions`. Pass the full model ID, including the provider prefix.
 
-  client = OpenAI(
--     api_key="sk-...",
-+     api_key="sk-tan-YOUR_KEY",
-+     base_url="https://router.tangle.tools/v1",
-  )
+[Run the TypeScript or Python example](/gateway/getting-started) before you
+switch your application. It sends one support message and prints the model
+that answered, a generation ID and the charge.
 
-  response = client.chat.completions.create(
--     model="gpt-4o",
-+     model="openai/gpt-4o",  # or just "gpt-4o" - auto-resolved
-      messages=[{"role": "user", "content": "Hello"}]
-  )
-```
+## Keep the same model
 
-## TypeScript
+Send `X-Tangle-Require-Model: true` to refuse a switch. Check
+[`X-Tangle-Served-Model`](/gateway/response-headers) on the response.
+To let Router try another model, configure [fallbacks](/gateway/fallbacks).
 
-```diff
-  import OpenAI from 'openai'
+## Use your provider account
 
-  const client = new OpenAI({
--   apiKey: 'sk-...',
-+   apiKey: 'sk-tan-YOUR_KEY',
-+   baseURL: 'https://router.tangle.tools/v1',
-  })
-```
-
-## curl
-
-```diff
-- curl https://api.openai.com/v1/chat/completions \
--   -H "Authorization: Bearer sk-..." \
-+ curl https://router.tangle.tools/v1/chat/completions \
-+   -H "Authorization: Bearer sk-tan-YOUR_KEY" \
-    -H "Content-Type: application/json" \
-    -d '{"model": "gpt-4o", "messages": [...]}'
-```
-
-## What Tangle adds over the OpenAI API
-
-- **Access to every provider** through the same client. Try `anthropic/claude-sonnet-4-6` or `groq/llama-3.1-8b-instant` without changing SDKs.
-- **Automatic fallbacks.** If OpenAI is down, configure backup models.
-- **Cost visibility.** Every response tells you exactly what it cost via `X-Tangle-Price-*` headers.
-- **Compliance routing.** One flag for ZDR, one flag for no-train.
-- **BYOK.** Keep using your OpenAI key with zero markup. Add it to [`providerOptions.gateway.byok`](/gateway/byok).
-
-## Keep your OpenAI key (zero markup)
-
-If you already have an OpenAI API key, use [BYOK](/gateway/byok) for zero platform markup:
-
-```python
-response = client.chat.completions.create(
-    model="openai/gpt-4o",
-    messages=[{"role": "user", "content": "Hello"}],
-    extra_body={
-        "providerOptions": {
-            "gateway": {
-                "byok": {"openai": [{"apiKey": "sk-YOUR_OPENAI_KEY"}]}
-            }
-        }
-    }
-)
-```
+To charge model use to an existing provider account, supply the provider key
+through [BYOK](/gateway/byok). Keep the Tangle key on the client for
+authentication. Check the current [pricing policy](/gateway/pricing) before
+you move traffic.

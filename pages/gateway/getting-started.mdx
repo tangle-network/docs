@@ -3,70 +3,31 @@ title: Your first Router request
 description: Send one support message, check the order ID, identify the model that answered and look up the charge.
 ---
 
+import { Tabs } from "nextra/components";
+
 # Your first Router request
 
-Use [Tangle Router](/gateway) to extract an order ID from a support message. The result should be exactly `TR-48213`. Each example sends the same request, so choose one language.
+Extract an order ID from a support message with the OpenAI SDK or curl.
+One request gives you the answer, the model that served it and a receipt.
 
-## Choose a model and set a limit
+## Get a key and pick a model
 
-1. [See the current example and its rates](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-start&utm_medium=referral&utm_campaign=first-request#make-your-first-request). Copy the full model ID into the `TANGLE_MODEL` environment variable. Choose a chat model that accepts text.
-2. [Create a Router key](https://id.tangle.tools/app/keys/new?for=model). Sign in or create your account when prompted. Set a spending limit and save the key as `TANGLE_API_KEY` on your server or in your terminal. Keep it out of browser code and source control.
-3. [Check your balance](https://id.tangle.tools/app/billing). A paid request spends prepaid credit. If you need to add funds, the top-up is a deposit. You can check the charge for this request separately.
+1. [Create a Router key](https://id.tangle.tools/app/keys/new?for=model) and set a spending limit. Keep it out of browser code and source control.
+2. [Add prepaid credit](https://id.tangle.tools/app/billing). A key limit caps spending from your balance.
+3. Set the key in your terminal and choose a chat model from the [live catalog](https://router.tangle.tools/models). This example uses `openai/gpt-6-luna`.
+
+```bash
+export TANGLE_API_KEY="sk-tan-..."
+export TANGLE_MODEL="openai/gpt-6-luna"
+```
 
 ## Send one request
 
-The `X-Tangle-Require-Model` header tells Router to reject a switch to a different model. This matters when you’re comparing two models. The examples also print the generation ID, a reference you can use to [look up the request](/gateway/api-generation).
+Choose one tab. Each sends the same message. The header
+`X-Tangle-Require-Model: true` prevents a switch to a different model.
 
-### curl
-
-Use `jq` to build the request and show the fields you need. Look for `X-Generation-Id` and `X-Tangle-Served-Model` in the headers above the answer.
-
-```bash
-jq -n --arg model "${TANGLE_MODEL:?Set TANGLE_MODEL}" '{
-  model: $model,
-  messages: [
-    {role: "system", content: "Reply with only the order ID in the message."},
-    {role: "user", content: "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement."}
-  ]
-}' | curl -sS --fail-with-body https://router.tangle.tools/v1/chat/completions \
-  -H "Authorization: Bearer ${TANGLE_API_KEY:?Set TANGLE_API_KEY}" \
-  -H "Content-Type: application/json" \
-  -H "X-Tangle-Require-Model: true" \
-  --dump-header /dev/stderr --data-binary @- |
-  jq 'if .error then .error else {order_id: .choices[0].message.content, cost_usd: .usage.cost} end'
-```
-
-### Python
-
-Install the [OpenAI Python SDK](https://github.com/openai/openai-python) with `python -m pip install openai`.
-
-```python
-import os
-from openai import OpenAI
-
-client = OpenAI(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://router.tangle.tools/v1",
-    max_retries=0,
-)
-raw = client.chat.completions.with_raw_response.create(
-    model=os.environ["TANGLE_MODEL"],
-    messages=[
-        {"role": "system", "content": "Reply with only the order ID in the message."},
-        {"role": "user", "content": "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement."},
-    ],
-    extra_headers={"X-Tangle-Require-Model": "true"},
-)
-reply = raw.parse()
-print({
-    "order_id": reply.choices[0].message.content,
-    "served_model": raw.headers.get("X-Tangle-Served-Model"),
-    "generation_id": raw.headers.get("X-Generation-Id"),
-    "cost_usd": getattr(reply.usage, "cost", None),
-})
-```
-
-### TypeScript
+<Tabs items={["TypeScript", "Python", "curl"]} storageKey="router-lang">
+<Tabs.Tab>
 
 Install the [OpenAI JavaScript SDK](https://github.com/openai/openai-node) and a TypeScript runner with `npm install openai tsx`. Save as `order.mts` and run `npx tsx order.mts`.
 
@@ -104,11 +65,70 @@ console.log({
 });
 ```
 
+</Tabs.Tab>
+<Tabs.Tab>
+
+Install the [OpenAI Python SDK](https://github.com/openai/openai-python) with `python -m pip install openai`. Save this as `order.py` and run `python order.py`.
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    api_key=os.environ["TANGLE_API_KEY"],
+    base_url="https://router.tangle.tools/v1",
+    max_retries=0,
+)
+raw = client.chat.completions.with_raw_response.create(
+    model=os.environ["TANGLE_MODEL"],
+    messages=[
+        {"role": "system", "content": "Reply with only the order ID in the message."},
+        {"role": "user", "content": "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement."},
+    ],
+    extra_headers={"X-Tangle-Require-Model": "true"},
+)
+reply = raw.parse()
+print({
+    "order_id": reply.choices[0].message.content,
+    "served_model": raw.headers.get("X-Tangle-Served-Model"),
+    "generation_id": raw.headers.get("X-Generation-Id"),
+    "cost_usd": getattr(reply.usage, "cost", None),
+})
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+Use `jq` to build the request and show the fields you need. Look for `X-Generation-Id` and `X-Tangle-Served-Model` in the headers above the answer.
+
+```bash
+jq -n --arg model "${TANGLE_MODEL:?Set TANGLE_MODEL}" '{
+  model: $model,
+  messages: [
+    {role: "system", content: "Reply with only the order ID in the message."},
+    {role: "user", content: "Hi, order TR-48213 arrived with a cracked lid. Please send a replacement."}
+  ]
+}' | curl -sS --fail-with-body https://router.tangle.tools/v1/chat/completions \
+  -H "Authorization: Bearer ${TANGLE_API_KEY:?Set TANGLE_API_KEY}" \
+  -H "Content-Type: application/json" \
+  -H "X-Tangle-Require-Model: true" \
+  --dump-header /dev/stderr --data-binary @- |
+  jq 'if .error then .error else {order_id: .choices[0].message.content, cost_usd: .usage.cost} end'
+```
+
+</Tabs.Tab>
+</Tabs>
+
 ## Check the answer and the charge
 
-- **Answer.** Check that `order_id` contains only `TR-48213`. A successful HTTP response can still contain the wrong answer.
-- **Model.** Compare the served model with the one you requested. If the header is missing, use the generation ID to [look up the model](/gateway/api-generation) before attributing the answer to it.
-- **Cost.** Read `usage.cost` in dollars. If the cost is missing or null, use the same lookup and check `data.total_cost`. A missing value means the charge is unknown. Sending the prompt again can incur another charge.
-- **Errors.** For `401`, check the key. For `402`, check your balance and spending limit. If the model is unavailable, [list the models your key can use](/gateway/models).
+Look for `TR-48213` in `order_id`. Compare the [served model](/gateway/response-headers)
+with `TANGLE_MODEL`. Save the generation ID with the result.
 
-To compare a second model, change only `TANGLE_MODEL` and run the same example once more. Each call has its own generation ID and charge.
+`usage.cost` is the charge in US dollars. If it's empty, use the generation ID
+to read [`total_cost`](/gateway/api-generation) without sending a second paid request.
+
+## If the request fails
+
+- For `401`, check that the terminal running the program has your [Router key](/gateway/authentication).
+- For `402`, check both your [prepaid balance and the limit on this key](/gateway/pricing).
+- For an unknown or unavailable model, copy the full [model ID](/gateway/models) into `TANGLE_MODEL` and check its availability.

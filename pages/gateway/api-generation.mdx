@@ -5,46 +5,32 @@ description: Look up detailed information about a specific generation by its ID.
 
 # GET /v1/generation
 
-Retrieve detailed information about a specific generation by its ID. Requires authentication.
+Look up a request without running it again. Use the [same Router key](/gateway/authentication)
+and the `X-Generation-Id` from your [first response](/gateway/getting-started).
 
 ## Request
 
-```
-GET https://router.tangle.tools/v1/generation?id=gen_01ARZ3NDEKTSV4RRFFQ69G5FAV
-Authorization: Bearer sk-tan-YOUR_KEY
+Set `TANGLE_GENERATION_ID` to the `generation_id` your program printed.
+With `TANGLE_API_KEY` still set, run this in a terminal with curl and jq.
+
+```bash
+printf 'Authorization: Bearer %s\n' "$TANGLE_API_KEY" |
+  curl -fsS -H @- --get --data-urlencode "id=$TANGLE_GENERATION_ID" \
+    https://router.tangle.tools/v1/generation |
+  jq '.data | {id, model, total_cost}'
 ```
 
 ## Parameters
 
-| Parameter | Required | Description                          |
-| --------- | -------- | ------------------------------------ |
-| `id`      | Yes      | Generation ID (format: `gen_<ulid>`) |
+The required `id` query parameter is the generation ID from the response
+header. Keep it separate from the chat completion ID in the body.
 
 ## Response
 
-```json
-{
-  "data": {
-    "id": "gen_01ARZ3NDEKTSV4RRFFQ69G5FAV",
-    "total_cost": 0.00123,
-    "usage": 0.00123,
-    "created_at": "2026-04-10T12:00:00.000Z",
-    "model": "openai/gpt-4o-mini",
-    "is_byok": false,
-    "provider_name": "openai",
-    "streamed": true,
-    "latency": 200,
-    "generation_time": 1500,
-    "tokens_prompt": 100,
-    "tokens_completion": 50,
-    "native_tokens_cached": 80,
-    "native_tokens_reasoning": 0,
-    "status": "success",
-    "routing_trace": {...},
-    "cache_hit": false
-  }
-}
-```
+Check that `id` matches the generation ID. `model` names the model that
+answered and `total_cost` is the charge in US dollars. See the
+[other generation fields](/gateway/generation-lookup#fields) for token counts,
+latency and routing details.
 
 ## Errors
 
