@@ -18,7 +18,7 @@ tangle sandbox delete my-box --force
 ```
 
 `sandbox create` waits up to 120 s for the sandbox to run. Its `--timeout` is the HTTP timeout in milliseconds; use `--lifetime` and `--idle-timeout` for the sandbox itself. These take seconds or a duration such as `10m`.
-A sandbox that hits either limit stops and is not deleted. `exec`, `ssh` and the other runtime commands resume it first.
+These defaults follow the [published CLI](https://www.npmjs.com/package/@tangle-network/sandbox-cli). A sandbox that hits either limit stops and keeps its files. `exec`, `ssh` and the other runtime commands resume it first.
 
 ## Commands on this page
 
@@ -29,6 +29,7 @@ A sandbox that hits either limit stops and is not deleted. `exec`, `ssh` and the
 | [`tangle sandbox list`](#tangle-sandbox-list) | List all sandboxes |
 | [`tangle sandbox shapes`](#tangle-sandbox-shapes) | List the named sandbox sizes, the default, and this account's ceiling |
 | [`tangle sandbox attestation`](#tangle-sandbox-attestation) | Fetch TEE attestation evidence for a sandbox |
+| [`tangle sandbox spend-cap`](#tangle-sandbox-spend-cap) | Read a spending cap or raise it while stopped |
 | [`tangle sandbox stop`](#tangle-sandbox-stop) | Stop a running sandbox |
 | [`tangle sandbox resume`](#tangle-sandbox-resume) | Resume a stopped sandbox |
 | [`tangle sandbox delete`](#tangle-sandbox-delete) | Delete a sandbox |
@@ -91,6 +92,7 @@ tangle sandbox create [options]
 | `--gpu-max-spend-usd <usd>` |  | Maximum customer spend for the create-time GPU lease |
 | `--gpu-max-lifetime <seconds>` |  | Maximum create-time GPU lease lifetime in seconds |
 | `--gpu-idle-timeout <seconds>` |  | Destroy the create-time GPU lease after this many idle seconds |
+| `--max-spend-usd <usd>` | | Cap compute and Router calls together for this sandbox. |
 | `--lifetime <duration>` | `24h` | Stop even a busy sandbox after this long. Check `tangle sandbox create --help` for your installed defaults. |
 | `--idle-timeout <duration>` | `5m` | Stop after this long without activity. Custom images and restores default to 15 minutes. Resume to keep working with the same files. |
 | `--from-snapshot <id>` |  | Create the sandbox from a snapshot |
@@ -260,6 +262,14 @@ tangle sandbox attestation my-box
 - Accepts a sandbox id or a name; an id lookup wins, a generated-looking id that is missing fails without a name search, and an ambiguous name lists every match.
 
 ## Stop, resume and delete
+
+### `tangle sandbox spend-cap`
+
+Give the name or ID of a sandbox to read its limit and the amounts spent,
+held and still available. [Try it with a ten-cent cap](/sandbox/cost#check-a-ten-cent-limit).
+
+To raise the cap, stop the sandbox and add `--set` followed by the new total
+in dollars. The new cap must exceed what you already spent.
 
 ### `tangle sandbox stop`
 

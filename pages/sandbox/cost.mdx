@@ -30,6 +30,76 @@ If compute would exceed the cap, the sandbox stops with its files intact.
 For `budget_exhausted`, [raise the cap](https://sandbox.tangle.tools/docs/cost#cap-one-sandbox)
 before resuming. For `insufficient_balance`, [add credit](https://id.tangle.tools/app/billing).
 
+### Check a ten-cent limit
+
+[Install your client and set `TANGLE_API_KEY`](/sandbox/quickstart).
+This example creates a real sandbox, reads its cap and deletes it. The
+timers stop the machine after five idle minutes or ten minutes total if
+the program is interrupted.
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```ts filename="cap.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox();
+const box = await client.create({
+  maxSpendUsd: 0.1,
+  idleTimeoutSeconds: 300,
+  maxLifetimeSeconds: 600,
+  deleteAfterStoppedSeconds: 86_400,
+});
+try {
+  const cap = await box.getSpendCap();
+  console.log(cap.maxSpendUsd, cap.spentUsd, cap.heldUsd, cap.remainingUsd);
+} finally {
+  await box.delete();
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```python filename="cap.py"
+from tangle_sandbox import Sandbox, SandboxStatus
+
+with Sandbox() as client:
+    box = client.create(
+        max_spend_usd=0.1,
+        idle_timeout_seconds=300,
+        max_lifetime_seconds=600,
+        delete_after_stopped_seconds=86_400,
+    )
+    try:
+        box.wait_for(SandboxStatus.RUNNING)
+        cap = box.get_spend_cap()
+        print(cap.max_spend_usd, cap.spent_usd, cap.held_usd, cap.remaining_usd)
+    finally:
+        box.delete()
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name cap-demo --max-spend-usd 0.10 --lifetime 600 --idle-timeout 300
+tangle sandbox spend-cap cap-demo
+tangle sandbox delete cap-demo --force
+```
+
+</Tabs.Tab>
+</Tabs>
+
+Check that the limit is $0.10. The SDK programs print the cap, spent,
+held and remaining amounts in dollars, in that order.
+
 ### Limit more than one run
 
 - Give each automation a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). All its sandboxes draw from that budget. When it runs out, running sandboxes stop and new calls fail.
@@ -161,77 +231,8 @@ Deleting a sandbox does not delete its snapshots at once. Ones the platform keep
 
 Set `--lifetime` and `--idle-timeout` explicitly for a scheduled job. See the [CLI defaults](/sandbox/cli/sandboxes#tangle-sandbox-create) or run `tangle sandbox create --help` for your installed version.
 
-<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Requests a lifetime beyond the production proof allocation policy */}
-
-```ts
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({
-  idleTimeoutSeconds: 600,
-  maxLifetimeSeconds: 4 * 3600,
-  deleteAfterStoppedSeconds: 86_400,
-  metadata: { job: "nightly-review" },
-});
-try {
-  const result = await box.exec("nproc");
-  console.log(result.stdout);
-} finally {
-  await box.delete();
-}
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Requests a lifetime beyond the production proof allocation policy */}
-
-```python
-import os
-
-from tangle_sandbox import Sandbox, SandboxStatus
-
-client = Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-)
-
-box = client.create(
-    idle_timeout_seconds=600,
-    max_lifetime_seconds=4 * 3600,
-    metadata={"job": "nightly-review"},
-)
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    print(box.exec("nproc").stdout)
-finally:
-    box.delete()
-    client.close()
-```
-
-The Python SDK has no `delete_after_stopped_seconds` option. Set it by creating through `client.fetch("POST", "/v1/sandboxes", json={...})`.
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle sandbox create --name nightly-review --idle-timeout 600 --lifetime 14400
-tangle sandbox delete nightly-review --force
-```
-
-</Tabs.Tab>
-</Tabs>
-
-Delete every sandbox you create in a `finally` block. Timers stop a sandbox; only a delete, `deleteAfterStoppedSeconds`, or 7 days at a zero balance while stopped removes it.
+A stop keeps the disk. Use `deleteAfterStoppedSeconds` in TypeScript or
+`delete_after_stopped_seconds` in Python to remove the sandbox on a schedule.
 
 ### Clean up by metadata
 

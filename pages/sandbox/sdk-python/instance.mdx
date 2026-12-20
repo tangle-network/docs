@@ -228,7 +228,7 @@ Request: `POST /v1/sandboxes/{id}/resume`
 
 ### `delete`
 
-`delete() -> None`
+`delete(until=None) -> SandboxDeleteAcknowledgement`
 
 {/* sandbox-proof: run */}
 
@@ -256,7 +256,7 @@ with Sandbox(
         client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
 ```
 
-Deletes the sandbox and its disk for good. The cached `status` does not change.
+Deletes the sandbox and its disk. To wait for removal, use `delete(until="removed")`. The acknowledgement reports the outcome. The cached status stays unchanged.
 A sandbox that has live branch children is refused with `CHILDREN_EXIST`; delete the children first.
 Request: `DELETE /v1/sandboxes/{id}`
 
@@ -335,7 +335,7 @@ with Sandbox(
         client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
 ```
 
-For background processes, separate stderr or structured code output, see [What Python can do](/sandbox/sdk-python#what-python-can-do-and-what-to-use-for-the-rest).
+For a background process, use `box.process.spawn(command)`. Read its output with `logs()` and exit code with `wait()`. For structured kernel output, see [Run commands and code](/sandbox/commands).
 
 ## Files
 
