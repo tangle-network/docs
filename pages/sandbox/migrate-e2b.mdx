@@ -7,7 +7,7 @@ import { Callout, Tabs } from "nextra/components";
 
 # Move from E2B
 
-This guide maps E2B calls to Tangle Sandbox, shows the same program in both, and covers the E2B-compatible REST routes for HTTP code you keep unchanged.
+Match an existing call to its TypeScript or Python equivalent, then run a small web server and read its public preview. If your app uses HTTP, you can keep the [E2B-compatible routes](#call-the-e2b-compatible-rest-routes).
 
 ## What maps to what
 
@@ -17,30 +17,33 @@ This guide maps E2B calls to Tangle Sandbox, shows the same program in both, and
 | `Sandbox.create()` | `client.create()` | `client.create()`, then `wait_for(SandboxStatus.RUNNING)` |
 | `Sandbox.connect(id)` | `client.get(id)` | `client.get(id)` |
 | `sandbox.commands.run(cmd)` | `box.exec(cmd)` | `box.exec(cmd)` |
-| `commands.run(cmd, { background: true })` | `box.process.spawn(cmd)` | `client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/process/spawn", json={"executable": "python3", "args": [...]})` |
-| `onStdout` and `onStderr` callbacks | `proc.stdout()` and `proc.stderr()` on a spawned process | Not available |
+| `commands.run(cmd, { background: true })` | `box.process.spawn(cmd)` | `box.process.spawn(cmd)` |
+| `onStdout` and `onStderr` callbacks | `proc.stdout()` and `proc.stderr()` on a spawned process | Iterate over `proc.stdout()` and `proc.stderr()` |
 | `sandbox.files.write(path, data)` | `box.write(path, data)` or `box.fs.write` | `box.write(path, data)` |
 | `sandbox.files.read(path)` | `box.read(path)` | `box.read(path)` |
-| `sandbox.getHost(port)` | `box.previewLinks.create(port)` | `client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/preview-links", json={"port": port})` |
+| `sandbox.getHost(port)` | `box.previewLinks.create(port)` | `box.preview_links.create(port)` |
 | `sandbox.setTimeout(ms)` | `maxLifetimeSeconds` and `idleTimeoutSeconds` on create | `max_lifetime_seconds`, `idle_timeout_seconds` |
 | Pause and resume | `box.stop()` and `box.resume()` | `box.stop()`, `box.resume()` |
 | `sandbox.kill()` | `box.delete()` | `box.delete()` |
 | Templates | Environments, templates and snapshots; see [Templates and images](/sandbox/templates-gallery) | `environment=`, `template_id=`, `from_snapshot=` with `from_sandbox_id=` |
-| PTY | `box.terminals`; see [Shells and terminals](/sandbox/terminals) | Not available |
+| PTY | `box.terminals`; see [Shells and terminals](/sandbox/terminals) | `box.terminals` |
 
-Two differences change how you write code:
-
-- **Timers stop a sandbox; they do not delete it.** A stopped sandbox keeps its files until you delete it or `deleteAfterStoppedSeconds` passes. Delete in a `finally` block.
-- **Every sandbox has a coding agent.** `box.prompt()` gives it a task, so you do not need to install one. Pass `agent: false` for plain compute.
+A timer stops compute. The sandbox keeps its files until you delete it or
+the configured [deletion delay](/sandbox/lifecycle) passes. Delete it in
+`finally` for a one-off job.
 
 ## The same program on Tangle
 
 [Get a Sandbox key and add credit](/sandbox/quickstart#get-an-api-key) before you run the example. To check how long your job can run and how many sandboxes you can use at once, [compare E2B and Tangle](https://tangle.tools/compare/e2b/?utm_source=docs-switch-e2b&utm_medium=referral&utm_campaign=switch-1216).
 
-Create a sandbox, write a file, run it, share a port and delete the sandbox:
+Serve only the contents of `/tmp/site`. Anyone with the preview URL can
+read those files. Each example fetches the page, prints `hello from Tangle`
+and deletes the sandbox. It sets a [ten-cent spending cap](/sandbox/cost#check-a-ten-cent-limit).
 
 <Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
 <Tabs.Tab>
+
+Save as `from-e2b.mts` and run `npx tsx from-e2b.mts`.
 
 {/* sandbox-proof: run */}
 
@@ -52,16 +55,19 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-const box = await client.create({ idleTimeoutSeconds: 600 });
+const box = await client.create({ idleTimeoutSeconds: 600, maxSpendUsd: 0.1 });
 try {
   await box.write("/tmp/hello.py", "print('hello from Tangle')\n");
-  const run = await box.exec("python3 /tmp/hello.py");
-  console.log(run.exitCode, run.stdout);
+  const run = await box.exec("mkdir -p /tmp/site && python3 /tmp/hello.py");
+  if (run.exitCode !== 0) throw new Error(run.stderr);
+  await box.write("/tmp/site/index.html", run.stdout);
 
-  const server = await box.process.spawn("python3 -m http.server 8000");
+  const server = await box.process.spawn("python3 -m http.server 8000 --directory /tmp/site");
   const link = await box.previewLinks.create(8000);
-  const { url } = await box.previewLinks.waitUntilReady(link.previewId);
-  console.log(url);
+  const ready = await box.previewLinks.waitUntilReady(link.previewId);
+  const page = await fetch(ready.url);
+  if (!page.ok) throw new Error(`Preview returned ${page.status}`);
+  console.log((await page.text()).trim());
   await server.kill();
 } finally {
   await box.delete();
@@ -71,10 +77,13 @@ try {
 </Tabs.Tab>
 <Tabs.Tab>
 
+Save as `from_e2b.py` and run `python from_e2b.py`.
+
 {/* sandbox-proof: run */}
 
 ```python filename="from_e2b.py"
 import os
+from urllib.request import urlopen
 
 from tangle_sandbox import Sandbox, SandboxStatus
 
@@ -83,18 +92,21 @@ client = Sandbox(
     base_url="https://sandbox.tangle.tools",
 )
 
-box = client.create(idle_timeout_seconds=600)
+box = client.create(idle_timeout_seconds=600, max_spend_usd=0.1)
 try:
     box.wait_for(SandboxStatus.RUNNING)
     box.write("/tmp/hello.py", "print('hello from Tangle')\n")
-    run = box.exec("python3 /tmp/hello.py")
-    print(run.exit_code, run.stdout)
+    run = box.exec("mkdir -p /tmp/site && python3 /tmp/hello.py")
+    if run.exit_code != 0:
+        raise RuntimeError(run.stderr)
+    box.write("/tmp/site/index.html", run.stdout)
 
-    # The HTTP form of box.preview_links.create(8000).
-    response = client.fetch(
-        "POST", f"/v1/sandboxes/{box.id}/runtime/preview-links", json={"port": 8000}
-    )
-    print(response.status_code, response.json()["previewLink"]["url"])
+    server = box.process.spawn("python3 -m http.server 8000 --directory /tmp/site")
+    link = box.preview_links.create(8000)
+    ready = box.preview_links.wait_until_ready(link.preview_id)
+    with urlopen(ready.url, timeout=15) as page:
+        print(page.read().decode().strip())
+    server.kill()
 finally:
     box.delete()
     client.close()
@@ -103,7 +115,7 @@ finally:
 </Tabs.Tab>
 </Tabs>
 
-`exec` does not throw on a non-zero exit; read `exitCode`. Errors carry a `code` you can branch on; see [Error codes](/sandbox/errors).
+For a failed command, check `exitCode` in TypeScript or `exit_code` in Python. For a failed API request, check the [error code](/sandbox/errors).
 
 ## Call the E2B-compatible REST routes
 
