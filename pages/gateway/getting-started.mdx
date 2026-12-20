@@ -7,11 +7,16 @@ description: Send one support message, check the order ID, identify the model th
 
 Use [Tangle Router](/gateway) to extract an order ID from a support message. The result should be exactly `TR-48213`. Each example sends the same request, so choose one language.
 
-## Choose a model and set a limit
+## Get a key and pick a model
 
-1. [See the current example and its rates](https://router.tangle.tools/docs/quickstart?utm_source=docs-router-start&utm_medium=referral&utm_campaign=first-request#make-your-first-request). Copy the full model ID into the `TANGLE_MODEL` environment variable. Choose a chat model that accepts text.
-2. [Create a Router key](https://id.tangle.tools/app/keys/new?for=model). Sign in or create your account when prompted. Set a spending limit and save the key as `TANGLE_API_KEY` on your server or in your terminal. Keep it out of browser code and source control.
-3. [Check your balance](https://id.tangle.tools/app/billing). A paid request spends prepaid credit. If you need to add funds, the top-up is a deposit. You can check the charge for this request separately.
+1. [Create an API key](https://id.tangle.tools/app/keys/new?for=model) and set a spending limit on it. Keep the key on your server or in your terminal, out of browser code and source control.
+2. [Add credit](https://id.tangle.tools/app/billing). Each request is paid from your prepaid balance.
+3. Set the key and the model. `openai/gpt-6-luna` is Router's default model; any ID on the [models page](https://router.tangle.tools/models) works the same way.
+
+```bash
+export TANGLE_API_KEY="sk-tan-..."
+export TANGLE_MODEL="openai/gpt-6-luna"
+```
 
 ## Send one request
 
@@ -106,9 +111,9 @@ console.log({
 
 ## Check the answer and the charge
 
-- **Answer.** Check that `order_id` contains only `TR-48213`. A successful HTTP response can still contain the wrong answer.
-- **Model.** Compare the served model with the one you requested. If the header is missing, use the generation ID to [look up the model](/gateway/api-generation) before attributing the answer to it.
-- **Cost.** Read `usage.cost` in dollars. If the cost is missing or null, use the same lookup and check `data.total_cost`. A missing value means the charge is unknown. Sending the prompt again can incur another charge.
-- **Errors.** For `401`, check the key. For `402`, check your balance and spending limit. If the model is unavailable, [list the models your key can use](/gateway/models).
+- **Answer.** `order_id` is `TR-48213`.
+- **Model.** `served_model` names the model that answered. With `X-Tangle-Require-Model: true`, Router answers with that model or returns an error. It never switches.
+- **Cost.** `usage.cost` is the charge in US dollars. When it is empty, look up the generation ID: [`total_cost`](/gateway/api-generation) holds the charge.
+- **Errors.** `401` means the key is wrong. `402` means the balance or the key's spending limit is used up. For an unknown model, [list the models your key can use](/gateway/models).
 
-To compare a second model, change only `TANGLE_MODEL` and run the same example once more. Each call has its own generation ID and charge.
+To compare a second model, change `TANGLE_MODEL` and run the same example again.
