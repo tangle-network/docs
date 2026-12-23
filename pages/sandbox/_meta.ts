@@ -38,6 +38,7 @@ const meta: Meta = {
     title: "Coding agents",
   },
   "cloud-agents": "Run a coding agent",
+  "own-plan": "Use your own plan or key",
   interactive: "Interactive mode",
   sessions: "Sessions",
   "cloud-agents-claude-code": "Claude Code on your Claude plan",
