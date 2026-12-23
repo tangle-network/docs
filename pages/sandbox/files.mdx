@@ -304,66 +304,67 @@ tangle search my-project TODO --json   # one match per line
 
 `upload` and `download` move one file each. `tangle fs exists` exits `1` for a missing path; with `--json` it prints `{ "exists": false }` and exits `0`. The `fs` commands resume a stopped sandbox first; `tangle search` does not.
 
-## Python and REST
+## Python
 
-Python has `read`, `write` and `search`. `read` and `write` handle UTF-8 text only, and `search` returns a list:
+`box.read` and `box.write` handle UTF-8 text. `box.fs` handles bytes, directories and everything else:
 
 {/* sandbox-proof: run */}
 
 ```python
-from tangle_sandbox import SearchOptions
 import os
-from tangle_sandbox import Sandbox, SandboxStatus
+
+from tangle_sandbox import Sandbox
 
 with Sandbox(
     api_key=os.environ["TANGLE_API_KEY"],
     base_url="https://sandbox.tangle.tools",
 ) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
+    box = client.create()
     try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("src/tasks.js", "// TODO: ship the report\n")
-        hits = box.search("TODO", SearchOptions(glob="**/*.js"))
-        assert any(hit.path.endswith("tasks.js") and "ship the report" in hit.text for hit in hits)
-        for hit in hits:
+        box.write("notes/report.md", "Sales report: USD 260\n")
+        print(box.read("notes/report.md"), end="")
+
+        # Send bytes and get them back. download(path, local_path) saves a local file.
+        box.fs.upload_data("notes/chart.bin", b"\x89PNG\x00")
+        print(box.fs.download("notes/chart.bin"))
+
+        for item in box.fs.list("notes"):
+            print(item.name, item.size, item.is_dir)
+
+        for hit in box.search("USD"):
             print(hit.path, hit.line, hit.text.strip())
+
+        box.fs.rename("notes/report.md", "notes/sales.md")
+        box.fs.delete("notes/chart.bin")
+        print(box.fs.exists("notes/sales.md"), box.fs.exists("notes/chart.bin"))
     finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+        box.delete()
 ```
 
-Python has no file manager for binary files, directories, listing or deletion. Use `box.exec` for listing and moving files inside the sandbox, or call the runtime routes with `client.fetch`, which returns the raw response and does not raise on an error status:
+`box.fs` also has `mkdir`, `stat`, `tree`, `read_batch`, `write_many`, `upload_data`, `download_archive` for a whole directory and `watch_dir` for changes.
+To send a local file, pass its bytes: `box.fs.upload_data("data.csv", Path("data.csv").read_bytes())`.
 
-{/* sandbox-proof: run */}
+## REST
 
-```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("/home/agent/report.md", "Sales report: USD 260\n")
-        response = client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/files/read", json={"path": "/home/agent/report.md", "encoding": "utf8"})
-        response.raise_for_status()
-        payload = response.json()
-        assert payload["success"] is True
-        assert payload["data"]["content"] == "Sales report: USD 260\n"
-        print(response.text)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+```bash
+API=https://sandbox.tangle.tools
+AUTH="Authorization: Bearer $TANGLE_API_KEY"
+
+# Text, in JSON
+curl -sS --fail-with-body "$API/v1/sandboxes/$SANDBOX_ID/runtime/files/write" -H "$AUTH" \
+  -H "Content-Type: application/json" -d '{"path": "notes/hello.txt", "content": "hello\n"}'
+curl -sS --fail-with-body "$API/v1/sandboxes/$SANDBOX_ID/runtime/files/read" -H "$AUTH" \
+  -H "Content-Type: application/json" -d '{"path": "notes/hello.txt"}' | jq -r .data.content
+
+# Any local file, as form fields named file and path
+curl -sS --fail-with-body "$API/v1/sandboxes/$SANDBOX_ID/runtime/fs/upload" -H "$AUTH" \
+  -F file=@report.pdf -F path=notes/report.pdf
+curl -sS --fail-with-body "$API/v1/sandboxes/$SANDBOX_ID/runtime/fs/download/notes/report.pdf" -H "$AUTH" -o copy.pdf
 ```
+
+[In-sandbox runtime routes](/sandbox/api-reference/runtime#files) lists every file route.
 
 ## Next
 

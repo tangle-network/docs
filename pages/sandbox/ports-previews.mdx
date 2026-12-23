@@ -6,7 +6,7 @@ Get a public HTTPS URL for a web server running in a sandbox, wait until it answ
 
 ## Serve a page and open it
 
-<Tabs items={["TypeScript", "CLI"]} storageKey="sandbox-lang">
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
 
@@ -33,6 +33,31 @@ try {
 ```
 </Tabs.Tab>
 <Tabs.Tab>
+{/* sandbox-proof: run */}
+
+```python
+import os
+from urllib.request import urlopen
+
+from tangle_sandbox import Sandbox
+
+with Sandbox(
+    api_key=os.environ["TANGLE_API_KEY"],
+    base_url="https://sandbox.tangle.tools",
+) as client:
+    box = client.create()
+    try:
+        box.write("index.html", "<h1>Served from a sandbox</h1>")
+        box.process.spawn("python3 -m http.server 3000")
+        link = box.preview_links.create(3000)
+        url = box.preview_links.wait_until_ready(link.preview_id).url
+        print(url)
+        print(urlopen(url).read().decode())
+    finally:
+        box.delete()
+```
+</Tabs.Tab>
+<Tabs.Tab>
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
@@ -43,7 +68,7 @@ tangle preview list my-project --json
 </Tabs.Tab>
 </Tabs>
 
-The URL has the form `https://<sandbox>-<port>.tangle.sh`. `waitUntilReady` resolves once the public route reaches your server, so the first visitor never sees a startup error.
+The URL has the form `https://<sandbox>-<port>.tangle.sh`. `waitUntilReady` (`wait_until_ready` in Python) returns once the public route reaches your server, so the first visitor never sees a startup error.
 
 Port 8080 belongs to the sandbox runtime, so a server started there fails with `Address already in use`. Serve on another port, such as 3000.
 
@@ -192,58 +217,26 @@ tangle preview publish my-project --port 3000
 
 `tangle preview remove` needs the full preview id, so read it from `--json`.
 
-## Python and REST
+## Python
 
-In Python, use `box.preview_links.create(port)` for a public preview and `box.preview_links.wait_until_ready(link.preview_id)` to check it. Use `box.preview_links.remove(link.preview_id)` to take it down. To call the HTTP route directly, use `client.fetch` and check the response status.
+`box.preview_links` has `create`, `wait_until_ready`, `get`, `list` and `remove`, and takes the same options as TypeScript in snake case. `box.network` has `expose_port`, `list_urls` and `ports`.
 
-{/* sandbox-proof: run */}
+## REST
 
-```python
-import os
-import time
-import uuid
-from urllib.parse import urlsplit
-import httpx
-from tangle_sandbox import Sandbox, SandboxStatus
+{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 300,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        expected = "preview-" + uuid.uuid4().hex
-        box.write("index.html", expected)
-        spawned = client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/process/spawn", json={
-            "executable": "python3", "args": ["-m", "http.server", "8000", "--bind", "0.0.0.0"],
-            "blocking": False, "timeoutMs": 120_000,
-        }).raise_for_status().json()
-        assert spawned["success"] is True
-        assert spawned["data"]["pid"] > 0
-        response = client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/network/expose", json={"port": 8000})
-        response.raise_for_status()
-        url = response.json()["url"]
-        assert urlsplit(url).scheme == "https"
-        deadline = time.monotonic() + 60
-        served = False
-        while time.monotonic() < deadline:
-            try:
-                public = httpx.get(url, timeout=5)
-                if public.status_code == 200 and public.text == expected:
-                    served = True
-                    break
-            except httpx.HTTPError:
-                pass
-            time.sleep(0.5)
-        assert served, "The exposed port did not serve the owned page before the deadline"
-        print(url)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+```bash
+API=https://sandbox.tangle.tools
+AUTH="Authorization: Bearer $TANGLE_API_KEY"
+
+curl -sS --fail-with-body "$API/v1/sandboxes/$SANDBOX_ID/runtime/process/spawn" -H "$AUTH" \
+  -H "Content-Type: application/json" \
+  -d '{"executable": "python3", "args": ["-m", "http.server", "3000"]}'
+URL=$(curl -sS --fail-with-body "$API/v1/sandboxes/$SANDBOX_ID/runtime/preview-links" -H "$AUTH" \
+  -H "Content-Type: application/json" -d '{"port": 3000}' | jq -r .previewLink.url)
+
+# The public route takes a moment to appear.
+curl -sS --retry 10 --retry-delay 1 --retry-all-errors --fail "$URL"
 ```
 
 ## Next

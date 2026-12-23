@@ -426,65 +426,40 @@ tangle process kill my-project 4211
 
 `tangle process spawn --blocking` waits like `tangle exec`. The command is one argument, so quote it.
 
-## Python and REST
+## Python
 
-The Python `exec` runs the command under `bash`, merges stderr into stdout, raises on timeout, and silently ignores a `cwd` that does not exist. `ExecOptions` takes `cwd`, `env`, `timeout_ms` and `session_id`:
-
-{/* sandbox-proof: run */}
-
-```python
-from tangle_sandbox import ExecOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        result = box.exec("printf '%s' \"$GREETING\"", ExecOptions(cwd="/tmp", env={"GREETING": "hi"}))
-        assert result.exit_code == 0, result.stderr
-        assert result.stdout == "hi"
-        print(result.stdout)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
-```
-
-For a background command, use `box.process.spawn(command)` and read the returned process with `logs()` or `wait()`. To run code in a persistent kernel from Python, use `client.fetch` and check the response status.
+`exec` runs the command under `bash`, merges stderr into stdout, raises on timeout, and silently ignores a `cwd` that does not exist. `run_code` keeps variables between calls that share a `session_id`:
 
 {/* sandbox-proof: run */}
 
 ```python
 import os
-from tangle_sandbox import Sandbox, SandboxStatus
+
+from tangle_sandbox import CodeExecutionOptions, ExecOptions, Sandbox
 
 with Sandbox(
     api_key=os.environ["TANGLE_API_KEY"],
     base_url="https://sandbox.tangle.tools",
 ) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
+    box = client.create()
     try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        response = client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/code/exec", json={"language": "python", "source": "print(2 + 2)"})
-        response.raise_for_status()
-        body = response.json()
-        assert body["success"] is True
-        assert body["data"]["exitCode"] == 0, body
-        assert body["data"]["stdout"].strip() == "4", body
-        print(body)
+        result = box.exec(
+            'echo "$GREETING from $PWD"',
+            ExecOptions(cwd="/tmp", env={"GREETING": "hi"}, timeout_ms=60_000),
+        )
+        print(result.exit_code, result.stdout.strip())
+
+        kernel = CodeExecutionOptions(session_id="analysis")
+        box.run_code("python", "values = [1, 2, 3]", kernel)
+        run = box.run_code("python", "print(sum(values))", kernel)
+        print(run.exit_code, run.stdout.strip())
     finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+        box.delete()
 ```
+
+For a command that keeps running, `box.process.spawn(command)` returns at once. Read it with `logs()`, `wait()` and `kill()`; see [Stream a process's output](/sandbox/streaming#stream-a-processs-output). `box.process.spawn_exact(executable, args)` runs an argument list without a shell.
+
+Over HTTP, see [Run a command](/sandbox/api-reference/runtime#run-a-command).
 
 ## Next
 

@@ -114,24 +114,15 @@ Save the program as `run_code.py` and run `python3 run_code.py`.
 {/* sandbox-proof: run */}
 
 ```python filename="run_code.py"
-import os
+from tangle_sandbox import Sandbox
 
-from tangle_sandbox import Sandbox, SandboxStatus
-
-client = Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-)
-
-box = client.create(name="hello")
-try:
-    # create() returns before the sandbox runs; exec refuses until it is running.
-    box.wait_for(SandboxStatus.RUNNING)
-    result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
-    print(result.exit_code, result.stdout)
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(name="hello")
+    try:
+        result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
+        print(result.exit_code, result.stdout)
+    finally:
+        box.delete()
 ```
 
 <video autoPlay muted loop playsInline width="100%" aria-label="A terminal running the Python quickstart">
@@ -139,8 +130,9 @@ finally:
   <source src="/images/docs/python-quickstart.mp4" type="video/mp4" />
 </video>
 
-Pass `SandboxStatus.RUNNING` to `wait_for`. The Python client returns a
-sandbox before it's ready to accept commands.
+The first number is the exit code. `exec` returns a nonzero one instead of raising.
+Next, [stream output](/sandbox/streaming#stream-a-processs-output), [move files](/sandbox/files#python) or
+[open a port](/sandbox/ports-previews#serve-a-page-and-open-it) from Python.
 
 </Tabs.Tab>
 <Tabs.Tab>
@@ -203,26 +195,18 @@ try {
 {/* sandbox-proof: run */}
 
 ```python filename="prompt.py"
-import os
+from tangle_sandbox import Sandbox
 
-from tangle_sandbox import Sandbox, SandboxStatus
-
-client = Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-)
-
-box = client.create(name="fizzbuzz")
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    result = box.prompt("Write fizzbuzz.py for 1 to 15, run it, and reply with its output.")
-    if not result.success:
-        raise RuntimeError(result.error)
-    print(result.response)
-    print(box.exec("cat fizzbuzz.py").stdout)
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:
+    box = client.create(name="fizzbuzz")
+    try:
+        result = box.prompt("Write fizzbuzz.py for 1 to 15, run it, and reply with its output.")
+        if not result.success:
+            raise RuntimeError(result.error)
+        print(result.response)
+        print(box.exec("cat fizzbuzz.py").stdout)
+    finally:
+        box.delete()
 ```
 
 </Tabs.Tab>
