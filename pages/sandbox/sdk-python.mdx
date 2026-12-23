@@ -7,7 +7,7 @@ import { Callout } from "nextra/components";
 
 # Python SDK
 
-`tangle-sandbox` drives sandboxes from Python: create one, run commands, read and write text files, give a coding agent a task, snapshot the workspace and delete it.
+`tangle-sandbox` drives sandboxes from Python: create one, run commands, read and write files, give a coding agent a task, snapshot the workspace and delete it.
 `Sandbox` is the synchronous client and `AsyncSandbox` is its `asyncio` twin with the same methods.
 
 <video autoPlay muted loop playsInline controls width="100%" aria-label="A terminal running pip install tangle-sandbox, then python run_code.py, which prints 0 499999500000">
@@ -58,7 +58,7 @@ Keys start with `sk-tan-`; create one at [id.tangle.tools/app/keys](https://id.t
 ```python
 import os
 
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
 with Sandbox(
     api_key=os.environ["TANGLE_API_KEY"],
@@ -66,9 +66,6 @@ with Sandbox(
 ) as client:
     box = client.create(name="hello-python")
     try:
-        # create() returns before the sandbox runs; runtime calls need RUNNING.
-        box.wait_for(SandboxStatus.RUNNING)
-
         result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
         print(result.exit_code, result.stdout.strip())
 
@@ -157,12 +154,12 @@ asyncio.run(main())
 
 ## Things that catch Python users
 
-- `create()` returns while the sandbox is still `pending` or `provisioning`. `exec`, `read`, `write`, `search`, `prompt`, `git` and `snapshot` raise `StateError` until you call `wait_for(SandboxStatus.RUNNING)`.
+- `create()` usually returns a running sandbox. It can return one that is still starting when it restores a large snapshot, or when it was sent again with the same `idempotency_key` before the first create finished. `resume()` can too. Then `exec`, `read`, `write`, `prompt` and the other calls raise `StateError` until you call `box.wait_for(SandboxStatus.RUNNING)`.
 - Pass `SandboxStatus` members, not strings. `wait_for("running")` raises `AttributeError` instead of `TimeoutError` when it times out, and `ListSandboxOptions(status="running")` raises at once.
 - `exec` runs the command with bash and merges stderr into stdout, so `ExecResult.stderr` is empty. A non-zero exit code is returned, not raised.
 - A `cwd` that does not exist is ignored: the command runs in the default directory, `/home/agent`, or the cloned repository when the sandbox was created with `git`.
 - `prompt()` returns `success=False` with `error` set when the turn fails. Check `success`.
-- `read` and `write` handle UTF-8 text only.
+- `box.read` and `box.write` handle UTF-8 text only. For bytes, use `box.fs.upload_data` and `box.fs.download`.
 - `health()` returns `True` for any key, because `/health` needs no key. Make a real call, such as `client.list(limit=1)`, to check a key.
 - `tangle_sandbox.TimeoutError` is not the built-in `TimeoutError`. Catch the SDK's class, or catch `SandboxError` and read `code`.
 
@@ -179,7 +176,7 @@ asyncio.run(main())
 
 `GET`, `PUT`, `DELETE`, `HEAD` and `OPTIONS` requests are retried up to 3 times on a 429, 502, 503 or 504 whose error code is retryable, waiting for `Retry-After`.
 `create()` sends an `Idempotency-Key` with every attempt. When the service is out of capacity it sends the same request again for up to 150 s or the client timeout, whichever comes first, so a retry joins the first create instead of making a second sandbox.
-If `create()` times out, the `TimeoutError` message names the key. Call `create()` again with `CreateSandboxOptions(idempotency_key=...)` set to that key to pick up the same sandbox.
+If `create()` times out, the `TimeoutError` message names the key. Call `create()` again with `CreateSandboxOptions(idempotency_key=...)` set to that key to pick up the same sandbox, then `box.wait_for(SandboxStatus.RUNNING)`, because it may still be starting.
 
 ## Interactive sessions and spending caps
 

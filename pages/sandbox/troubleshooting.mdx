@@ -23,7 +23,7 @@ Find your symptom, apply the fix, and follow the link for detail. For a single e
 | Symptom | Cause | Fix |
 |---|---|---|
 | `INVALID_STATE` (409) from `exec`, `read` or `prompt` | The sandbox stopped, from `idleTimeoutSeconds`, `maxLifetimeSeconds` or a `stop()`. | Call `box.resume()`, then retry. The CLI resumes a stopped sandbox for you. |
-| Python `StateError` right after `create()` | Python's `create()` returns before the sandbox is running. | Call `box.wait_for(SandboxStatus.RUNNING)` first. |
+| Python `StateError` right after `create()` | The sandbox is still starting: it restores a large snapshot, or the create repeated an `idempotency_key` whose first create had not finished. | Call `box.wait_for(SandboxStatus.RUNNING)` first. |
 | Python `AttributeError` from `wait_for("running")` when it times out | The string form breaks the timeout message. | Pass `SandboxStatus.RUNNING`, not `"running"`. |
 | Python `ExecResult.stderr` is always empty | The Python SDK merges stderr into `stdout`. | Read `stdout`. To separate them, redirect in the command: `cmd 2>/tmp/err; cat /tmp/err`. |
 | `exec` returned but the command failed | `exec` does not throw on a non-zero exit. | Check `exitCode` (`exit_code` in Python). |
