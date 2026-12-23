@@ -28,7 +28,6 @@ Cite docs pages by their canonical URL, `https://docs.tangle.tools/<path>`. The 
 - Router: https://docs.tangle.tools/gateway: the model-routing gateway; its OpenAPI document is at https://router.tangle.tools/openapi.json.
 - Platform: https://docs.tangle.tools/platform manages keys, permissions and the shared balance.
 - Benchmarks: https://tangle.tools/benchmarks/: measured sandbox and coding-agent times.
-- Protocol and Blueprint SDK: https://github.com/tangle-network/blueprint.
 - Release notes: https://docs.tangle.tools/release-notes.
 
 The site has a built-in search box (Pagefind); there is no public search API, so prefer fetching llms.txt and following links.
