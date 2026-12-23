@@ -16,23 +16,27 @@ This guide maps Daytona calls and settings to Tangle Sandbox and shows a typical
 | `new Daytona()` with `DAYTONA_API_KEY` | `new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" })` | `Sandbox(api_key=..., base_url=...)` |
 | `daytona.create()` | `client.create()` | `client.create()`, then `wait_for(SandboxStatus.RUNNING)` |
 | `sandbox.process.executeCommand(cmd)` | `box.exec(cmd)`; read `exitCode` and `stdout` | `box.exec(cmd)` |
-| `sandbox.process.codeRun(code)` | `box.runCode("python", code)` | `box.exec("python3 -c ...")` |
-| Process sessions and log streaming | `box.process.spawn(cmd)`, then `proc.logs()` | Not available; use the TypeScript SDK, or `tangle process spawn` and `tangle process logs` |
-| PTY sessions | `box.terminals`; see [Shells and terminals](/sandbox/terminals) | Not available |
+| `sandbox.process.codeRun(code)` | `box.runCode("python", code)`. Variables persist between calls; pass a new `sessionId` for a clean kernel. | `box.run_code("python", code)` |
+| `response.artifacts.charts` | Entries in `run.results` with `type: "image"`; `data` is base64 PNG | `run.results`, a list of dicts |
+| Process sessions and log streaming | `box.process.spawn(cmd)`, then `proc.logs()` | `box.process.spawn(cmd)`, then iterate over `proc.stdout()` and `proc.stderr()` |
+| PTY sessions | `box.terminals`; see [Shells and terminals](/sandbox/terminals) | `box.terminals` |
 | `sandbox.fs.uploadFile`, `downloadFile` | `box.fs.upload(localPath, remotePath)`, `box.fs.download(remotePath, localPath)` | `box.write(path, text)`, `box.read(path)` |
 | `sandbox.git.clone(url)` | `git: { url }` on create, then `box.git` for status, commit and push | `git=GitConfig(url=...)` on create, then `box.git` |
-| `sandbox.getPreviewLink(port)` | `box.previewLinks.create(port)` | `client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/preview-links", json={"port": port})` |
-| `sandbox.stop()`, `sandbox.start()` | `box.stop()`, `box.resume()` | `box.stop()`, `box.resume()` |
+| `sandbox.getPreviewLink(port)` | `box.previewLinks.create(port)` | `box.preview_links.create(port)` |
+| `sandbox.stop()`, `sandbox.start()` | `box.stop()`, `box.resume()`. Files are kept, processes are not. | `box.stop()`, `box.resume()` |
 | `sandbox.delete()` | `box.delete()` | `box.delete()` |
 | Auto-stop interval | `idleTimeoutSeconds` | `idle_timeout_seconds` |
-| Auto-delete interval | `deleteAfterStoppedSeconds` | Not a Python option; create through `client.fetch` |
+| Auto-delete interval | `deleteAfterStoppedSeconds` | `delete_after_stopped_seconds` |
 | Auto-archive interval | `coldTimeoutSeconds`: when a stopped sandbox's compute is released. Resume still works and takes longer. | Not a Python option |
 | Snapshots (images) | Environments and templates; see [Templates and images](/sandbox/templates-gallery) | `environment=`, `template_id=` |
-| Fork | `box.fork(count)` or `box.branch(count)` | Not available; call `POST /v1/sandboxes/{id}/branch` |
+| `Image.debianSlim().pipInstall([...])` | Install with `box.exec("pip install ...")`, then [save a personal template](/sandbox/templates-gallery#install-packages-and-save-a-personal-template). For `apt` packages, [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile). | `template_id=` |
+| Fork | `box.fork(count)` or `box.branch(count)` | `box.fork(count)` or `box.branch(count)` |
 | Network limits | `egressPolicy` on create, or `box.egress.update()` | `egress_policy=` on create, or `box.egress_update()` |
-| Volumes | No equivalent. Keep data in a snapshot, a git remote or your own object storage. | |
+| Volumes | `client.volumes.create({ name })`, then `volumes: [{ volumeId, mountPath }]` on create. One sandbox at a time, on Docker; see [Volumes](https://sandbox.tangle.tools/docs/volumes) | `client.volumes.create(name)`, then `volumes=[SandboxVolumeMount(...)]` |
 
 Timers are in seconds, not minutes. A stopped sandbox keeps its files until you delete it or `deleteAfterStoppedSeconds` passes.
+
+The home directory is `/home/agent`, so change hard-coded `/home/daytona` paths. Do not rely on `sudo`; `pip install` and `npm install -g` work without it.
 
 ## The same program on Tangle
 

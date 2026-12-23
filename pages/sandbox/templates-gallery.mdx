@@ -266,7 +266,7 @@ const client = new Sandbox({
 
 const box = await client.create({ agent: false, environment: "python:3.12-slim", runtime: "docker", maxLifetimeSeconds: 300 });
 try {
-  const result = await box.exec("python3 --version");
+  const result = await box.exec("/usr/local/bin/python3 --version");
   assert.equal(result.exitCode, 0, result.stderr);
   assert((result.stdout + result.stderr).includes("Python"));
   console.log(result.stdout || result.stderr);
@@ -275,7 +275,35 @@ try {
 }
 ```
 
+Commands find Tangle's `python3`, `pip` and `node` before the ones in your image. To use the Python your image installed, and the packages in it, call it by its full path as above. `runCode` uses Tangle's Python.
+
 Under `runtime: "firecracker"`, the image must be pinned as `repository@sha256:<digest>` and carried by the Firecracker hosts. `environments.list()` shows which runtimes each catalog image supports.
+
+### Build an image from a Dockerfile
+
+`Image` builds in its own sandbox, pushes to a registry you own and returns the image pinned by digest. A sandbox pulls the image when it starts; for a private repository, also pass `imagePullCredential: { username, password }` on create. The build is billed at the compute price. [Custom images](https://sandbox.tangle.tools/docs/templates#custom-images) lists the hosts and sizes a build can use.
+
+{/* sandbox-proof: skip Pushes to a registry you own */}
+
+```ts
+import { Image, Sandbox } from "@tangle-network/sandbox";
+
+const config = { apiKey: process.env.TANGLE_API_KEY!, baseUrl: "https://sandbox.tangle.tools" };
+
+const image = await Image.create("python:3.12-slim")
+  .addAptPackages(["jq"])
+  .addPackages(["tabulate==0.9.0"])
+  .build({
+    client: config,
+    tag: "registry.example.com/team/tools:v1",
+    registry: { auth: { username: "ci-bot", password: process.env.REGISTRY_TOKEN! } },
+  });
+
+const client = new Sandbox(config);
+const box = await client.create({ environment: image.id, runtime: "docker" });
+```
+
+`Image.fromDockerfile(text)` takes a Dockerfile you already have. A build without `tag` is refused.
 
 ### Publish an image from a running sandbox
 
@@ -295,7 +323,7 @@ console.log(image.image, image.digest);
 const next = await client.create({ environment: image.image, runtime: "docker" });
 ```
 
-`contextPath` and `dockerfilePath` default to `.` and `Dockerfile`. Where no builder is available, the call fails with `WORKSPACE_IMAGE_BUILDER_UNAVAILABLE` or `IN_BOX_DOCKER_UNAVAILABLE`. Image builds through `POST /v1/images` are not offered and answer `403 IMAGE_BUILDS_DISABLED`.
+`contextPath` and `dockerfilePath` default to `.` and `Dockerfile`. Where no builder is available, the call fails with `WORKSPACE_IMAGE_BUILDER_UNAVAILABLE` or `IN_BOX_DOCKER_UNAVAILABLE`.
 
 ## Python and REST
 
