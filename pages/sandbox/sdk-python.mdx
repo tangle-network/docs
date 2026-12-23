@@ -156,7 +156,7 @@ asyncio.run(main())
 
 ## Things that catch Python users
 
-- `create()` returns a running sandbox. Two cases need `box.wait_for(SandboxStatus.RUNNING)` before the next call: a create from a large snapshot, which can return while it still restores, and `resume()`.
+- `create()` usually returns a running sandbox. It can return one that is still starting when it restores a large snapshot, or when it was sent again with the same `idempotency_key` before the first create finished. `resume()` can too. Then `exec`, `read`, `write`, `prompt` and the other calls raise `StateError` until you call `box.wait_for(SandboxStatus.RUNNING)`.
 - Pass `SandboxStatus` members, not strings. `wait_for("running")` raises `AttributeError` instead of `TimeoutError` when it times out, and `ListSandboxOptions(status="running")` raises at once.
 - `exec` runs the command with bash and merges stderr into stdout, so `ExecResult.stderr` is empty. A non-zero exit code is returned, not raised.
 - A `cwd` that does not exist is ignored: the command runs in the default directory, `/home/agent`, or the cloned repository when the sandbox was created with `git`.
@@ -179,7 +179,7 @@ asyncio.run(main())
 
 `GET`, `PUT`, `DELETE`, `HEAD` and `OPTIONS` requests are retried up to 3 times on a 429, 502, 503 or 504 whose error code is retryable, waiting for `Retry-After`.
 `create()` sends an `Idempotency-Key` with every attempt. When the service is out of capacity it sends the same request again for up to 150 s or the client timeout, whichever comes first, so a retry joins the first create instead of making a second sandbox.
-If `create()` times out, the `TimeoutError` message names the key. Call `create()` again with `CreateSandboxOptions(idempotency_key=...)` set to that key to pick up the same sandbox.
+If `create()` times out, the `TimeoutError` message names the key. Call `create()` again with `CreateSandboxOptions(idempotency_key=...)` set to that key to pick up the same sandbox, then `box.wait_for(SandboxStatus.RUNNING)`, because it may still be starting.
 
 ## Interactive sessions and spending caps
 
