@@ -5,7 +5,7 @@ description: Configure per-provider timeouts for fast failover.
 
 # Provider Timeouts
 
-Set timeouts to trigger fast failover when a provider is slow. Values are clamped to 1-120 seconds.
+Set a timeout to move on quickly when a provider is slow. Values are in milliseconds, and the shortest is 1 second.
 
 ## Global timeout
 
@@ -41,16 +41,30 @@ Different providers have different latency profiles. Set timeouts individually:
 
 ## Default timeouts
 
-Without explicit timeouts, the gateway uses a 180-second default for all providers and a 30-second idle timeout for streaming responses.
+The gateway sets no time limit of its own on a whole request. It runs until the provider answers, the provider gives up, or your client disconnects.
+
+Two limits apply to streamed responses unless you change them:
+
+| Option | Default | What happens |
+| --- | --- | --- |
+| `firstTokenTimeout` | `15000` | If nothing has arrived by then and another model is next in line, the gateway tries that one. |
+| `streamIdleTimeout` | `120000` | If a stream that has started then goes silent for this long, the gateway ends it with a `stream_idle_timeout` error. |
+
+```json
+{
+  "providerOptions": {
+    "gateway": {
+      "timeout": 60000,
+      "firstTokenTimeout": 8000,
+      "streamIdleTimeout": 180000
+    }
+  }
+}
+```
 
 ## Bounds
 
-All timeout values are clamped:
-
-- **Minimum:** 1,000ms (1 second)
-- **Maximum:** 120,000ms (2 minutes)
-
-Values outside this range are silently clamped to the nearest bound.
+A value from 1 to 999 becomes 1,000 (1 second). `0` turns that limit off. There is no 2-minute maximum, so a long answer can have a long timeout.
 
 ## Interaction with fallbacks
 
