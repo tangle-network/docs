@@ -28,7 +28,6 @@ The [published CLI](https://www.npmjs.com/package/@tangle-network/sandbox-cli) l
 | [`tangle sandbox get`](#tangle-sandbox-get) | Get sandbox details |
 | [`tangle sandbox list`](#tangle-sandbox-list) | List all sandboxes |
 | [`tangle sandbox shapes`](#tangle-sandbox-shapes) | List the named sandbox sizes, the default, and this account's ceiling |
-| [`tangle sandbox attestation`](#tangle-sandbox-attestation) | Fetch TEE attestation evidence for a sandbox |
 | [`tangle sandbox spend-cap`](#tangle-sandbox-spend-cap) | Read a spending cap or raise it while stopped |
 | [`tangle sandbox stop`](#tangle-sandbox-stop) | Stop a running sandbox |
 | [`tangle sandbox resume`](#tangle-sandbox-resume) | Resume a stopped sandbox |
@@ -115,7 +114,6 @@ tangle sandbox create [options]
 | `--storage-access-key-id <id>` |  | BYOS3 access key ID |
 | `--storage-secret-access-key-env <name>` |  | Name of an environment variable containing the BYOS3 secret access key |
 | `--storage-secret-access-key-stdin` |  | Read the BYOS3 secret access key from stdin |
-| `--driver <type>` |  | Run on Tangle network operators instead of the platform's hosts (`--tee` needs it). Choices: tangle. |
 | `--backend <type>` |  | Backend agent type (opencode, claude-code, kimi-code, codex, amp, factory-droids, pi, prime, hermes, openclaw, nanoclaw, acp, cursor, grok, cli-base) |
 | `--backend-model <model>` |  | Model override (format: provider/model) |
 | `--reasoning-effort <level>` |  | Reasoning effort for the backend's model; overrides the profile's model.reasoningEffort. Choices: none, minimal, low, medium, high, xhigh, ultracode. |
@@ -124,11 +122,6 @@ tangle sandbox create [options]
 | `--cli-auth <secret>` |  | Run `--backend` claude-code or codex on your own subscription: the stored secret holding a `claude setup-token` token or a Codex auth.json (see `tangle secret create`) |
 | `--profile <path>` |  | Path to an AgentProfile JSON file to install as the sandbox's backend profile (carries skills, tools, MCP, model). Use with `--backend`; the profile's inline skills materialize into the coding agent's native skill directory on first turn |
 | `--profile-stdin` |  | Read the AgentProfile JSON from stdin instead of a file (use with `--profile`) |
-| `--tee <type>` |  | Require a TEE backend (any, tdx, nitro, sev-snp, phala-dstack) |
-| `--sealed` |  | Request TEE sealed-secret support |
-| `--attestation-nonce <hex\|auto>` |  | Deploy-time attestation nonce; use auto to generate one |
-| `--attestation-refresh` |  | Generate a fresh deploy-time attestation nonce when `--tee` is set |
-| `--require-attestation` |  | Fail unless TEE attestation evidence is returned |
 | `--wait` | `true` | Wait for sandbox to be running |
 | `--timeout <ms>` | `30000` | HTTP timeout in milliseconds |
 
@@ -148,7 +141,6 @@ tangle sandbox create --name my-box --ssh --git-url https://github.com/tangle-ne
 - `--cli-auth` needs `--backend` claude-code or `--backend` codex and cannot be combined with `--backend-api-key-env`/`--backend-api-key-stdin`.
 - `--secret` accepts bare names only; names containing '@' or ':' are refused in favor of `--proxy-secret`.
 - Each sensitive value comes from an environment variable named by a `-env` flag or from stdin with a `-stdin` flag, never from argv; passing both forms for one value is refused.
-- `--tee` routes through createConfidentialSandbox and requires attestation evidence unless the API returns it (requireAttestation defaults true).
 - `--json` prints `{id, name, status, resources, createdAt, expiresAt, connection, teamId, gpuLease, confidential, attestation, attestationNonce}`; connection.authToken and execToken are replaced by [REDACTED].
 - `--team` and `--personal` are mutually exclusive; with neither, the active team of the profile is used.
 
@@ -233,33 +225,6 @@ tangle sandbox shapes
 ```
 
 - The default row reads 'clamped to ceiling' when it exceeds the ceiling; naming those numbers explicitly is refused.
-
-### `tangle sandbox attestation`
-
-Fetch TEE attestation evidence for a sandbox.
-
-Fetches TEE attestation evidence for a confidential sandbox, optionally bound to a nonce.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle sandbox attestation <id-or-name> [options]
-```
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--nonce <hex\|auto>` |  | Nonce to bind into a fresh attestation report; use auto to generate one |
-
-Request: `GET /v1/sandboxes/{id}/tee/attestation`
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle sandbox attestation my-box
-```
-
-- With `--nonce` (or `--nonce` auto) the request is POST /v1/sandboxes/`{id}`/tee/attestation with attestation_nonce in the body (sandbox contract snapshot).
-- Accepts a sandbox id or a name; an id lookup wins, a generated-looking id that is missing fails without a name search, and an ambiguous name lists every match.
 
 ## Stop, resume and delete
 

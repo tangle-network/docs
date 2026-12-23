@@ -11,7 +11,6 @@ export const SHIKI_SUPPORTED_LANGUAGES = [
   "typescript",
   "javascript",
   "python",
-  "solidity",
   "plaintext",
   "toml",
 ] as const satisfies ReadonlyArray<BundledLanguage | PlainTextLanguage>;
@@ -46,8 +45,6 @@ export const getLanguage = (
       return "javascript";
     case "py":
       return "python";
-    case "sol":
-      return "solidity";
     case "toml":
       return "toml";
     default:

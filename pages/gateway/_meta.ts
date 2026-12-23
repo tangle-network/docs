@@ -8,6 +8,7 @@ const meta: Meta = {
     title: "Models & Providers",
   },
   models: "Supported Models",
+  "how-routing-works": "How Routing Works",
   byok: "Bring Your Own Key",
   fallbacks: "Model Fallbacks",
   timeouts: "Provider Timeouts",
@@ -51,14 +52,6 @@ const meta: Meta = {
   "migrate-openai": "Migrate from OpenAI",
   "migrate-vercel": "Migrate from Vercel AI Gateway",
   "enterprise-zdr": "Enterprise ZDR Setup",
-  "-- on-chain": {
-    type: "separator",
-    title: "On-chain routing (optional)",
-  },
-  "how-routing-works": "How Routing Works",
-  "operator-routing": "Operator Routing",
-  "smart-routing": "Smart Routing",
-  "spend-auth": "SpendAuth (On-Chain)",
 };
 
 export default meta;

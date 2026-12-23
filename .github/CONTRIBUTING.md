@@ -1,14 +1,14 @@
 <!-- Inspired by: https://github.com/auth0/open-source-template/blob/master/GENERAL-CONTRIBUTING.md -->
 
-# Contributing to Tangle Network Projects
+# Contributing to Tangle projects
 
-A big welcome and thank you for considering contributing to Tangle Network open source projects! It’s people like you that make it a reality for users in our community.
+A big welcome and thank you for considering contributing to Tangle open source projects! It’s people like you that make it a reality for users in our community.
 
 Reading and following these guidelines will help us make the contribution process easy and effective for everyone involved. It also communicates that you agree to respect the time of the developers managing and developing these open source projects. In return, we will reciprocate that respect by addressing your issue, assessing changes, and helping you finalize your pull requests.
 
 ## Quicklinks
 
-- [Contributing to Tangle Network Projects](#contributing-to-tangle-network-projects)
+- [Contributing to Tangle projects](#contributing-to-tangle-projects)
   - [Quicklinks](#quicklinks)
   - [Getting Started](#getting-started)
     - [Issues](#issues)
@@ -53,4 +53,4 @@ In general, we follow the ["fork-and-pull" Git workflow](https://github.com/susa
 
 ## Getting Help
 
-Join us in the [Tangle Network Community](https://discord.gg/cv8EfJu3Tn) and post your question there.
+Join us in the [Tangle community](https://discord.gg/cv8EfJu3Tn) and post your question there.
