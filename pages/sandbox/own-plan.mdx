@@ -9,38 +9,48 @@ You can run the coding agent you already pay for on more computers.
 Create a Tangle sandbox, sign your agent in there with your own plan or key, and start it.
 The model counts against your plan or key, and Tangle bills [each sandbox by the second](/sandbox/cost).
 
-Your agent can run every command on this page. You approve each sign-in in your browser.
+Blocks marked **You run this** need a person at a keyboard, to paste a token, approve a link or type a code.
+Your agent can run the rest.
 
 ## 1. Create a computer
 
-[Install the tangle CLI and sign in](/sandbox/cli), then paste this into your terminal:
+[Install the tangle CLI and sign in](/sandbox/cli), then paste this into your terminal.
+It saves a small script, `agent-box.sh`, and creates a sandbox called `agent-1`:
 
 {/* sandbox-proof: skip CLI mutation requires the account and SSH key described on this page */}
 
 ```bash
-new_agent_box() {
-  tangle sandbox create --name "$1" --bare --ssh --size medium \
-    --lifetime 8h --idle-timeout 1h --max-spend-usd 5 &&
-  tangle ssh "$1" -- 'echo "{}" > ~/.claude/settings.json; : > ~/.codex/config.toml; cat >> ~/.bashrc' <<'EOF'
+cat > agent-box.sh <<'SCRIPT'
+name=${1:?give the sandbox a name}
+tangle sandbox get "$name" >/dev/null 2>&1 ||
+  tangle sandbox create --name "$name" --bare --ssh --size medium \
+    --lifetime 8h --idle-timeout 8h --max-spend-usd 5 || exit
+tangle ssh "$name" -- 'mkdir -p ~/.claude ~/.codex && echo "{}" > ~/.claude/settings.json &&
+  : > ~/.codex/config.toml && cat > ~/.own-plan &&
+  { grep -qs own-plan ~/.bashrc || echo ". ~/.own-plan" >> ~/.bashrc; }' <<'EOF'
 unset $(env | cut -d= -f1 | grep -E '^(ANTHROPIC|OPENAI|OPENROUTER|FACTORY|OPENCODE_MODEL|CLAUDE_CODE_MODEL|HERMES_(API|BASE|INFERENCE|MODEL|AUTH)|TANGLE_(INFERENCE|ROUTER))')
-[ -f ~/.claude-token ] && export CLAUDE_CODE_OAUTH_TOKEN="$(cat ~/.claude-token)"
+[ -s ~/.claude-token ] && export CLAUDE_CODE_OAUTH_TOKEN="$(cat ~/.claude-token)"
 EOF
-}
-
-new_agent_box agent-1
+SCRIPT
+bash agent-box.sh agent-1
 ```
 
 A sandbox with SSH starts out calling models through Tangle Router on your Tangle balance.
-The `tangle ssh` line switches every terminal in it to your own accounts, and that
-lasts when the sandbox stops and resumes.
+The `tangle ssh` part of the script switches every terminal in it to your own accounts, and
+that lasts when the sandbox stops and resumes. Run the script again with the same name to
+repeat the switch: it keeps the sandbox and resets its Claude Code and Codex settings files.
 
-The agents in the table are already installed. The sandbox stops after an hour
-idle, after 8 hours, or at $5, whichever comes first. Change the numbers to fit your work.
+The agents in the table are already installed. The sandbox runs, and bills, until 8 hours pass,
+it has spent $5 or you run `tangle sandbox stop agent-1`. Change the numbers to fit your work.
+If your Tangle key has a budget, it must have $5 free for each sandbox you create this way.
 
 ## 2. Sign in and start your agent
 
-Open a terminal in the sandbox with `tangle ssh agent-1` and run the command for your agent.
-Run `tmux` first if you want the agent to keep going when you disconnect.
+**You run this.** Open a terminal in the sandbox with `tangle ssh agent-1`, then run the command for your agent.
+
+Run `tmux` first if you want the agent to keep going when you disconnect. Tangle does not
+count work inside `tmux` as activity, so a sandbox with a short `--idle-timeout` pauses while
+the agent is still working. The script sets it as long as `--lifetime` for that reason.
 
 | Agent | Your plan or key | Run in the sandbox | What you do | Checked |
 |---|---|---|---|---|
@@ -55,44 +65,58 @@ Run `tmux` first if you want the agent to keep going when you disconnect.
 | OpenCode with GLM | GLM Coding Plan key | `opencode auth login -p zai-coding-plan`, then `opencode` | Paste your key | Request reached Z.ai |
 | OpenCode with MiniMax | M Plan key | [Start it with a stored key](/sandbox/cloud-agents-coding-plans#kimi-minimax-and-other-openai-compatible-providers) | Store the key once | Request reached MiniMax |
 | Hermes | Nous Portal plan | `hermes auth add nous --type oauth --no-browser`, then `hermes model` and `hermes` | Open the link, then choose Nous Portal | Sign-in page opened, replied on another provider's key |
-| Prime Agent | Prime Intellect account | `prime-agent`, then **Log in with Prime Intellect** | Open the link | Sign-in page opened, replied on another provider's key |
+| Prime Agent | Prime Intellect account | `prime-agent`, then **Log in with Prime Intellect** | If it asks to share agent traces, choose **Share** or **Not now**. Open the link | Sign-in page opened, replied on another provider's key |
 | Pi | A model provider's key | `pi auth login zai --api-key`, then `pi` | Paste your key; swap `zai` for your provider | Replied on a provider key |
 | OpenClaw | A model provider's key | `openclaw plugins install @openclaw/zai-provider`, `openclaw models auth paste-api-key --provider zai`, then `openclaw chat` | Answer `y`, then paste your key; swap `zai` for your provider | Replied on a provider key |
 | nanocode | Anthropic API key | `read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY`, then `nanocode` | Paste your key, press Enter | Request reached Anthropic |
 | Exo | OpenAI API key | [Store the key in Exo](#exo), then `exo run` | Paste your key, press Enter | Request reached OpenAI |
 | An editor that speaks ACP | The plan of the agent behind it | On your computer: `tangle ssh agent-1 -- opencode acp` | Sign that agent in first | Agent answered over SSH |
 
+Your agent can start the Codex, Cursor, Grok and Amp sign-ins for you and hand you the link:
+`tangle ssh agent-1 -- 'codex login --device-auth'`. It must leave that command running until you approve.
+
 **Checked** says how far we got in a Tangle sandbox. "Replied" means the agent
 answered. "Sign-in page opened" means the link or code appeared and we stopped there.
 "Request reached" means the provider answered a made-up key with its own refusal.
 
+NanoClaw needs Docker, which a sandbox does not offer. Use another agent.
+
 ### Claude Code
 
-Run this on your computer. The token goes into that one sandbox.
+**You run this**, on your own computer. It opens your browser to approve, then prints a token:
 
 {/* sandbox-proof: skip Interactive authentication prerequisite */}
 
 ```bash
-claude setup-token                  # approve in the browser; it prints a token
-read -rs CLAUDE_CODE_OAUTH_TOKEN    # paste the token, then press Enter
-printf %s "$CLAUDE_CODE_OAUTH_TOKEN" | tangle ssh agent-1 -- 'umask 077; cat > ~/.claude-token'
-
-tangle ssh agent-1                  # then run: claude
+claude setup-token
 ```
 
-To hand it a task without opening a terminal:
+**You run this** too. It waits without showing anything: paste the token and press Enter. The token is saved in a file only you can read.
 
-{/* sandbox-proof: skip Requires the signed-in sandbox from the preceding step */}
+{/* sandbox-proof: skip Interactive authentication prerequisite */}
 
 ```bash
-tangle ssh agent-1 -- 'claude -p "Explain what is in this folder."'
+(umask 077; read -rs token; printf %s "$token" > ~/.claude-box-token)
 ```
+
+Copy the token into the sandbox and give Claude Code a task:
+
+{/* sandbox-proof: skip Requires the token file from the preceding step */}
+
+```bash
+test -s ~/.claude-box-token &&
+  tangle ssh agent-1 -- 'umask 077; cat > ~/.claude-token' < ~/.claude-box-token &&
+  tangle ssh agent-1 -- 'claude -p "Explain what is in this folder." < /dev/null'
+```
+
+If it prints nothing, the token file is empty. Save the token again.
+To work in Claude Code yourself, run `tangle ssh agent-1`, then `claude`.
 
 ### Codex
 
 Turn on device code login in your ChatGPT security settings, then use the command in the table.
 
-If you are already signed in on your computer, you can copy that login into the sandbox instead:
+If you are signed in to Codex on your computer, you can copy that login into the sandbox instead:
 
 {/* sandbox-proof: skip Requires a local Codex login */}
 
@@ -100,23 +124,41 @@ If you are already signed in on your computer, you can copy that login into the 
 tangle ssh agent-1 -- 'umask 077; mkdir -p ~/.codex; cat > ~/.codex/auth.json' < ~/.codex/auth.json
 ```
 
-OpenAI says to use one `auth.json` per machine, so sign in separately in each extra sandbox.
+Your computer and the sandbox then share one login, and Codex on either one may be signed out later.
+OpenAI says not to share one `auth.json` across machines. If you will keep using Codex on both, use the
+device code, once in each sandbox.
 
 ### Exo
+
+**You run this** in the sandbox's terminal. `read` waits without showing anything: paste your OpenAI API key and press Enter.
 
 {/* sandbox-proof: skip Requires a separately provisioned OPENAI_API_KEY */}
 
 ```bash
 read -rs OPENAI_API_KEY && export OPENAI_API_KEY
-exo vault secret create global openai --token-env OPENAI_API_KEY --allow-origin https://api.openai.com
 ```
 
-In your agent file, set `credential: openai` under `model:`. Start it with
-`exo run agent.md --sandbox local-process --prompt "your task"`.
+{/* sandbox-proof: skip Requires the key from the preceding step */}
+
+```bash
+exo vault secret create global openai --token-env OPENAI_API_KEY --allow-origin https://api.openai.com
+cat > agent.md <<'EOF'
+---
+harness: basic
+model:
+  name: gpt-5.4
+  credential: openai
+---
+You are a helpful coding agent.
+EOF
+exo run agent.md --sandbox local-process --prompt "your task"
+```
+
+Change `name` to any model your key can use.
 
 ### Use an API key instead of signing in
 
-Paste the key inside the sandbox so it stays out of your shell history. It lasts for that terminal.
+**You run this** in the sandbox's terminal, then paste the key and press Enter. It stays out of your shell history and lasts for that terminal.
 
 | Agent | Command |
 |---|---|
@@ -126,17 +168,18 @@ Paste the key inside the sandbox so it stays out of your shell history. It lasts
 
 ## 3. Add more computers
 
-{/* sandbox-proof: skip Continues the function and token from the preceding steps */}
+{/* sandbox-proof: skip Uses the script and token file from the preceding steps */}
 
 ```bash
 for n in 2 3 4; do
-  new_agent_box "agent-$n"
-  printf %s "$CLAUDE_CODE_OAUTH_TOKEN" | tangle ssh "agent-$n" -- 'umask 077; cat > ~/.claude-token'
+  bash agent-box.sh "agent-$n" &&
+    test -s ~/.claude-box-token &&
+    tangle ssh "agent-$n" -- 'umask 077; cat > ~/.claude-token' < ~/.claude-box-token
 done
 ```
 
-For any other agent, leave out the `printf` line and sign in once in each sandbox.
-They all share your plan's usage limits.
+For any other agent, run only the `agent-box.sh` line and sign in once in each sandbox.
+They all share your plan's usage limits. If your Tangle key has a budget, these three need another $15 free.
 
 ## Send tasks through Tangle instead of a terminal
 
@@ -146,7 +189,7 @@ Then send tasks with `tangle agent prompt`, the SDK or HTTP.
 {/* sandbox-proof: skip Requires a pre-provisioned account subscription credential */}
 
 ```bash
-tangle secret create CLAUDE_TOKEN --value-stdin <<< "$CLAUDE_CODE_OAUTH_TOKEN"
+tangle secret create CLAUDE_TOKEN --value-stdin < ~/.claude-box-token
 tangle sandbox create --name reviewer --backend claude-code --cli-auth CLAUDE_TOKEN
 tangle agent prompt reviewer "Explain what is in this folder." --session main --stream
 ```
@@ -156,7 +199,7 @@ Each sandbox you name it on receives a copy.
 
 - [Claude Code on your Claude plan](/sandbox/cloud-agents-claude-code)
 - [Codex on your ChatGPT plan](/sandbox/cloud-agents-codex)
-- [GLM, Kimi and MiniMax plans](/sandbox/cloud-agents-coding-plans)
+- [GLM and MiniMax plans](/sandbox/cloud-agents-coding-plans). A Kimi plan is for the terminal only: use its row in the table.
 
 For Cursor, Amp or Factory Droid, put your key in a variable on your computer and pass its name.
 The key goes to Tangle with the create request.
@@ -173,13 +216,27 @@ Use `--backend cursor` with `CURSOR_API_KEY`, or `--backend factory-droids` with
 
 This is your own sign-in in your own sandbox. Treat it like a password: anyone who can open the sandbox can use it.
 
-When you are done, delete the sandbox and any secret you stored. Then revoke the token, key or device in that provider's account settings.
+When you are done:
+
+1. **Revoke the token, key or device in that provider's account settings.** This is the step that ends access, wherever a copy is.
+2. Delete the sandbox. The output includes its ID, `sandbox-` and 12 characters.
+3. Delete its automatic copies. Tangle saves copies of a sandbox's disk while it runs and keeps them for 30 days after you delete the sandbox. They include the home folder, where these sign-ins are saved.
 
 {/* sandbox-proof: skip Deletes the resources created on this page */}
 
 ```bash
 tangle sandbox delete agent-1 --force
-tangle secret delete CLAUDE_TOKEN --force   # only if you stored one
+tangle snapshot list <sandbox-id> --include-platform
+tangle snapshot delete <sandbox-id> <snapshot-id>
+```
+
+Run the last line once for each copy in the list. Then remove the token file from your computer, and the stored secret if you made one:
+
+{/* sandbox-proof: skip Deletes the resources created on this page */}
+
+```bash
+rm -f ~/.claude-box-token
+tangle secret delete CLAUDE_TOKEN --force
 ```
 
 ## What each provider says
@@ -205,10 +262,15 @@ Plans have their own rules. These are the providers' words, with the page each c
 
 | What you see | Fix |
 |---|---|
-| `not in this key's allow-list`, `401 Invalid API key`, or a model you did not choose | That terminal still uses Tangle Router. Run the `tangle ssh` line from step 1, then open a new terminal. |
+| `not in this key's allow-list`, `401 Invalid API key`, or a model you did not choose | That terminal still uses Tangle Router. Run `bash agent-box.sh agent-1` again, then open a new terminal. |
+| `Not logged in · Please run /login` | The token did not reach the sandbox. Check that `~/.claude-box-token` on your computer is not empty, then [copy it again](#claude-code). |
+| `WebSocket error:` | The connection dropped. Run the command again. |
+| `Sandbox name is ambiguous` | Two sandboxes have that name. Delete the one you don't want by its ID: `tangle sandbox delete <sandbox-id> --force`. |
+| `The key cannot fund this cap` | The cap is more than your Tangle key's budget or balance has free. Lower `--max-spend-usd` in `agent-box.sh`, use a key with a larger budget or [add credit](https://id.tangle.tools/app/billing). |
 | `CONNECT tunnel failed, response 403` or `ProxyError: 403 Forbidden` | The sandbox was created without `--bare`, so its network is limited. Allow the host: `tangle sandbox egress agent-1 --allow-domain auth.kimi.com`. |
 | `--ssh` finds no public key | Create one with `ssh-keygen -t ed25519`. |
 | The sandbox stopped | Run `tangle ssh agent-1` again. It resumes the sandbox with your files and sign-in. |
+| The sandbox stopped at its $5 cap | Raise the cap first: `tangle sandbox spend-cap agent-1 --set 10`. Then run `tangle ssh agent-1`. |
 
 ## Next
 
