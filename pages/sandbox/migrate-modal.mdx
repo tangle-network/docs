@@ -17,19 +17,19 @@ This guide maps Modal Sandbox calls to Tangle Sandbox. Most Modal code is Python
 | `modal.Sandbox.create(image=...)` | `client.create(environment=...)`, then `wait_for(SandboxStatus.RUNNING)`. `environment` takes a catalog environment or a container image reference. | `client.create({ environment })` |
 | `modal.Sandbox.from_id(id)` | `client.get(id)` | `client.get(id)` |
 | `sb.exec("python", "-c", code)` | `box.exec("python3 -c '...'")`, which returns `exit_code` and `stdout` | `box.exec(...)` |
-| Reading `p.stdout` while it runs | Not available | `box.process.spawn(cmd)`, then `proc.stdout()` |
+| Reading `p.stdout` while it runs | `box.process.spawn(cmd)`, then iterate over `proc.stdout()` | `box.process.spawn(cmd)`, then `proc.stdout()` |
 | `sb.open(path)` | `box.read(path)`, `box.write(path, text)` | `box.read`, `box.write`, `box.fs.*` |
 | `timeout=` | `max_lifetime_seconds=` | `maxLifetimeSeconds` |
 | `idle_timeout=` | `idle_timeout_seconds=` | `idleTimeoutSeconds` |
 | `cpu=`, `memory=` | `resources=SandboxResources(cpu_cores=..., memory_mb=...)` | `resources: { cpuCores, memoryMB }` |
 | `gpu=` | See [GPU leases](/sandbox/gpu-leases) | `box.gpu.attach(...)` |
-| `encrypted_ports=` and `sb.tunnels()` | `client.fetch("POST", f"/v1/sandboxes/{box.id}/runtime/preview-links", json={"port": port})` | `box.previewLinks.create(port)` |
+| `encrypted_ports=` and `sb.tunnels()` | `box.preview_links.create(port)` | `box.previewLinks.create(port)` |
 | `block_network=True` | `egress_policy=EgressPolicy(mode="blocked")` | `egressPolicy: { mode: "blocked" }` |
 | `cidr_allowlist=` | `EgressPolicy(mode="strict", allow_domains=[...])`; rules name domains | `egressPolicy: { mode: "strict", allowDomains }` |
 | `secrets=[modal.Secret.from_name(...)]` | `secrets=["NAME"]`, stored with `client.secrets.create` | `secrets: ["NAME"]` |
 | `sb.snapshot_filesystem()` | `box.snapshot()`, then `client.create(from_snapshot=snapshot_id, from_sandbox_id=box.id)` | `box.snapshot()`, `client.create({ fromSnapshot, fromSandboxId })` |
 | `sb.terminate()` | `box.delete()` | `box.delete()` |
-| `volumes=` | No equivalent. Keep data in a snapshot, a git remote or your own object storage. | |
+| `volumes=` | `client.volumes.create(name)`, then `volumes=[SandboxVolumeMount(...)]` on create. One sandbox at a time, on Docker; see [Volumes](https://sandbox.tangle.tools/docs/volumes) | `client.volumes.create({ name })`, then `volumes: [{ volumeId, mountPath }]` |
 
 A stopped Tangle sandbox keeps its files until you delete it or `deleteAfterStoppedSeconds` passes, so delete in a `finally` block.
 

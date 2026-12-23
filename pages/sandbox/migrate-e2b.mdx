@@ -1,6 +1,6 @@
 ---
 title: Move from E2B to Tangle Sandbox
-description: Map E2B sandboxes, commands, files, public URLs and timeouts to the Tangle Sandbox SDKs, and call Tangle's E2B-compatible REST routes from existing HTTP code.
+description: Map E2B's code interpreter, commands, files, public URLs, volumes, templates and timeouts to the Tangle Sandbox SDKs, and call Tangle's E2B-compatible REST routes from existing HTTP code.
 ---
 
 import { Callout, Tabs } from "nextra/components";
@@ -16,21 +16,29 @@ Match an existing call to its TypeScript or Python equivalent, then run a small 
 | `E2B_API_KEY` | An `sk-tan-` key from [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys), passed as `apiKey` | `api_key` |
 | `Sandbox.create()` | `client.create()` | `client.create()`, then `wait_for(SandboxStatus.RUNNING)` |
 | `Sandbox.connect(id)` | `client.get(id)` | `client.get(id)` |
+| `sandbox.runCode(code)` | `box.runCode("python", code)`; see [Code interpreter](#code-interpreter) | `box.run_code("python", code)` |
 | `sandbox.commands.run(cmd)` | `box.exec(cmd)` | `box.exec(cmd)` |
 | `commands.run(cmd, { background: true })` | `box.process.spawn(cmd)` | `box.process.spawn(cmd)` |
 | `onStdout` and `onStderr` callbacks | `proc.stdout()` and `proc.stderr()` on a spawned process | Iterate over `proc.stdout()` and `proc.stderr()` |
 | `sandbox.files.write(path, data)` | `box.write(path, data)` or `box.fs.write` | `box.write(path, data)` |
 | `sandbox.files.read(path)` | `box.read(path)` | `box.read(path)` |
+| `sandbox.files.list(path)` | `box.fs.list(path)` | `box.fs.list(path)` |
 | `sandbox.getHost(port)` | `box.previewLinks.create(port)` | `box.preview_links.create(port)` |
-| `sandbox.setTimeout(ms)` | `maxLifetimeSeconds` and `idleTimeoutSeconds` on create | `max_lifetime_seconds`, `idle_timeout_seconds` |
-| Pause and resume | `box.stop()` and `box.resume()` | `box.stop()`, `box.resume()` |
+| `sandbox.setTimeout(ms)` | No call extends a running sandbox. Set `idleTimeoutSeconds` on create, which activity renews, and `maxLifetimeSeconds` as the ceiling. | `idle_timeout_seconds`, `max_lifetime_seconds` |
+| Pause and resume | `box.stop()` and `box.resume()`. Files are kept, memory is not; see [What behaves differently](#what-behaves-differently). | `box.stop()`, `box.resume()` |
 | `sandbox.kill()` | `box.delete()` | `box.delete()` |
-| Templates | Environments, templates and snapshots; see [Templates and images](/sandbox/templates-gallery) | `environment=`, `template_id=`, `from_snapshot=` with `from_sandbox_id=` |
+| `Template()` and `Template.build` | Install in a sandbox, then `box.snapshot()` and `client.createTemplate()`, or build a Dockerfile; see [Custom templates](#custom-templates) | `environment=`, `template_id=`, `from_snapshot=` with `from_sandbox_id=` |
+| Volumes | `client.volumes.create()`, then `volumes: [{ volumeId, mountPath }]` on create. One sandbox at a time; see [Volumes](https://sandbox.tangle.tools/docs/volumes) | `client.volumes.create()`, then `volumes=[SandboxVolumeMount(...)]` |
 | PTY | `box.terminals`; see [Shells and terminals](/sandbox/terminals) | `box.terminals` |
 
-A timer stops compute. The sandbox keeps its files until you delete it or
-the configured [deletion delay](/sandbox/lifecycle) passes. Delete it in
-`finally` for a one-off job.
+## What behaves differently
+
+- **A timeout stops the sandbox; it does not delete it.** The sandbox keeps its files until you delete it or the configured [deletion delay](/sandbox/lifecycle) passes. Delete it in `finally` for a one-off job.
+- **A stop does not save memory.** Files and installed packages come back on resume. Do not count on running processes, `/tmp` or kernel variables: start servers again and reload data after `resume()`.
+- **A call to a stopped sandbox fails** with `INVALID_STATE`. `client.get(id)` finds the sandbox but does not wake it, so call `resume()` first.
+- **The home directory is `/home/agent`.** Change hard-coded `/home/user` paths. File calls take paths in the workspace; list `/` with `box.exec("ls /")`.
+- **Do not rely on `sudo`.** `pip install` and `npm install -g` work without root. For `apt` packages, [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
+- **Kernels run Python, JavaScript, TypeScript and Bash.** R and Java have no kernel; run them with `box.exec()` in an image that has them.
 
 ## The same program on Tangle
 
@@ -116,6 +124,101 @@ finally:
 </Tabs>
 
 For a failed command, check `exitCode` in TypeScript or `exit_code` in Python. For a failed API request, check the [error code](/sandbox/errors).
+
+## Code interpreter
+
+`runCode` keeps variables between calls, like E2B's default context. Pass a `sessionId` where you used `createCodeContext()`.
+
+| E2B execution | Tangle result |
+|---|---|
+| `execution.logs.stdout`, `execution.logs.stderr` (arrays) | `run.stdout`, `run.stderr` (strings) |
+| `execution.text` | The last expression, as an entry in `run.results` |
+| `execution.results[0].png` | The entry in `run.results` with `type: "image"`; its `data` is base64 PNG |
+| `execution.error` | `run.error` with `name`, `message` and `traceback`, and `run.exitCode` 1 |
+| `onStdout`, `onStderr` | Not available on `runCode`. Stream a spawned process instead; see [Stream output](/sandbox/streaming). |
+
+This example keeps a list in the kernel, sums it, and saves a chart as `chart.png`.
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```ts filename="code-interpreter.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox({
+  apiKey: process.env.TANGLE_API_KEY!,
+  baseUrl: "https://sandbox.tangle.tools",
+});
+
+const box = await client.create({ agent: false, idleTimeoutSeconds: 600, maxSpendUsd: 0.1 });
+try {
+  await box.runCode("python", "sales = [3, 5, 8]");
+  const total = await box.runCode("python", "print('rows', len(sales))\nsum(sales)");
+  if (total.exitCode !== 0) throw new Error(total.error?.message);
+  console.log(total.stdout.trim(), total.results); // rows 3 [ { type: 'json', value: 16 } ]
+
+  const chart = await box.runCode(
+    "python",
+    "import matplotlib.pyplot as plt\nplt.plot(sales)\nplt.show()",
+  );
+  const image = chart.results.find((part) => part.type === "image");
+  if (!image) throw new Error("No chart returned");
+  await writeFile("chart.png", Buffer.from(image.data, "base64"));
+} finally {
+  await box.delete();
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```python filename="code_interpreter.py"
+import base64
+import os
+from pathlib import Path
+
+from tangle_sandbox import Sandbox, SandboxStatus
+
+client = Sandbox(
+    api_key=os.environ["TANGLE_API_KEY"],
+    base_url="https://sandbox.tangle.tools",
+)
+
+box = client.create(idle_timeout_seconds=600, max_spend_usd=0.1)
+try:
+    box.wait_for(SandboxStatus.RUNNING)
+    box.run_code("python", "sales = [3, 5, 8]")
+    total = box.run_code("python", "print('rows', len(sales))\nsum(sales)")
+    if total.exit_code != 0:
+        raise RuntimeError(total.error)
+    print(total.stdout.strip(), total.results)  # rows 3 [{'type': 'json', 'value': 16}]
+
+    chart = box.run_code(
+        "python",
+        "import matplotlib.pyplot as plt\nplt.plot(sales)\nplt.show()",
+    )
+    image = next(part for part in chart.results if part["type"] == "image")
+    Path("chart.png").write_bytes(base64.b64decode(image["data"]))
+finally:
+    box.delete()
+    client.close()
+```
+
+</Tabs.Tab>
+</Tabs>
+
+## Custom templates
+
+| E2B template step | Tangle Sandbox |
+|---|---|
+| `pipInstall`, `npmInstall`, `copy`, `runCmd` without root | Run them once with `box.exec()` and `box.write()`, then [save a personal template](/sandbox/templates-gallery#install-packages-and-save-a-personal-template). No registry needed. |
+| `aptInstall`, `fromImage`, `fromDockerfile` | [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile) and push it to a registry you own. |
+| `setStartCmd` | Not captured. Start the server after create with `box.process.spawn()`, or use a [startup script](/sandbox/startup-scripts). |
 
 ## Call the E2B-compatible REST routes
 
