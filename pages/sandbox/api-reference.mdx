@@ -34,18 +34,21 @@ Create a sandbox, run a command in it, and delete it:
 API=https://sandbox.tangle.tools
 AUTH="Authorization: Bearer $TANGLE_API_KEY"
 
-SANDBOX_ID=$(curl -s -X POST "$API/v1/sandboxes" -H "$AUTH" \
-  -H "Content-Type: application/json" -d '{"name": "api-demo"}' | jq -r .id)
+curl -sS "$API/v1/sandboxes" -H "$AUTH" \
+  -H "Content-Type: application/json" -d '{"name": "api-demo"}' > sandbox.json
+jq '{id, status, runtime, error, message, nextStep}' sandbox.json   # a refusal says why here
+SANDBOX_ID=$(jq -er .id sandbox.json)
 
-# Create usually answers with a running sandbox; a provisioning one is polled until it runs.
-until [ "$(curl -s "$API/v1/sandboxes/$SANDBOX_ID" -H "$AUTH" | jq -r .status)" = running ]; do sleep 2; done
-
-curl -s -X POST "$API/v1/sandboxes/$SANDBOX_ID/runtime/process/spawn" -H "$AUTH" \
+curl -sS --fail-with-body "$API/v1/sandboxes/$SANDBOX_ID/runtime/process/spawn" -H "$AUTH" \
   -H "Content-Type: application/json" \
-  -d '{"executable": "uname", "args": ["-a"], "blocking": true}' | jq .data.stdout
+  -d '{"executable": "bash", "args": ["-c", "uname -a && python3 --version"], "blocking": true}' | jq -r .data.stdout
 
-curl -s -X DELETE "$API/v1/sandboxes/$SANDBOX_ID" -H "$AUTH"
+curl -sS --fail-with-body -X DELETE "$API/v1/sandboxes/$SANDBOX_ID" -H "$AUTH" | jq .outcome
 ```
+
+A create usually answers with a `running` sandbox. It can answer `provisioning` when it restores a large snapshot, or when it repeats the `Idempotency-Key` of a create that has not finished. Then read `GET /v1/sandboxes/{id}` until its `status` is `running`.
+`executable` is one program, not a command line. Use `bash -c` for a shell command.
+Next: [stream output](/sandbox/streaming#stream-a-processs-output), [move files](/sandbox/files#rest) and [open a port](/sandbox/ports-previews#rest) with curl.
 
 </Tabs.Tab>
 <Tabs.Tab>
@@ -55,15 +58,14 @@ curl -s -X DELETE "$API/v1/sandboxes/$SANDBOX_ID" -H "$AUTH"
 ```python
 import os
 
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
 client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
 
 # fetch sends any route with your key and returns the raw httpx.Response.
-created = client.fetch("POST", "/v1/sandboxes", json={"name": "api-demo"})
+created = client.fetch("POST", "/v1/sandboxes", json={"name": "api-demo"}).raise_for_status()
 sandbox_id = created.json()["id"]
 try:
-    client.get(sandbox_id).wait_for(SandboxStatus.RUNNING)
     run = client.fetch(
         "POST",
         f"/v1/sandboxes/{sandbox_id}/runtime/process/spawn",

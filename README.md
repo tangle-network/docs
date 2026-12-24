@@ -1,27 +1,15 @@
-<div align="center">
-  <a href="https://www.tangle.tools/">
-    <img src="https://github.com/tangle-network/tangle-docs/assets/38070512/12b7b949-89be-4c9d-9be1-2115d2ea15a2" alt="image" />
-  </a>
-</div>
+# Tangle Docs
 
-<p align="left">
-    <strong>🚀 Official Documentation of the Tangle Network 🚀 </strong>
-</p>
+The source of [docs.tangle.tools](https://docs.tangle.tools): guides and references for Tangle Sandbox, Tangle Router and your Tangle account.
 
-<!-- Badges -->
-
-<!-- Description -->
-
-❗ **Note:** This is a fork of [Vercel Docs](https://github.com/vercel/turbo/tree/main/docs).
-
-This repository serves as the **documentation** for the **[Tangle Network](https://www.tangle.tools/)** . The docs are written in [MDX](https://mdxjs.com/) format an extension of [markdown](https://www.markdownguide.org/), processed by [Nextra](https://github.com/shuding/nextra/tree/main), and published to Tangle Docs. For support on using Nextra see [https://nextra.site/docs].(https://nextra.site/docs)
+The pages are written in [MDX](https://mdxjs.com/), a version of [Markdown](https://www.markdownguide.org/), and built with [Nextra](https://nextra.site/docs). The site began as a fork of [Vercel's Turborepo docs](https://github.com/vercel/turbo/tree/main/docs).
 
 ### Directory structure
 
 | Folder     | Description                                                                                |
 | ---------- | ------------------------------------------------------------------------------------------ |
 | components | Dedicated directory for documentation related ui-components to be imported into mdx pages. |
-| images     | Dedicated directory for documentation related assets.                                      |
+| public     | Images, redirects and other files served as they are.                                      |
 | pages      | Dedicated directory for documentation content.                                             |
 
 ### Updating or Adding Content
@@ -94,7 +82,7 @@ navigation.
 
 <h2 id="contribute"> Contributing </h2>
 
-Interested in contributing to the Tangle Network Documentation? Thank you so much for your interest! We are always appreciative for contributions from the open-source community!
+Interested in contributing to the Tangle docs? Thank you so much for your interest! We are always appreciative for contributions from the open-source community!
 
 If you have a contribution in mind, please check out our [Contribution Guide](./.github/CONTRIBUTING.md) for information on how to do so. We are excited for your first contribution! If you have any further questions, please do not hesitate to reach out on our [Tangle Discord channel](https://discord.com/invite/cv8EfJu3Tn)! We would love to get to know you and your work!
 

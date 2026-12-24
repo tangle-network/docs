@@ -1,8 +1,6 @@
-import { Tabs, Callout } from "nextra/components";
-
 # Isolation, privacy and compliance
 
-What separates your sandbox from other workloads, what data leaves it, and how to run under HIPAA or on confidential hardware with attestation you can check.
+What separates your sandbox from other workloads, what data leaves it, and how to run under HIPAA.
 
 ## Pick the isolation
 
@@ -10,6 +8,8 @@ What separates your sandbox from other workloads, what data leaves it, and how t
 |---|---|
 | `docker` | A container on the host's kernel. |
 | `firecracker` | A microVM with its own kernel. Choose it for untrusted code. |
+
+A create that asks for trusted hardware with `confidential` is refused on `sandbox.tangle.tools`.
 
 {/* sandbox-proof: run */}
 
@@ -105,59 +105,6 @@ const box = await client.create({ compliance: { hipaa: true } });
 
 `GET /v1/sandboxes/{id}/placement-attestation` returns the verified evidence, minted by the platform's controller, of where a HIPAA sandbox was placed. How to enable HIPAA and pin model traffic: [Enable HIPAA](/gateway/hipaa/enable) and [Sandbox compliance pinning](/gateway/hipaa/sandbox-pinning).
 
-## Confidential sandboxes on trusted hardware
-
-A confidential sandbox runs on a Tangle network operator inside a trusted execution environment (TEE), and returns hardware attestation that binds the sandbox to that environment.
-
-<Tabs items={["TypeScript", "CLI"]} storageKey="sandbox-lang">
-<Tabs.Tab>
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-import { createConfidentialSandbox } from "@tangle-network/sandbox";
-
-const { sandbox, attestation, attestationNonce } = await createConfidentialSandbox(client, {
-  driver: { type: "tangle" },
-  confidential: { tee: "tdx" },
-  attestationNonce: "auto",
-  requireAttestation: true,
-});
-try {
-  console.log(attestation?.tee_type, attestationNonce);
-
-  const fresh = await sandbox.getTeeAttestation({ attestationNonce: crypto.randomUUID().replaceAll("-", "") });
-  const key = await sandbox.getTeePublicKey();
-  console.log(fresh.attestation.timestamp, key.algorithm);
-} finally {
-  await sandbox.delete();
-}
-```
-</Tabs.Tab>
-<Tabs.Tab>
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle sandbox create --driver tangle --tee tdx --attestation-nonce auto --require-attestation
-tangle sandbox attestation <sandbox-id> --nonce auto
-tangle sandbox delete <sandbox-id> --force
-```
-</Tabs.Tab>
-</Tabs>
-
-| CLI flag | Effect |
-|---|---|
-| `--tee <type>` | Require a TEE: `any`, `tdx`, `nitro`, `sev-snp` or `phala-dstack`. Needs `--driver tangle`. |
-| `--sealed` | Request sealed-secret support in the TEE. |
-| `--attestation-nonce <hex\|auto>` | Bind your nonce into the deploy-time attestation; `auto` generates one. |
-| `--attestation-refresh` | Generate a fresh deploy-time nonce. |
-| `--require-attestation` | Fail the create unless attestation evidence comes back. |
-
-`getTeeAttestation({ attestationNonce })` returns a fresh report bound to your nonce: the TEE type, the raw vendor evidence, the runtime measurement and a timestamp. `getTeePublicKey()` returns a key whose attestation binds it to the enclave, so you can encrypt data only that sandbox can read. Both throw `TEE_UNSUPPORTED` where no confidential operator serves the sandbox.
-
-<Callout type="info">
-The SDK returns the evidence; it does not check it against the hardware vendor's roots. Verify the report with an attestation verifier before you trust it.
-</Callout>
-
 ## Credentials that can leak
 
 | Credential | Where it can end up | What to do |
@@ -170,15 +117,9 @@ The SDK returns the evidence; it does not check it against the hardware vendor's
 
 ## Python and REST
 
-Python can set `runtime`, `egress_policy` and `privacy` at create. It cannot send `compliance`, drops `confidential`, and has no `create_isolated` or TEE attestation methods. Send those through `client.fetch`, which returns the raw response and does not raise on an error status:
+The Python client accepts `runtime`, `egress_policy`, `privacy` and `compliance` in [create options](/sandbox/sdk-python/client). To start an isolated sandbox, use `client.create_isolated()`. For placement attestation, use the HTTP route and check the response status.
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```python
-client.fetch("POST", "/v1/sandboxes", json={"ownerContext": "isolated", "secrets": [], "sshEnabled": False})
-client.fetch("POST", "/v1/sandboxes", json={"compliance": {"hipaa": True}})
-client.fetch("GET", f"/v1/sandboxes/{sandbox_id}/placement-attestation")
-```
+Read the attestation with `GET /v1/sandboxes/{id}/placement-attestation`.
 
 ## Next
 

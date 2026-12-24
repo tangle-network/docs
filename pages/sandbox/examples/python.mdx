@@ -6,7 +6,7 @@ description: Complete Python programs for tangle-sandbox that run commands, anal
 # Python examples
 
 Every program here is complete: install the SDK, set your key and run it with `python`.
-Each one waits for the sandbox to run before using it and deletes it in a `finally` block.
+Each one deletes its sandbox in a `finally` block.
 The output under each program is what it printed; ids, versions and the agent's words differ on your run.
 
 ## Run the examples
@@ -47,7 +47,7 @@ Create a sandbox, run Python in it, write and read a file, ask the coding agent 
 ```python
 import os
 
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
 with Sandbox(
     api_key=os.environ["TANGLE_API_KEY"],
@@ -55,9 +55,6 @@ with Sandbox(
 ) as client:
     box = client.create(name="hello-python")
     try:
-        # create() returns before the sandbox runs; runtime calls need RUNNING.
-        box.wait_for(SandboxStatus.RUNNING)
-
         result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
         print(result.exit_code, result.stdout.strip())
 
@@ -644,18 +641,13 @@ asyncio.run(main())
 
 Read more: [Async client](/sandbox/sdk-python#async-client).
 
-## Tasks with no Python method
+## Keep working in Python
 
-These examples use calls the Python SDK does not have. Run them with the TypeScript SDK, or call the REST route with `client.fetch`.
-
-| Task | Example |
-| --- | --- |
-| Serve a port on a public link | [Host a page on a public URL](/sandbox/examples/sandboxes#host-a-page-on-a-public-url) |
-| Run a dev server in the background | [Share a dev server](/sandbox/examples/sandboxes#share-a-dev-server) |
-| Revert a whole sandbox to a snapshot | [Snapshot and revert](/sandbox/examples/sandboxes#snapshot-and-revert) |
-| Copy a running sandbox | [Branch into two](/sandbox/examples/sandboxes#branch-into-two) |
-| Continue a named agent session after resume | [Pause a coding agent and continue later](/sandbox/examples/sandboxes#pause-a-coding-agent-and-continue-later) |
-| Fleets | [Fleets](/sandbox/agents-fleet) |
+- [Start a background process](/sandbox/commands) with `box.process.spawn(command)`.
+- [Share a dev server](/sandbox/ports-previews#python) with `box.preview_links.create(port)`.
+- [Copy a running sandbox](/sandbox/snapshots#python-and-rest) with `box.branch(count)`.
+- [Run an agent interactively](/sandbox/interactive) with `box.session(id).interactive()`.
+- [Run a fleet](/sandbox/sdk-python/fleets-and-extras#fleets) with `client.fleets`.
 
 ## Next
 

@@ -253,6 +253,9 @@ Token scopes and lifetimes are on [Authentication](/sandbox/authentication).
 
 ## Stream a process's output
 
+<Tabs items={["TypeScript", "Python", "curl"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
 {/* sandbox-proof: run */}
 
 ```ts
@@ -284,22 +287,57 @@ try {
 }
 ```
 
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```python
+import os
+
+from tangle_sandbox import Sandbox
+
+with Sandbox(
+    api_key=os.environ["TANGLE_API_KEY"],
+    base_url="https://sandbox.tangle.tools",
+) as client:
+    box = client.create()
+    try:
+        build = box.process.spawn("for i in 1 2 3; do echo step $i; sleep 1; done; exit 4")
+        for entry in build.logs():  # yields each line as the command writes it
+            print(entry.type, entry.data, end="")
+        print("exit code", build.wait())
+    finally:
+        box.delete()
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
+
+```bash
+RUNTIME="https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/runtime"
+AUTH="Authorization: Bearer $TANGLE_API_KEY"
+
+# Without "blocking": true, spawn answers at once with the pid.
+PID=$(curl -sS --fail-with-body "$RUNTIME/process/spawn" -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"executable": "bash", "args": ["-c", "for i in 1 2 3; do echo step $i; sleep 1; done"]}' | jq .data.pid)
+
+# Server-sent events: stdout and stderr as they are written, then exit with exitCode.
+curl -sSN "$RUNTIME/process/$PID/logs" -H "$AUTH"
+```
+
+</Tabs.Tab>
+</Tabs>
+
 `logs()` yields `stdout`, `stderr` and `gap` entries; a gap reports how many bytes were dropped. `stdout()` and `stderr()` yield one stream each. In the CLI, `tangle process logs <sandbox> <pid>` follows a process until it exits, and `--json` prints one entry per line.
 
 ## Python and REST
 
-Python streams a prompt with `stream_prompt`, which yields `SandboxEvent(type, data, id)`. The `[gateway]` extra (`pip install "tangle-sandbox[gateway]"`) adds a session gateway client. Python has no `dispatch_prompt`, session event replay, process logs or `mint_scoped_token`. Mint the browser token through REST with `client.fetch`, which returns the raw response and does not raise on an error status:
+Python streams a prompt with `stream_prompt`, which yields `SandboxEvent(type, data, id)`. For a command, see [Stream a process's output](#stream-a-processs-output). The `[gateway]` extra adds a session gateway client. Request browser tokens on your server through `client.fetch` and keep tokens out of logs.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```python
-response = client.fetch(
-    "POST",
-    f"/v1/sandboxes/{box.id}/scoped-token",
-    json={"scope": "session-runtime", "sessionId": runtime_session_id, "access": "read-only"},
-)
-print(response.status_code, response.json())
-```
+See [scoped tokens](/sandbox/authentication) for the session ID, scope and access fields.
 
 ## Next
 

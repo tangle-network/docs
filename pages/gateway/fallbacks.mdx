@@ -13,11 +13,11 @@ Pass a `models` array in `providerOptions.gateway`:
 
 ```json
 {
-  "model": "openai/gpt-4o-mini",
+  "model": "google/gemini-3.8-flash",
   "messages": [{"role": "user", "content": "Hello"}],
   "providerOptions": {
     "gateway": {
-      "models": ["google/gemini-2.5-flash", "deepseek/deepseek-v4.1-flash"]
+      "models": ["deepseek/deepseek-v4.1-flash", "google/gemini-4-hydrogen"]
     }
   }
 }
@@ -25,20 +25,15 @@ Pass a `models` array in `providerOptions.gateway`:
 
 The gateway tries:
 
-1. `openai/gpt-4o-mini` (primary model)
-2. `google/gemini-2.5-flash` (first fallback)
-3. `deepseek/deepseek-v4.1-flash` (second fallback)
+1. `google/gemini-3.8-flash` (primary model)
+2. `deepseek/deepseek-v4.1-flash` (first fallback)
+3. `google/gemini-4-hydrogen` (second fallback)
 
 The response comes from the first model that succeeds.
 
-## Each model runs the full routing chain
+## When the gateway moves to the next model
 
-For each model in the list, the gateway runs the full routing chain:
-
-1. **Operators** - try operators serving this model (if available)
-2. **Direct provider** - call the provider API directly
-
-If both tiers fail for a model, the gateway moves to the next model in the list.
+For each model in the list, the gateway calls the providers that can serve it. If they all fail, it moves to the next model in the list.
 
 ## Combining with provider ordering
 
@@ -46,7 +41,7 @@ Use `models` with `order` to control both model fallback and provider preference
 
 ```json
 {
-  "model": "openai/gpt-4o-mini",
+  "model": "google/gemini-3.8-flash",
   "providerOptions": {
     "gateway": {
       "models": ["deepseek/deepseek-v4.1-flash"],
@@ -58,7 +53,7 @@ Use `models` with `order` to control both model fallback and provider preference
 
 This tries:
 
-1. `openai/gpt-4o-mini` via available providers
+1. `google/gemini-3.8-flash` via available providers
 2. `deepseek/deepseek-v4.1-flash` via Fireworks first, then OpenRouter
 
 ## Observability
@@ -66,5 +61,5 @@ This tries:
 When fallbacks occur, the [routing trace](/gateway/routing-trace) shows every model and provider attempted:
 
 ```
-X-Tangle-Routing-Trace: openai/gpt-4o-mini[openai(err:5001ms)], google/gemini-2.5-flash[google(200:1847ms)]
+X-Tangle-Routing-Trace: google/gemini-3.8-flash[google(err:5001ms)], deepseek/deepseek-v4.1-flash[fireworks(200:1847ms)]
 ```

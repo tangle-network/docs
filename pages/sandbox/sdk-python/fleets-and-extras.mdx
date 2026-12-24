@@ -1,13 +1,13 @@
 ---
 title: Fleets and optional modules
-description: Reference for Python fleets, the manageSandboxes agent tool, trace export, the session gateway, product tokens, the collaboration client, the Tangle Network client and the image builder.
+description: Reference for Python fleets, the manageSandboxes agent tool, trace export, the session gateway, product tokens, the collaboration client and the image builder.
 ---
 
 import { Callout } from "nextra/components";
 
 # Fleets and optional modules
 
-This page covers the Python modules beyond a single sandbox: fleets, an agent tool that manages fleets, trace export, and the modules behind the `[gateway]` and `[tangle]` extras.
+This page covers the Python modules beyond a single sandbox: fleets, an agent tool that manages fleets, trace export, and the module behind the `[gateway]` extra.
 
 ## Fleets
 
@@ -187,33 +187,6 @@ Keep the signing secret on your server; never send it to a browser.
 
 `CollaborationClient(CollaborationClientConfig(base_url, timeout_ms=30000, headers=None))` calls `/api/collaboration/bootstrap`, `/token` and `/snapshot` on a collaboration backend you run at `base_url`; it does not call the Sandbox API.
 `CollaborationFileBridge`, `build_collaboration_document_id`, `parse_collaboration_document_id` and `normalize_collaboration_path` help build document ids for files.
-
-## Tangle Network operators (`[tangle]`)
-
-{/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
-
-```bash
-pip install "tangle-sandbox[tangle]"
-```
-
-`tangle_sandbox.tangle.TangleSandboxClient` creates and deletes sandboxes through on-chain jobs on Tangle Network operators and returns a normal `SandboxInstance` whose runtime calls go to the operator.
-
-{/* sandbox-proof: skip Requires separately provisioned OPERATOR_KEY */}
-
-```python
-from tangle_sandbox import CreateSandboxOptions
-from tangle_sandbox.tangle import TangleSandboxClient, TangleSandboxClientConfig
-
-client = TangleSandboxClient(TangleSandboxClientConfig(service_id=1, private_key=os.environ["OPERATOR_KEY"], rpc_url=rpc_url))
-box = client.create(CreateSandboxOptions(name="on-chain"))
-```
-
-- `create()` blocks until the job completes and takes a `CreateSandboxOptions`.
-- `stop()` and `resume()` answer 501: operators have no stop or resume job.
-- `prompt()` and `stream_prompt()` raise `NotImplementedError`; call them on `box.direct()`.
-- `get()` answers from a cache of sandboxes this client created.
-- `env` values are public on-chain. Send secrets with `tangle_secrets`, which go to the operator off-chain and need `operator_api_url`.
-- Import names explicitly; `from tangle_sandbox.tangle import *` raises `AttributeError`.
 
 ## Image builder
 

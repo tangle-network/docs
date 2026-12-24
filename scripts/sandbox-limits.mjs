@@ -19,7 +19,6 @@ export const LIMITS = {
   FILE_MULTIPART_UPLOAD_MAX_BYTES: 'bytes',
   FILE_UPLOAD_SESSION_MAX_BYTES: 'bytes',
   FILE_UPLOAD_PART_MAX_BYTES: 'bytes',
-  maxTarBytes: 'bytes', // box.uploadDirectory() archive
   BATCH_MAX_TASKS: 'count',
   BATCH_MAX_MESSAGE_LENGTH: 'count',
   BATCH_MAX_REQUEST_BYTES: 'bytes',

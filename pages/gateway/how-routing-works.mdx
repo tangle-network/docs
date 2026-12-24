@@ -1,29 +1,35 @@
 ---
 title: How routing works
-description: Choose who can serve a model, when Router can try a different service and how to tell what handled the request.
+description: Choose which provider can serve a model, when Router can try another one and how to tell what handled the request.
 ---
 
 # How routing works
 
-A **model** is what you ask to answer. A **route** is how Router reaches a service that can run that model. Several services can host the same model. Changing the service and changing the model are separate decisions.
+A **model** is what you ask to answer. A **provider** is a service that can run that model. Several providers can host the same model. Changing the provider and changing the model are separate decisions.
 
-## Choose a service
+## Choose a provider
 
-For [chat completions](/gateway/api-chat), leave the routing header out to use automatic routing. Add a header when the choice of service matters to your application.
+For [chat completions](/gateway/api-chat), Router picks a provider for you. When the choice matters to your application, set it in `providerOptions.gateway`:
 
-| Request header                     | Who can answer                                                      |
-| ---------------------------------- | ------------------------------------------------------------------- |
-| `X-Tangle-Routing: auto` (default) | An eligible [operator](/gateway/operator-routing) or a provider API |
-| `X-Tangle-Routing: provider`       | A provider API                                                      |
-| `X-Tangle-Routing: operator`       | A registered operator. If none qualifies, the request fails         |
+```json
+{
+  "providerOptions": {
+    "gateway": {
+      "order": ["bedrock", "anthropic"],
+      "only": ["bedrock", "anthropic"]
+    }
+  }
+}
+```
 
-An **operator** is an independent service registered on Tangle. In automatic mode Router can try an eligible operator first and use a provider API if the operator cannot serve the request. Some requests go straight to a provider, including requests with [your own provider credentials](/gateway/byok) or an explicit [provider order](/gateway/provider-options).
+- `order` tries providers in this order. The first with valid credentials wins.
+- `only` restricts the request to these providers, even when others have credentials.
 
-To choose a particular operator, service or [Blueprint](/developers/blueprints/introduction), use `X-Tangle-Operator`, `X-Tangle-Service` or `X-Tangle-Blueprint`. Each of these restricts the request to operators. Omit them when you want a direct provider.
+To charge model use to your own provider account, [send your provider key](/gateway/byok).
 
 ## Apply data restrictions
 
-[Zero data retention](/gateway/zdr), [no training on prompts](/gateway/no-train) and data residency rules exclude operators. With automatic routing, Router looks for a provider that meets the request’s restrictions. An operator-only request with any of these restrictions returns HTTP `400`. Remove the operator restriction to retain your data rules.
+[Zero data retention](/gateway/zdr), [no training on prompts](/gateway/no-train) and data residency rules limit which providers can answer. Router looks for a provider that meets the request’s restrictions. When you require zero data retention and no provider qualifies, the request fails with HTTP `400`.
 
 ## Decide whether another model can answer
 

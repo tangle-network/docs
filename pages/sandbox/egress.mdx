@@ -45,6 +45,25 @@ A team sandbox created without a policy inherits the team's default policy, whet
 An explicit `strict` policy drops the built-in list. `npm install` then fails unless you list the registry, or add `includeImplicitDomains: true` to keep the list.
 </Callout>
 
+## Give an agent the sites its task needs
+
+An agent asked to read NASA or Wikipedia cannot reach them by default. It sees a site that looks down: `curl` prints `000`, or `CONNECT tunnel failed, response 403`. Name the sites when you create the sandbox, and tell the agent in its instructions which hosts it can reach:
+
+```bash
+tangle sandbox create --name reader --backend claude-code \
+  --allow-domain "*.nasa.gov" "*.wikipedia.org" "*.wikimedia.org" "*.arxiv.org"
+```
+
+When a running agent needs one more site, add it without a restart. The hosts already allowed stay, and the new one works within seconds:
+
+```bash
+tangle sandbox egress reader --allow-domain "*.nist.gov"
+```
+
+- A policy holds at most 100 entries. `*.nasa.gov` counts as one and covers `nasa.gov` and every host under it.
+- Some tools ignore the certificate settings that `curl` reads. If one reports a self-signed certificate in the chain, point it at the sandbox's bundle: `MAMBA_SSL_VERIFY=$CURL_CA_BUNDLE` for micromamba, `PIP_CERT=$CURL_CA_BUNDLE` for pip.
+- Installed tools can be kept: `tangle snapshot create reader`, then `tangle sandbox create --from-snapshot <snapshot-id> --from-sandbox <sandbox-id>` starts the next agent with them in place.
+
 ## Lock a build to the hosts it needs
 
 <Tabs items={["TypeScript", "Python", "REST"]} storageKey="sandbox-lang">
@@ -112,7 +131,7 @@ curl -X DELETE "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID" \
 </Tabs.Tab>
 </Tabs>
 
-From the CLI, `tangle sandbox create --allow-domain <hosts...>` sets `strict` with those hosts and always adds the built-in list above, so GitHub and `gist.github.com` stay reachable. To change a running sandbox's policy, use the SDK or the REST routes below.
+From the CLI, `tangle sandbox create --allow-domain <hosts...>` sets `strict` with those hosts and always adds the built-in list above, so GitHub and `gist.github.com` stay reachable. To add a host to a running sandbox, use `tangle sandbox egress <id-or-name> --allow-domain <hosts...>`; it keeps the hosts already allowed.
 
 ### Domain patterns
 

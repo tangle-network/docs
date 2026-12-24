@@ -17,8 +17,8 @@ tangle snapshot create my-box --tags clean
 tangle sandbox delete my-box --force
 ```
 
-`sandbox create` waits up to 120 s for the sandbox to run. Its `--timeout` is the HTTP timeout in milliseconds; the sandbox's own limits are `--lifetime` and `--idle-timeout` in seconds.
-A sandbox that hits either limit stops and is not deleted. `exec`, `ssh` and the other runtime commands resume it first.
+`sandbox create` waits up to 120 s for the sandbox to run. `--timeout` sets the HTTP timeout in milliseconds. Set `--lifetime` and `--idle-timeout` for the sandbox itself in seconds or with a duration such as `10m`.
+The [published CLI](https://www.npmjs.com/package/@tangle-network/sandbox-cli) lists the defaults in `tangle sandbox create --help`. A sandbox that hits either limit stops and keeps its files. `exec`, `ssh` and the other runtime commands resume it first.
 
 ## Commands on this page
 
@@ -28,7 +28,7 @@ A sandbox that hits either limit stops and is not deleted. `exec`, `ssh` and the
 | [`tangle sandbox get`](#tangle-sandbox-get) | Get sandbox details |
 | [`tangle sandbox list`](#tangle-sandbox-list) | List all sandboxes |
 | [`tangle sandbox shapes`](#tangle-sandbox-shapes) | List the named sandbox sizes, the default, and this account's ceiling |
-| [`tangle sandbox attestation`](#tangle-sandbox-attestation) | Fetch TEE attestation evidence for a sandbox |
+| [`tangle sandbox spend-cap`](#tangle-sandbox-spend-cap) | Read a spending cap or raise it while stopped |
 | [`tangle sandbox stop`](#tangle-sandbox-stop) | Stop a running sandbox |
 | [`tangle sandbox resume`](#tangle-sandbox-resume) | Resume a stopped sandbox |
 | [`tangle sandbox delete`](#tangle-sandbox-delete) | Delete a sandbox |
@@ -91,8 +91,9 @@ tangle sandbox create [options]
 | `--gpu-max-spend-usd <usd>` |  | Maximum customer spend for the create-time GPU lease |
 | `--gpu-max-lifetime <seconds>` |  | Maximum create-time GPU lease lifetime in seconds |
 | `--gpu-idle-timeout <seconds>` |  | Destroy the create-time GPU lease after this many idle seconds |
-| `--lifetime <seconds>` | `3600` | Max wall-clock lifetime before the sandbox is suspended, stopped, not deleted; resume it within the cold window (default 3600 = 1h). Raise it for long sessions, e.g. `--lifetime` 7200 |
-| `--idle-timeout <seconds>` | `900` | Idle time before the sandbox is stopped, not deleted (default 900 = 15m). Resume it later with `tangle sandbox resume <id-or-name>`, or it auto-resumes on next use. Raise it for demos, e.g. `--idle-timeout` 3600 |
+| `--max-spend-usd <usd>` | | Cap compute and Router calls together for this sandbox. |
+| `--lifetime <duration>` | `24h` | Stop even a busy sandbox after this long. Check `tangle sandbox create --help` for your installed defaults. |
+| `--idle-timeout <duration>` | `5m` | Stop after this long without activity. Custom images and restores default to 15 minutes. Resume to keep working with the same files. |
 | `--from-snapshot <id>` |  | Create the sandbox from a snapshot |
 | `--public-template <id-or-slug>` |  | Create the sandbox from a published public template |
 | `--public-template-version <id>` |  | Pin creation to a specific published public-template version |
@@ -113,7 +114,6 @@ tangle sandbox create [options]
 | `--storage-access-key-id <id>` |  | BYOS3 access key ID |
 | `--storage-secret-access-key-env <name>` |  | Name of an environment variable containing the BYOS3 secret access key |
 | `--storage-secret-access-key-stdin` |  | Read the BYOS3 secret access key from stdin |
-| `--driver <type>` |  | Run on Tangle network operators instead of the platform's hosts (`--tee` needs it). Choices: tangle. |
 | `--backend <type>` |  | Backend agent type (opencode, claude-code, kimi-code, codex, amp, factory-droids, pi, prime, hermes, openclaw, nanoclaw, acp, cursor, grok, cli-base) |
 | `--backend-model <model>` |  | Model override (format: provider/model) |
 | `--reasoning-effort <level>` |  | Reasoning effort for the backend's model; overrides the profile's model.reasoningEffort. Choices: none, minimal, low, medium, high, xhigh, ultracode. |
@@ -122,11 +122,6 @@ tangle sandbox create [options]
 | `--cli-auth <secret>` |  | Run `--backend` claude-code or codex on your own subscription: the stored secret holding a `claude setup-token` token or a Codex auth.json (see `tangle secret create`) |
 | `--profile <path>` |  | Path to an AgentProfile JSON file to install as the sandbox's backend profile (carries skills, tools, MCP, model). Use with `--backend`; the profile's inline skills materialize into the coding agent's native skill directory on first turn |
 | `--profile-stdin` |  | Read the AgentProfile JSON from stdin instead of a file (use with `--profile`) |
-| `--tee <type>` |  | Require a TEE backend (any, tdx, nitro, sev-snp, phala-dstack) |
-| `--sealed` |  | Request TEE sealed-secret support |
-| `--attestation-nonce <hex\|auto>` |  | Deploy-time attestation nonce; use auto to generate one |
-| `--attestation-refresh` |  | Generate a fresh deploy-time attestation nonce when `--tee` is set |
-| `--require-attestation` |  | Fail unless TEE attestation evidence is returned |
 | `--wait` | `true` | Wait for sandbox to be running |
 | `--timeout <ms>` | `30000` | HTTP timeout in milliseconds |
 
@@ -146,7 +141,6 @@ tangle sandbox create --name my-box --ssh --git-url https://github.com/tangle-ne
 - `--cli-auth` needs `--backend` claude-code or `--backend` codex and cannot be combined with `--backend-api-key-env`/`--backend-api-key-stdin`.
 - `--secret` accepts bare names only; names containing '@' or ':' are refused in favor of `--proxy-secret`.
 - Each sensitive value comes from an environment variable named by a `-env` flag or from stdin with a `-stdin` flag, never from argv; passing both forms for one value is refused.
-- `--tee` routes through createConfidentialSandbox and requires attestation evidence unless the API returns it (requireAttestation defaults true).
 - `--json` prints `{id, name, status, resources, createdAt, expiresAt, connection, teamId, gpuLease, confidential, attestation, attestationNonce}`; connection.authToken and execToken are replaced by [REDACTED].
 - `--team` and `--personal` are mutually exclusive; with neither, the active team of the profile is used.
 
@@ -232,34 +226,15 @@ tangle sandbox shapes
 
 - The default row reads 'clamped to ceiling' when it exceeds the ceiling; naming those numbers explicitly is refused.
 
-### `tangle sandbox attestation`
-
-Fetch TEE attestation evidence for a sandbox.
-
-Fetches TEE attestation evidence for a confidential sandbox, optionally bound to a nonce.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle sandbox attestation <id-or-name> [options]
-```
-
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--nonce <hex\|auto>` |  | Nonce to bind into a fresh attestation report; use auto to generate one |
-
-Request: `GET /v1/sandboxes/{id}/tee/attestation`
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle sandbox attestation my-box
-```
-
-- With `--nonce` (or `--nonce` auto) the request is POST /v1/sandboxes/`{id}`/tee/attestation with attestation_nonce in the body (sandbox contract snapshot).
-- Accepts a sandbox id or a name; an id lookup wins, a generated-looking id that is missing fails without a name search, and an ambiguous name lists every match.
-
 ## Stop, resume and delete
+
+### `tangle sandbox spend-cap`
+
+Give the name or ID of a sandbox to read its limit and the amounts spent,
+held and still available. [Try it with a ten-cent cap](/sandbox/cost#check-a-ten-cent-limit).
+
+To raise the cap, stop the sandbox and add `--set` followed by the new total
+in dollars. The new cap must exceed what you already spent.
 
 ### `tangle sandbox stop`
 

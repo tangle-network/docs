@@ -29,8 +29,10 @@ interface GatewayOptions {
   // Model fallbacks
   models?: string[]  // tried in order after primary model
 
-  // Timeouts (1s-120s, clamped)
+  // Time limits in ms: at least 1000, or 0 for none
   timeout?: number | Record<string, number>
+  firstTokenTimeout?: number
+  streamIdleTimeout?: number
 }
 ```
 
@@ -43,16 +45,18 @@ interface GatewayOptions {
 | `disallowPromptTraining` | `boolean`                          | `false`  | Route only to no-train providers. [Details](/gateway/no-train) |
 | `caching`                | `'auto'`                           | -        | Auto-inject prompt cache markers. [Details](/gateway/caching)  |
 | `cache`                  | `false`                            | -        | Set `false` to skip response cache for this request.           |
-| `order`                  | `string[]`                         | -        | Provider priority order. [Details](/gateway/smart-routing)     |
+| `order`                  | `string[]`                         | -        | Provider priority order. [Details](/gateway/how-routing-works) |
 | `only`                   | `string[]`                         | -        | Restrict to these providers only.                              |
 | `models`                 | `string[]`                         | -        | Fallback model list. [Details](/gateway/fallbacks)             |
-| `timeout`                | `number \| Record<string, number>` | `180000` | Timeout in ms. [Details](/gateway/timeouts)                    |
+| `timeout`                | `number \| Record<string, number>` | -        | Limit for a whole request, in ms. [Details](/gateway/timeouts) |
+| `firstTokenTimeout`      | `number`                           | `15000`  | Wait for a stream to start before trying the next model.       |
+| `streamIdleTimeout`      | `number`                           | `120000` | Silence allowed in a stream before it ends with an error.      |
 
 ## Example: all options combined
 
 ```json
 {
-  "model": "anthropic/claude-sonnet-4-6",
+  "model": "anthropic/claude-sonnet-5-6",
   "messages": [{"role": "user", "content": "Hello"}],
   "providerOptions": {
     "gateway": {
@@ -61,7 +65,7 @@ interface GatewayOptions {
       },
       "zeroDataRetention": true,
       "caching": "auto",
-      "models": ["openai/gpt-4o"],
+      "models": ["deepseek/deepseek-v4.1-flash"],
       "timeout": {"anthropic": 10000, "openai": 5000},
       "order": ["anthropic", "openai"]
     }

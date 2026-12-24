@@ -1,126 +1,82 @@
 ---
-title: Drive a coding agent interactively
-description: Run a coding agent's own terminal UI in a sandbox, attach your terminal to it, and open the same session in a browser to watch and type.
+title: Run and share a live coding session
+description: Start Claude Code with a reviewer profile, drive its terminal from the dashboard and give a viewer a watch-only link you can revoke.
 ---
 
-# Drive a coding agent interactively
+# Run and share a live coding session
 
-Interactive mode runs a coding agent's own full-screen terminal UI inside a
-sandbox: Claude Code, Codex, Pi, OpenCode or another coding agent the sandbox
-ships. Your terminal attaches to it, and a link opens the same live session in
-the browser, where you can watch and type.
-
-Use it to pair with an agent or take over mid-task. For scripted turns that
-return a result, use [`prompt()`](/sandbox/cloud-agents) instead.
+Drive Claude Code from your terminal or browser. Give a teammate a
+watch-only link to follow the review without a Tangle account.
 
 ## Start an interactive session
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+1. [Create a Sandbox key](https://id.tangle.tools/app/keys/new?for=sandbox) with a spending limit and [add credit](https://id.tangle.tools/app/billing). [Install the CLI and sign in](/sandbox/cli).
+2. Save [the reviewer profile](/sandbox/cloud-agents-profiles#a-profile-in-one-file) as `agents/reviewer.json`. Run `tangle agent profile validate agents/reviewer.json` before you start the machine.
+3. Use the CLI tab under [Start an agent from the profile](/sandbox/cloud-agents-profiles#start-an-agent-from-the-profile). Run just the create command for `pr-reviewer`. It checks out the public demo repository. For your Claude plan, [store the token](/sandbox/cloud-agents-claude-code) first and add `--cli-auth CLAUDE_TOKEN` on create. Otherwise Router bills model calls to your Tangle credit.
+4. On the prompt command for `pr-reviewer`, replace `--stream` with `--profile agents/reviewer.json --interactive --share`. The terminal opens Claude Code with the review instructions. Leave out `--share` to work privately.
 
-```bash
-tangle sandbox create --name pair --backend claude-code \
-  --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt <sandbox-id> "Find the failing test and fix it." --interactive
-```
+Sharing requires [CLI 0.23.555](https://www.npmjs.com/package/@tangle-network/sandbox-cli/v/0.23.555) or newer.
+If the CLI rejects `--share`, [update it](/sandbox/cli#install). Use
+[`--harness`](/sandbox/cli/agents#tangle-agent-prompt) to choose a different
+agent for one run.
 
-`--interactive` starts the coding agent's terminal UI in the sandbox, types
-your first prompt into it, and attaches your terminal. A stopped sandbox is
-resumed first.
+## Share a live review
 
-The session runs the sandbox's configured coding agent. Every sandbox ships the
-full set, so `--harness` picks another one for this session only:
+Anyone with the link can see the prompt and terminal output. Choose a
+repository you can show and keep credentials out of the terminal.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+1. Press **Ctrl-]** to detach. The agent keeps running and the CLI prints the links.
+2. Keep **Watch & drive** for yourself. Open it in the [dashboard](https://sandbox.tangle.tools/dashboard) and choose **Connect to agent** to type.
+3. Send **Watch only (share)** to your viewer. Open it in a signed-out browser to check for **Watch only** and **Live**. A viewer can't type, browse files or open a shell.
 
-```bash
-tangle agent prompt <sandbox-id> "Review the last commit." --interactive --harness codex
-```
+The URL is shown once. Run `tangle sandbox share list pr-reviewer` to find
+the link ID and expiry. To end access, run `tangle sandbox share revoke`
+with `pr-reviewer` and the link ID. An open viewer sees “The owner closed
+this share link.”
 
-The accepted `--harness` values are listed in the
-[agent command reference](/sandbox/cli/agents). From code,
-`client.listBackends()` returns the same list.
+Revoking the link leaves the sandbox running. Stop it to keep the files or
+delete it with `tangle sandbox delete pr-reviewer --force` when the review
+is over. [Check what you spent](/sandbox/cost#see-what-you-have-spent).
 
-With one argument, the argument is the prompt and the sandbox comes from
-`--box`, the `TANGLE_SANDBOX` variable, or the active sandbox:
+## Run it from a script
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+Add `--json` to return immediately without attaching. Check `state` first.
+If the agent has already exited there is no live link.
 
-```bash
-tangle use <sandbox-id>
-tangle agent prompt "Add a test for the date parser." --interactive
-```
+| Field | Use |
+| --- | --- |
+| `watchUrl` | Send this URL to a viewer. A running session returns it only with `--share`. |
+| `watchLinkId` | Save this ID to revoke the link. |
+| `webUrl` | Open your own dashboard. Keep the entire URL so it selects the right process. |
+| `streamUrl` | Keep this terminal connection private. |
+| `sessionId`, `harness` | Identify the session and coding agent. |
 
-| Flag | Effect |
-|---|---|
-| `--session <id>` | Session id. Defaults to `int-<uuid>`. |
-| `--harness <name>` | Coding agent for this session. |
-| `--model <model>` | Model for this session. |
-| `--profile <source>` | An [AgentProfile](/sandbox/cloud-agents-profiles): a local JSON file, an `https://` URL, or `github:<owner>/<repo>/<path>[@<ref>]`. |
-| `--connection <spec>` | Grant a Hub connection as tools. See [Connections](/sandbox/connections). |
+## From TypeScript and Python
 
-## What you see
+If your client lacks `share`, update the package.
+[TypeScript SDK 1.0.1136](https://www.npmjs.com/package/@tangle-network/sandbox/v/1.0.1136)
+and [Python SDK 0.1.14](https://pypi.org/project/tangle-sandbox/0.1.14/) include it.
+Start with a running [sandbox and reviewer profile](/sandbox/cloud-agents-profiles).
+Set the profile's `harness` to `claude-code` before you start the interactive session.
 
-{/* sandbox-proof: skip Example terminal output or API field reference */}
+- In **TypeScript**, use `box.session(id).interactive()`. Pass the profile, its digest, the run reference and `initialPrompt` to `start`. For a running result named `info`, call `await box.share({ ref: info.ref, agent: "Claude Code", prompt })`. Save `link.url` and call `await link.revoke()` when the review ends.
+- In **Python**, use `session = box.session()` and `handle = session.interactive()`. Call `info = handle.start(profile=profile, initial_prompt=prompt)`. For a running session, use `link = box.share(session.id, info.ref["incarnationId"], agent="Claude Code", prompt=prompt)`. Save `link.url` and revoke it with `box.revoke_share(link.id)`.
 
-```text
-Interactive claude-code session running.
-
-Watch & drive: https://sandbox.tangle.tools/dashboard/sandbox/<sandbox-id>?interactive=int-...
-Session: int-...
-
-Open the link to watch the agent and type to take over.
-```
-
-Then the agent's own UI fills your terminal.
-
-If the agent finishes the first prompt before your terminal attaches, the CLI
-prints `Interactive claude-code session exited.` and
-`The initial prompt completed with reason: <reason>.`, where the reason is
-`exited`, `stopped` or `lost`.
+Use the exact reference from `start`. Restarting an agent can reuse the
+session ID with a new process. Both SDKs offer `attach` to type, `observe`
+to follow output and `stop` to end the interactive session. See the
+[TypeScript methods](/sandbox/sdk-typescript/agents#interactive-sessions),
+[Python methods](/sandbox/sdk-python/instance#interactive-sessions)
+and [HTTP routes](/sandbox/api-reference/runtime).
 
 ## Keys and exit codes
 
 | Input | Effect |
-|---|---|
-| Everything you type, Ctrl-C included | Goes to the coding agent. |
-| Ctrl-] | Detaches your terminal. The session keeps running and its link keeps working. |
-| Agent exits | The CLI prints `[interactive session exited (code N)]` and `Interactive session ended.` |
-| SIGINT or SIGTERM sent to the CLI process | The CLI restores your terminal, then exits 130 or 143. |
-
-To rejoin a session after you detach, open its Watch & drive link.
-
-## Watch and drive from a browser
-
-The Watch & drive link opens the session in the
-[dashboard](https://sandbox.tangle.tools/dashboard). The browser shows the
-same terminal, and typing there drives the agent.
-
-## Run it from a script
-
-Your terminal attaches only when stdin and stdout are both terminals. In CI or
-a pipe, add `--json`: the CLI starts the session, prints one JSON object, and
-returns.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle agent prompt <sandbox-id> "Upgrade the test runner." --interactive --json
-```
-
-{/* sandbox-proof: skip Configuration or response data; consumed by the adjacent client program */}
-
-```json
-{
-  "state": "running",
-  "sessionId": "int-...",
-  "harness": "claude-code",
-  "streamUrl": "...",
-  "webUrl": "https://sandbox.tangle.tools/dashboard/sandbox/<sandbox-id>?interactive=int-..."
-}
-```
-
-`streamUrl` is present only while the session runs. Send `webUrl` to whoever
-should drive the session.
+| --- | --- |
+| Keyboard input, including Ctrl-C | Goes to the coding agent. |
+| Ctrl-] | Detaches your terminal and keeps the session running. |
+| Agent exits | The CLI reports its exit code and closes the session. |
+| SIGINT or SIGTERM sent to the CLI | The CLI restores your terminal and exits 130 or 143. |
 
 ## When a headless run waits for you
 
@@ -136,94 +92,6 @@ it waits for:
 | `blocked_on_approval` | Approve the Hub request with `tangle hub approvals approve <approval-id>`. See [Connections](/sandbox/connections). |
 
 [Sessions](/sandbox/sessions) covers answering from code.
-
-## From TypeScript
-
-`box.session(id).interactive()` returns an `InteractiveSessionHandle`. Start
-it with the exact profile and first prompt, then attach a terminal stream. The
-start request is built with two helpers from `@tangle-network/agent-interface`,
-the same way the CLI builds it.
-
-{/* sandbox-proof: skip Interactive program waits for user input */}
-
-```ts
-import {
-  agentInteractiveSessionRunRef,
-  canonicalAgentProfileDigest,
-  type AgentProfile,
-} from "@tangle-network/agent-interface";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({
-  backend: { type: "claude-code" },
-  git: { url: "https://github.com/tangle-network/sandbox-demo" },
-});
-try {
-  const sessionId = `int-${crypto.randomUUID()}`;
-  const profile: AgentProfile = { harness: "claude-code" };
-  const input = {
-    profile,
-    requestedProfileDigest: canonicalAgentProfileDigest(profile),
-    initialPrompt: "Find the failing test and fix it.",
-  };
-  const run = agentInteractiveSessionRunRef(
-    {
-      provider: "tangle-sandbox",
-      environmentId: box.id,
-      sessionId,
-      executionId: `interactive-execution-${sessionId}`,
-    },
-    input,
-  );
-
-  const handle = box.session(sessionId).interactive();
-  const started = await handle.start({ ...input, run });
-  if (started.state !== "running") throw new Error(`Session ${started.reason}`);
-
-  let ended!: () => void;
-  const exited = new Promise<void>((resolve) => (ended = resolve));
-  const terminal = await handle.attach({
-    cols: 120,
-    rows: 40,
-    handlers: {
-      onData: (bytes) => process.stdout.write(bytes),
-      onExit: () => ended(),
-    },
-  });
-  process.stdin.on("data", (chunk) => terminal.write(chunk));
-  await exited;
-  process.stdin.pause();
-} finally {
-  await box.delete();
-}
-```
-
-| Method | What it does |
-|---|---|
-| `start(options)` | Starts the agent's terminal UI. Returns `{ state: "running", streamUrl, ... }`, or `{ state: "exited", reason, exitCode?, ... }` when the first prompt already finished. |
-| `attach({ cols, rows, handlers })` | Claims the keyboard and returns a terminal stream with `write()`, `resize()` and `close()`. |
-| `observe({ handlers })` | A read-only stream. Input on it is refused with `OBSERVER_READ_ONLY`. |
-| `sendPrompt(command)` | Types a prompt into the running session. |
-| `status()` | Reads the session state. |
-| `claimControl()` | Takes the keyboard from its current holder. |
-| `stop()` | Stops the session. |
-
-A browser page that only shows status and moves the keyboard between people
-imports `BrowserInteractiveSessionControlController` from
-`@tangle-network/sandbox/interactive-control`, an entry without the terminal
-code.
-
-Over HTTP, `POST /v1/sandboxes/{id}/runtime/agents/sessions/{sessionId}/interactive`
-starts a session. The [REST reference](/sandbox/api-reference/runtime) lists the
-prompt, control and lifecycle routes beside it.
-
-The Python SDK has no interactive sessions. From Python, run the CLI with
-`--json` or call the REST route with `client.fetch()`.
 
 ## Next
 

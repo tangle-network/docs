@@ -6,10 +6,8 @@ const NAV_ITEMS = new Set([
   "sandbox",
   "gateway",
   "intelligence",
-  "blueprint-agent",
   "platform",
   "integrations",
-  "protocol",
 ]);
 
 function Navigation(props: ComponentProps<typeof Navbar>) {

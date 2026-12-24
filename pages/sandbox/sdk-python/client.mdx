@@ -54,8 +54,8 @@ asyncio.run(main())
 
 | Parameter | Description |
 | --- | --- |
-| `api_key` | Your `sk-tan-` key. An empty string raises `AuthError`. |
-| `base_url` | `https://sandbox.tangle.tools`. An empty string raises `ValidationError`. |
+| `api_key` | Defaults to `TANGLE_API_KEY`. An empty string raises `AuthError`. |
+| `base_url` | Defaults to `TANGLE_BASE_URL`, then `SANDBOX_BASE_URL`, then `https://sandbox.tangle.tools`. An empty string raises `ValidationError`. |
 | `timeout_ms` | Budget for each request, including `create()` retries. |
 
 Every request carries `Authorization: Bearer <api_key>`.
@@ -87,7 +87,7 @@ with Sandbox(
 ```
 
 Creates a sandbox and returns its instance with the status the API answered: `pending`, `provisioning` or `running`.
-Pass a `CreateSandboxOptions` or the same fields as keyword arguments. Call `wait_for(SandboxStatus.RUNNING)` before runtime calls.
+Pass a `CreateSandboxOptions` or the same fields as keyword arguments. The status is `running` unless the sandbox restores a large snapshot, or the create repeats an `idempotency_key` whose first create has not finished. In those cases call `wait_for(SandboxStatus.RUNNING)` before runtime calls.
 
 Request: `POST /v1/sandboxes`
 
@@ -114,7 +114,7 @@ with Sandbox(
 
 Every create sends an `Idempotency-Key`. Two creates with the same `idempotency_key` return the same sandbox.
 When the service is out of capacity, `create()` sends the request again after the server's `Retry-After`, for up to 150 s or `timeout_ms`; a 429 rate limit stops after 5 attempts with `QuotaError`.
-A create that runs out of time raises `TimeoutError` whose message names the key; create again with that key to pick up the same sandbox.
+A create that runs out of time raises `TimeoutError` whose message names the key; create again with that key to pick up the same sandbox, then call `wait_for(SandboxStatus.RUNNING)`.
 
 | Raises | When |
 | --- | --- |
@@ -154,10 +154,12 @@ A create that runs out of time raises `TimeoutError` whose message names the key
 | `egress_policy` | `EgressPolicy` | Outbound network rules from the start; see [Network access](/sandbox/egress) |
 | `privacy` | `dict` | `{"egress": "redact" \| "block" \| "off", "logs": "on" \| "off"}` |
 | `capabilities` | `list` | `["computer_use"]` boots a display and an MCP server for desktop control |
-| `driver` | `DriverConfig` | `DriverConfig(type="tangle")` runs on Tangle Network operators |
-| `confidential`, `tangle_secrets` | | Read only by the `[tangle]` client; `Sandbox` ignores them |
+| `compliance` | `dict` or `list` | Send the [compliance claim](/gateway/hipaa/sandbox-pinning) for the workload |
+| `ephemeral` | `bool` | Request an ephemeral sandbox |
+| `delete_after_stopped_seconds` | `int` | Delete after this many seconds in the stopped state |
+| `max_spend_usd` | `float` | [Cap compute and Router spend](/sandbox/cost#cap-what-can-be-spent) for the life of this sandbox |
 
-The API also accepts `cwd`, `ephemeral`, `coldTimeoutSeconds`, `deleteAfterStoppedSeconds`, `retain`, `startupScriptIds`, `gpuLease`, `envRecovery`, `compliance` and `skipWarmPool`, which Python cannot send. Use the TypeScript SDK or `POST /v1/sandboxes` through `client.fetch` for those.
+Use `client.create_isolated()` for an [isolated sandbox](/sandbox/security). For fields available only over HTTP, use `POST /v1/sandboxes` through `client.fetch` and check the response status.
 
 ## `list`
 
@@ -231,7 +233,7 @@ with Sandbox(
         client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
 ```
 
-`list()` returns personal sandboxes. To list team sandboxes, pass `scope` to the REST route: `team`, `team:<id>` or `all`.
+`list()` returns personal sandboxes by default. In `ListSandboxOptions`, set `scope` to `team`, `team:<id>` or `all`. Filter on the run label with `run` or the creating key with `created_by_key`. You can also send these filters over HTTP.
 
 {/* sandbox-proof: run */}
 

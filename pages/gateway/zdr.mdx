@@ -11,7 +11,7 @@ When ZDR is enabled, the gateway routes requests **only** through providers that
 
 ```json
 {
-  "model": "anthropic/claude-sonnet-4-6",
+  "model": "deepseek/deepseek-v4.1-flash",
   "messages": [{"role": "user", "content": "Analyze this sensitive data..."}],
   "providerOptions": {
     "gateway": {
@@ -29,11 +29,9 @@ Set `zdrEnabled: true` on your team record. All requests from team members will 
 
 When ZDR is enabled:
 
-1. **Operators are skipped.** Operators self-report their backing provider. The gateway cannot verify what provider an operator actually routes through, so operators are excluded from ZDR-compliant routing.
+1. **Direct provider only.** The gateway calls the provider API directly, selecting only from verified ZDR providers.
 
-2. **Direct provider only.** The gateway calls the provider API directly, selecting only from verified ZDR providers.
-
-3. **No BYOK fallback.** If your [BYOK](/gateway/byok) credentials fail, the request returns the provider's error instead of falling back to platform credentials.
+2. **No BYOK fallback.** If your [BYOK](/gateway/byok) credentials fail, the request returns the provider's error instead of falling back to platform credentials.
 
 ## ZDR-verified providers
 
@@ -58,12 +56,8 @@ Compliance data is managed via the admin API (`PUT /api/admin/compliance`) and c
 
 | Routing tier            | ZDR behavior                                               |
 | ----------------------- | ---------------------------------------------------------- |
-| **Operators**           | Skipped. Self-reported backing provider is unverifiable.   |
 | **Direct provider**     | Routed only to verified ZDR providers.                     |
 | **BYOK failure**        | Provider error returned; no fallback to platform credentials. |
-| **Operator-only + ZDR** | 400 error. Conflicting requirements.                       |
-
-The Tangle chain verifies operator **identity and stake**, not **behavior**. When compliance matters, the gateway routes direct.
 
 ## Error responses
 

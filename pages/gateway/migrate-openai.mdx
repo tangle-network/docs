@@ -1,84 +1,35 @@
 ---
-title: Migrate from OpenAI
-description: Point the OpenAI SDK at Tangle Router with a new base URL and API key, and keep the rest of your code.
+title: Use the OpenAI SDK with Tangle Router
+description: Configure the TypeScript or Python client with a Tangle key, the Router base URL and a model ID from the catalog.
 ---
 
-# Migrate from OpenAI
+# Use the OpenAI SDK with Tangle Router
 
-Tangle Router speaks the OpenAI API. Change the key and the base URL; the rest of your code stays.
+Keep your `chat.completions.create` call and messages. Change the client
+credentials, the base URL and the model you request.
 
-## Python
+| Setting | TypeScript | Python |
+| --- | --- | --- |
+| [Router key](https://id.tangle.tools/app/keys/new?for=model) | `apiKey` from `process.env.TANGLE_API_KEY` | `api_key` from `os.environ["TANGLE_API_KEY"]` |
+| Server | `baseURL` | `base_url` |
+| [Model ID](https://router.tangle.tools/models) | `model` from `process.env.TANGLE_MODEL` | `model` from `os.environ["TANGLE_MODEL"]` |
 
-```diff
-  from openai import OpenAI
+Set the server to `https://router.tangle.tools/v1`. The SDK adds
+`/chat/completions`. Pass the full model ID, including the provider prefix.
 
-  client = OpenAI(
--     api_key="sk-...",
-+     api_key="sk-tan-YOUR_KEY",
-+     base_url="https://router.tangle.tools/v1",
-  )
+[Run the TypeScript or Python example](/gateway/getting-started) before you
+switch your application. It sends one support message and prints the model
+that answered, a generation ID and the charge.
 
-  response = client.chat.completions.create(
--     model="gpt-6-luna",
-+     model="openai/gpt-6-luna",
-      messages=[{"role": "user", "content": "Hello"}]
-  )
-```
+## Keep the same model
 
-## TypeScript
+Send `X-Tangle-Require-Model: true` to refuse a switch. Check
+[`X-Tangle-Served-Model`](/gateway/response-headers) on the response.
+To let Router try another model, configure [fallbacks](/gateway/fallbacks).
 
-```diff
-  import OpenAI from 'openai'
+## Use your provider account
 
-  const client = new OpenAI({
--   apiKey: 'sk-...',
-+   apiKey: 'sk-tan-YOUR_KEY',
-+   baseURL: 'https://router.tangle.tools/v1',
-  })
-
-  const response = await client.chat.completions.create({
--   model: 'gpt-6-luna',
-+   model: 'openai/gpt-6-luna',
-    messages: [{ role: 'user', content: 'Hello' }],
-  })
-```
-
-## curl
-
-```diff
-- curl https://api.openai.com/v1/chat/completions \
--   -H "Authorization: Bearer sk-..." \
-+ curl https://router.tangle.tools/v1/chat/completions \
-+   -H "Authorization: Bearer sk-tan-YOUR_KEY" \
-    -H "Content-Type: application/json" \
--   -d '{"model": "gpt-6-luna", "messages": [...]}'
-+   -d '{"model": "openai/gpt-6-luna", "messages": [...]}'
-```
-
-Model IDs take a `provider/` prefix. `openai/gpt-6-luna` is Router's default model; the [models page](https://router.tangle.tools/models) lists the rest.
-
-## What you get on Router
-
-- **Other providers' models** through the same client: change the model ID, not the SDK.
-- **Backup models.** If a model is down, Router tries the [fallbacks](/gateway/fallbacks) you name.
-- **The cost of each request** in `usage.cost`, and the rates in the `X-Tangle-Price-*` [headers](/gateway/response-headers).
-- **Compliance routing.** One flag for [zero data retention](/gateway/zdr), one for [no training](/gateway/no-train).
-- **Your own OpenAI key** with no Router markup, through [BYOK](/gateway/byok).
-
-## Keep your OpenAI key (no markup)
-
-If you already have an OpenAI API key, pass it with [BYOK](/gateway/byok) and Router adds no markup:
-
-```python
-response = client.chat.completions.create(
-    model="openai/gpt-6-luna",
-    messages=[{"role": "user", "content": "Hello"}],
-    extra_body={
-        "providerOptions": {
-            "gateway": {
-                "byok": {"openai": [{"apiKey": "sk-YOUR_OPENAI_KEY"}]}
-            }
-        }
-    }
-)
-```
+To charge model use to an existing provider account, supply the provider key
+through [BYOK](/gateway/byok). Keep the Tangle key on the client for
+authentication. Check the current [pricing policy](/gateway/pricing) before
+you move traffic.

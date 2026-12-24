@@ -7,7 +7,7 @@ import { Callout } from "nextra/components";
 
 # Python SDK
 
-`tangle-sandbox` drives sandboxes from Python: create one, run commands, read and write text files, give a coding agent a task, snapshot the workspace and delete it.
+`tangle-sandbox` drives sandboxes from Python: create one, run commands, read and write files, give a coding agent a task, snapshot the workspace and delete it.
 `Sandbox` is the synchronous client and `AsyncSandbox` is its `asyncio` twin with the same methods.
 
 <video autoPlay muted loop playsInline controls width="100%" aria-label="A terminal running pip install tangle-sandbox, then python run_code.py, which prints 0 499999500000">
@@ -28,8 +28,6 @@ pip install tangle-sandbox
 | Extra | Adds | Unlocks |
 | --- | --- | --- |
 | `tangle-sandbox[gateway]` | `websockets` | `tangle_sandbox.session_gateway`, a WebSocket client for a session's live events |
-| `tangle-sandbox[tangle]` | `web3`, `eth-account` | `tangle_sandbox.tangle`, which creates sandboxes on Tangle Network operators |
-| `tangle-sandbox[all]` | both | both |
 
 Everything else, including fleets, batches, secrets, teams and trace export, is in the base install.
 
@@ -48,7 +46,7 @@ client = Sandbox(
 )
 ```
 
-Pass both arguments. The SDK reads no environment variables and has no default host.
+You can also call `Sandbox()` or `AsyncSandbox()` with `TANGLE_API_KEY` in the environment. See [how the clients choose a host](/sandbox/authentication).
 Keys start with `sk-tan-`; create one at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys). [API keys and tokens](/sandbox/authentication) covers scopes and budgets.
 
 `timeout_ms` (default 30000) bounds each request. Use the client as a context manager, or call `client.close()`, to close its connection pool.
@@ -60,7 +58,7 @@ Keys start with `sk-tan-`; create one at [id.tangle.tools/app/keys](https://id.t
 ```python
 import os
 
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
 with Sandbox(
     api_key=os.environ["TANGLE_API_KEY"],
@@ -68,9 +66,6 @@ with Sandbox(
 ) as client:
     box = client.create(name="hello-python")
     try:
-        # create() returns before the sandbox runs; runtime calls need RUNNING.
-        box.wait_for(SandboxStatus.RUNNING)
-
         result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
         print(result.exit_code, result.stdout.strip())
 
@@ -159,15 +154,14 @@ asyncio.run(main())
 
 ## Things that catch Python users
 
-- `create()` returns while the sandbox is still `pending` or `provisioning`. `exec`, `read`, `write`, `search`, `prompt`, `git` and `snapshot` raise `StateError` until you call `wait_for(SandboxStatus.RUNNING)`.
+- `create()` usually returns a running sandbox. It can return one that is still starting when it restores a large snapshot, or when it was sent again with the same `idempotency_key` before the first create finished. `resume()` can too. Then `exec`, `read`, `write`, `prompt` and the other calls raise `StateError` until you call `box.wait_for(SandboxStatus.RUNNING)`.
 - Pass `SandboxStatus` members, not strings. `wait_for("running")` raises `AttributeError` instead of `TimeoutError` when it times out, and `ListSandboxOptions(status="running")` raises at once.
 - `exec` runs the command with bash and merges stderr into stdout, so `ExecResult.stderr` is empty. A non-zero exit code is returned, not raised.
 - A `cwd` that does not exist is ignored: the command runs in the default directory, `/home/agent`, or the cloned repository when the sandbox was created with `git`.
 - `prompt()` returns `success=False` with `error` set when the turn fails. Check `success`.
-- `read` and `write` handle UTF-8 text only.
+- `box.read` and `box.write` handle UTF-8 text only. For bytes, use `box.fs.upload_data` and `box.fs.download`.
 - `health()` returns `True` for any key, because `/health` needs no key. Make a real call, such as `client.list(limit=1)`, to check a key.
 - `tangle_sandbox.TimeoutError` is not the built-in `TimeoutError`. Catch the SDK's class, or catch `SandboxError` and read `code`.
-- `confidential` and `tangle_secrets` on `CreateSandboxOptions` are ignored by `Sandbox` and `AsyncSandbox`. Only the `[tangle]` client sends them.
 
 ## Timeouts and retries
 
@@ -182,37 +176,17 @@ asyncio.run(main())
 
 `GET`, `PUT`, `DELETE`, `HEAD` and `OPTIONS` requests are retried up to 3 times on a 429, 502, 503 or 504 whose error code is retryable, waiting for `Retry-After`.
 `create()` sends an `Idempotency-Key` with every attempt. When the service is out of capacity it sends the same request again for up to 150 s or the client timeout, whichever comes first, so a retry joins the first create instead of making a second sandbox.
-If `create()` times out, the `TimeoutError` message names the key. Call `create()` again with `CreateSandboxOptions(idempotency_key=...)` set to that key to pick up the same sandbox.
+If `create()` times out, the `TimeoutError` message names the key. Call `create()` again with `CreateSandboxOptions(idempotency_key=...)` set to that key to pick up the same sandbox, then `box.wait_for(SandboxStatus.RUNNING)`, because it may still be starting.
 
-## What Python can do, and what to use for the rest
+## Interactive sessions and spending caps
 
-The Python SDK covers the core lifecycle, commands, text files, git, snapshots, network rules, coding agent prompts, batches, secrets, teams and traces.
-For anything below, use the TypeScript SDK or the CLI, or call the REST route with `client.fetch(method, path, json=..., params=...)`.
-`client.fetch` sends your key, returns the raw `httpx.Response` and does not raise on a 4xx or 5xx status.
+- To start Claude Code, use `box.session().interactive()`. [Share the live terminal](/sandbox/interactive) with `box.share`, list links with `box.list_shares()` and end access with `box.revoke_share(link.id)`.
+- To cap compute and Router calls, set `max_spend_usd` in `CreateSandboxOptions`. Read [spent, held and remaining amounts](/sandbox/cost#cap-what-can-be-spent) with `box.get_spend_cap()`.
 
-| Task | TypeScript | CLI | REST |
-| --- | --- | --- | --- |
-| Interactive terminal | `box.terminals` | `tangle ssh`, `tangle agent prompt --interactive` | WebSocket; see [Shells and terminals](/sandbox/terminals) |
-| List, move, upload and download files; binary files | `box.fs.*`, `box.uploadDirectory` | `tangle fs` | see [Files](/sandbox/files) |
-| Run code with structured output | `box.runCode` | `tangle run` | see [Run commands and code](/sandbox/commands) |
-| Background processes and logs | `box.process.*` | `tangle process` | see [Run commands and code](/sandbox/commands) |
-| Separate stderr | `box.exec` | `tangle exec` | |
-| Expose a port or share a preview link | `box.network.exposePort`, `box.previewLinks` | `tangle sandbox expose`, `tangle preview` | see [Ports and preview links](/sandbox/ports-previews) |
-| Named agent sessions, answers and history | `box.createSession`, `box.sessions` | `tangle agent prompt --session` | see [Sessions](/sandbox/sessions) |
-| Branch or fork a running sandbox | `box.branch`, `box.fork` | `tangle branch create` | see [Snapshots and forks](/sandbox/snapshots) |
-| Revert to or delete a snapshot | `box.revertToSnapshot`, `box.deleteSnapshot` | `tangle snapshot revert`, `tangle snapshot delete` | see [Snapshots and forks](/sandbox/snapshots) |
-| Rebuild a sandbox, poll an operation | `box.rebuild`, `box.getOperation` | | |
-| Resource usage and runtime health | `box.resourceUsage`, `box.runtimeHealth` | | |
-| MCP endpoint and computer use | `box.getMcpEndpoint` | | `GET /v1/sandboxes/{id}/mcp` |
-| TEE sandboxes and attestation | `confidential` on create, `box.getTeeAttestation` | `tangle sandbox create --tee`, `tangle sandbox attestation` | |
-| Egress usage and activity | `box.egress.usage`, `box.egress.activity` | | `GET /v1/sandboxes/{id}/egress/usage`, `GET /v1/sandboxes/{id}/egress/activity` |
-| GPU leases | `box.gpu.*` | `tangle sandbox gpu` | see [GPU leases](/sandbox/gpu-leases) |
-| SSH keys, public templates, lines, runs | `client.sshKeys`, `client.publicTemplates`, `client.lines`, `client.runs` | `tangle ssh-keys`, `tangle template`, `tangle lines` | |
-| Sizes and coding agents on offer | `client.shapes()`, `client.listBackends()` | `tangle sandbox shapes` | `GET /v1/shapes`, `GET /v1/backends` |
-| List team or all sandboxes | `client.list({ scope })` | `tangle sandbox list --team`, `--all-scopes` | `GET /v1/sandboxes?scope=team` |
-| Team secrets and templates, ownership transfer | `client.teams.upsertSecret`, `createTemplate`, `transferOwnership` | `tangle team secret`, `tangle team templates`, `tangle team transfer` | see [Teams](/sandbox/teams) |
-| Create fields Python lacks: `cwd`, `ephemeral`, `retain`, `startupScriptIds`, `gpuLease`, `compliance` | `client.create` | some as `tangle sandbox create` flags | `POST /v1/sandboxes` |
-| List every fleet | `client.fleets` | `tangle fleet list` | `GET /v1/fleets` |
+## Call an HTTP route
+
+`client.fetch(method, path, json=..., params=...)` sends your key and returns
+an `httpx.Response`. Check its status or call `raise_for_status()` before using the result.
 
 For example, list the coding agents the service offers:
 
@@ -230,9 +204,4 @@ print(response.status_code, [b["type"] for b in response.json()["backends"]][:3]
 - [Fleets and optional modules](/sandbox/sdk-python/fleets-and-extras): fleets, the agent tool, trace export and the extras.
 - [Types and errors](/sandbox/sdk-python/types-and-errors): every option and result type, and `SandboxError`.
 - [Python examples](/sandbox/examples/python): complete programs with their output.
-
-## Next
-
-- [Python examples](/sandbox/examples/python)
-- [Sandbox and AsyncSandbox](/sandbox/sdk-python/client)
 - [Error codes](/sandbox/errors)

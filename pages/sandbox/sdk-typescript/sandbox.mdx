@@ -141,8 +141,6 @@ See [Egress](/sandbox/egress).
 | `sshCommand()` | `{ command, env }`. `env` holds your API key. |
 | `mintScopedToken({ scope, sessionId?, runtimeSessionId?, access?, ttlMinutes? })` | `{ token, expiresAt, runtimeUrl, sidecarProxyUrl, scope, access? }`. Route: `POST /v1/sandboxes/{id}/scoped-token`. |
 | `getMcpEndpoint({ capabilities?, serverName?, ttlMinutes? })` | An MCP server config with a short-lived token, for an IDE's `mcp.json`. The sandbox must be created with the matching `capabilities`, such as `["computer_use"]`. Route: `GET /v1/sandboxes/{id}/mcp`. |
-| `getTeeAttestation({ attestationNonce? })` | Fresh TEE evidence, bound to your nonce. Throws `TEE_UNSUPPORTED` off confidential operators. |
-| `getTeePublicKey()` | An enclave key with its attestation. |
 | `getDriverInfo()` | The driver's type and capabilities. Route: `GET /v1/sandboxes/{id}/driver`. |
 
 Token scopes:
@@ -168,7 +166,7 @@ Token scopes:
 
 ## Python and REST
 
-The Python instance has `refresh`, `wait_for`, `stop`, `resume`, `delete`, `snapshot`, `list_snapshots`, `restore_paths`, `ssh`, `egress_get`, `egress_update`, `egress_denials`, `trace` and `export_trace`. It has no branches, operations, env recovery, GPU leases, image publishing, scoped tokens, MCP endpoints or TEE attestation. Call those routes through `client.fetch`, which returns the raw response and does not raise on an error status:
+Python supports [branching, forking and snapshots](/sandbox/snapshots#python-and-rest) on the sandbox instance. For lifecycle operations that need a raw request, use `client.fetch` and check the response status.
 
 {/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
 

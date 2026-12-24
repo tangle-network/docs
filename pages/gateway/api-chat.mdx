@@ -5,57 +5,29 @@ description: OpenAI-compatible chat completion endpoint with gateway extensions.
 
 # POST /v1/chat/completions
 
-OpenAI-compatible chat completion endpoint. Supports streaming, tool use, and all standard parameters, plus gateway-specific extensions via `providerOptions.gateway`.
+[Send one request from TypeScript, Python or curl](/gateway/getting-started).
+Use the generation ID to [look up what you paid](/gateway/api-generation).
 
 ## Request
 
-```bash
-POST https://router.tangle.tools/v1/chat/completions
-Authorization: Bearer sk-tan-YOUR_KEY
-Content-Type: application/json
-```
+Send a POST to `https://router.tangle.tools/v1/chat/completions`.
+Use your [Router key](/gateway/authentication) as a bearer token and
+`application/json` as the content type.
 
 ### Body
 
-```json
-{
-  "model": "deepseek/deepseek-v4.1-flash",
-  "messages": [
-    {"role": "system", "content": "You are a helpful assistant."},
-    {"role": "user", "content": "Hello"}
-  ],
-  "temperature": 0.7,
-  "max_tokens": 4096,
-  "stream": true,
-  "tools": [...],
-  "tool_choice": "auto",
-  "response_format": {"type": "json_object"},
-  "top_p": 0.9,
-  "frequency_penalty": 0,
-  "presence_penalty": 0,
-  "stop": ["\n\n"],
-  "providerOptions": {
-    "gateway": {
-      "zeroDataRetention": true,
-      "caching": "auto",
-      "models": ["mistral/codestral-2508"],
-      "timeout": 5000
-    }
-  }
-}
-```
+Supply a [model ID](/gateway/models) and a nonempty `messages` array.
+Each message needs a `role`. For a text message, put the text in `content`.
 
-All standard OpenAI parameters (`tools`, `tool_choice`, `response_format`, `top_p`, `frequency_penalty`, `presence_penalty`, `stop`, `logprobs`) are forwarded to the provider.
+- Set `stream` to `true` for server-sent events.
+- Use `tools` and `tool_choice` for tool calls, and `response_format` for structured output. Check support on the selected model.
+- Set [`providerOptions.gateway`](/gateway/provider-options) for [fallbacks](/gateway/fallbacks), [timeouts](/gateway/timeouts) and other routing controls.
 
-### Routing headers (optional)
+### Routing header (optional)
 
-| Header                | Effect                                          |
-| --------------------- | ----------------------------------------------- |
-| `X-Tangle-Routing`    | `operator` or `auto` (default)                  |
-| `X-Tangle-Blueprint`  | Pin to operators under this Blueprint ID        |
-| `X-Tangle-Service`    | Pin to a specific service instance              |
-| `X-Tangle-Operator`   | Pin to a specific operator (slug or 0x address) |
-| `X-Payment-Signature` | SpendAuth JSON payload for on-chain payment     |
+| Header                   | Effect                                             |
+| ------------------------ | -------------------------------------------------- |
+| `X-Tangle-Require-Model` | Set to `true` to refuse a switch to another model. |
 
 ### Validation
 
@@ -69,26 +41,14 @@ All standard OpenAI parameters (`tools`, `tool_choice`, `response_format`, `top_
 
 ## Response (non-streaming)
 
-Standard OpenAI chat completion response:
-
-```json
-{
-  "id": "chatcmpl-...",
-  "choices": [{
-    "message": {"role": "assistant", "content": "Hello! How can I help?"},
-    "finish_reason": "stop"
-  }],
-  "usage": {
-    "prompt_tokens": 15,
-    "completion_tokens": 8,
-    "total_tokens": 23
-  }
-}
-```
+Read `choices[0].message.content` for a text answer and
+`choices[0].finish_reason` for why generation stopped. The `usage` object
+holds token counts and, when known, the charge in `usage.cost`.
 
 ## Response (streaming)
 
-Server-sent events with `data: {...}` lines and `data: [DONE]` terminator.
+Read each server-sent event until `data: [DONE]`. Check the final
+usage chunk for the [charge](/gateway/pricing#cost-per-request).
 
 ## Response headers
 

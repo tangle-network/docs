@@ -1,45 +1,31 @@
 ---
-title: Authentication
-description: Authentication methods for Tangle Router.
+title: Authenticate a Router request
+description: Use a Tangle API key with Router, keep it on your server and check a rejected request.
 ---
 
-# Authentication
+# Authenticate a Router request
 
-Three ways to authenticate to the gateway, each with its own rate limit.
+[Create a Router key](https://id.tangle.tools/app/keys/new?for=model) for each
+application and give it a spending limit. Store the key in
+`TANGLE_API_KEY` on your server or in your terminal.
 
-## API Key
+## API key
 
-Create keys at the dashboard. Keys start with `sk-tan-` and are SHA256-hashed before storage.
+Pass the key as `apiKey` in TypeScript or `api_key` in Python. With curl, send
+it as a bearer token in the `Authorization` header. Use the
+[complete request](/gateway/getting-started) to check your key and model
+together. Chat completions require a POST with a model and messages.
 
-```bash
-curl -H "Authorization: Bearer sk-tan-YOUR_KEY" \
-  https://router.tangle.tools/v1/chat/completions
-```
+To check the key without paying for a generation, request the
+[model catalog](/gateway/models) with the same bearer token.
 
-- **Rate limit:** 60 req/min
-- **Credit check:** Yes (402 when the account has no credit)
-- **Key features:** Expiration dates, soft revocation, last-used tracking
+## If Router rejects the request
 
-## Session (Cookie)
+- For `401`, check for a missing, expired or revoked key. Replace it in the environment that runs the client.
+- For `402`, check the payment method, [credit balance and key limit](/gateway/pricing).
+- For `429`, check the [rate limit headers](/gateway/response-headers) before retrying.
 
-Browser-based authentication via Better Auth. Supports email/password and OAuth (Google, GitHub).
+## Session (cookie)
 
-- **Rate limit:** 30 req/min
-- **Credit check:** Yes
-
-## SpendAuth (On-Chain Payment)
-
-EIP-712 signed payment authorization. No account needed: pay operators directly on-chain.
-
-```bash
-curl -H "X-Payment-Signature: {\"commitment\":\"0x...\",\"amount\":\"1000000\",...}" \
-  https://router.tangle.tools/v1/chat/completions
-```
-
-- **Rate limit:** 120 req/min per commitment
-- **Credit check:** No (payment is on-chain)
-- See [SpendAuth](/gateway/spend-auth) for details.
-
-## No credential
-
-A request without a credential returns 402 `payment_required`. Every model call is paid by one of the three methods above.
+Sign in to the [Router dashboard](https://router.tangle.tools) to use a browser
+session. Keep the API key on your server when you build a browser app.

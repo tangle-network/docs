@@ -1,16 +1,16 @@
 ---
 title: Routing Trace
-description: See exactly which providers were tried for every request.
+description: Read the routing trace to see which providers Router tried, the response status and elapsed time.
 ---
 
 # Routing Trace
 
-Every response includes an `X-Tangle-Routing-Trace` header showing the routing path - which providers were tried, whether they succeeded, and how long each took.
+When [routing traces are enabled](/gateway/feature-flags), read `X-Tangle-Routing-Trace` to see the providers tried in order, the status of each attempt and how long it took. If the header is absent, [look up the generation](/gateway/api-generation).
 
 ## Header format
 
 ```
-X-Tangle-Routing-Trace: openai/gpt-4o[operator(err:5001ms) -> openai(200:340ms)]
+X-Tangle-Routing-Trace: deepseek/deepseek-v4.1-flash[openrouter(err:5001ms) -> fireworks(200:340ms)]
 ```
 
 Format: `model[provider(status:latency) -> provider(status:latency)]`
@@ -18,19 +18,18 @@ Format: `model[provider(status:latency) -> provider(status:latency)]`
 Multiple models (from [fallbacks](/gateway/fallbacks)):
 
 ```
-X-Tangle-Routing-Trace: openai/gpt-4o[openai(500:2100ms)], anthropic/claude-sonnet-4-6[anthropic(200:1847ms)]
+X-Tangle-Routing-Trace: google/gemini-3.8-flash[google(500:2100ms)], deepseek/deepseek-v4.1-flash[fireworks(200:1847ms)]
 ```
 
 ## Sanitization
 
 Tangle redacts the trace header before returning it:
 
-- Operator names are shown as generic `operator` (slugs not exposed)
 - Error messages are not included (only status codes)
 - Internal URLs and hostnames are never leaked
 
-For the full unredacted trace including error messages, use the [generation lookup API](/gateway/generation-lookup) - the `routing_trace` field in the response contains the complete history.
+The [generation record](/gateway/generation-lookup#fields) includes the attempt history in `routing_trace`.
 
 ## Disabling
 
-Set `ENABLE_ROUTING_TRACE=false` to omit the header from all responses. See [Feature Flags](/gateway/feature-flags).
+If you operate a Router deployment, set `ENABLE_ROUTING_TRACE=false` to omit the header from all responses. See [Feature Flags](/gateway/feature-flags).

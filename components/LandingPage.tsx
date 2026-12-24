@@ -33,23 +33,15 @@ try {
   {
     language: "python",
     title: "Python",
-    code: `import os
+    code: `from tangle_sandbox import Sandbox
 
-from tangle_sandbox import Sandbox, SandboxStatus
-
-client = Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-)
-
-box = client.create(name="hello")
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
-    print(result.exit_code, result.stdout)
-finally:
-    box.delete()
-    client.close()`,
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(name="hello")
+    try:
+        result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
+        print(result.exit_code, result.stdout)
+    finally:
+        box.delete()`,
   },
 ] as const;
 
