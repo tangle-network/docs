@@ -99,7 +99,7 @@ const theme: DocsThemeConfig = {
       </ThemeTitle>
     ),
   },
-  docsRepositoryBase: "https://github.com/tangle-network/tangle-docs/tree/main",
+  docsRepositoryBase: "https://github.com/tangle-network/docs/blob/main",
   toc: {
     float: true,
   },
