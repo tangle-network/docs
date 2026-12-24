@@ -4,9 +4,8 @@ import sharp from "sharp";
 
 // Run with the repository's locked dependencies: yarn node scripts/generate-social-previews.mjs
 // Pass --check to verify committed PNGs without writing them. No network access is needed.
-// The knot is copied from the canonical Tangle brand component, with provenance in the SVG.
-// The Logo component pairs that knot with a bold "Tangle" wordmark. Use the docs' checked-in
-// BreezeSans fonts instead of whichever fonts happen to be installed on this machine.
+// The logo is the official file, tangle-logo.svg from https://tangle.tools/brand-kit/. Never type the name.
+// Type is Inter, checked in, instead of whichever fonts happen to be installed on this machine.
 const root = new URL("../", import.meta.url);
 const asset = (path) => new URL(path, root);
 const width = 1200;
@@ -34,14 +33,12 @@ const cards = [
 const escape = (text) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-async function label(text, size, bold, color) {
+async function label(text, size, weight, color, spacing = 0) {
   return sharp({
     text: {
-      text: `<span foreground="${color}">${escape(text)}</span>`,
-      font: `BreezeSans ${bold ? "Bold" : "Regular"} ${size}`,
-      fontfile: fileURLToPath(
-        asset(`public/fonts/BreezeSans-${bold ? "Bold" : "Regular"}.ttf`),
-      ),
+      text: `<span foreground="${color}" letter_spacing="${Math.round(size * spacing * 1024)}">${escape(text)}</span>`,
+      font: `Inter ${weight} ${size}`,
+      fontfile: fileURLToPath(asset(`scripts/assets/inter/Inter-${weight}.ttf`)),
       dpi: 72,
       rgba: true,
     },
@@ -50,40 +47,32 @@ async function label(text, size, bold, color) {
     .toBuffer();
 }
 
-const background =
-  Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-  <defs><linearGradient id="background" x2="1" y2="1">
-    <stop stop-color="#11101c"/><stop offset="1" stop-color="#171329"/>
-  </linearGradient><linearGradient id="accent"><stop stop-color="#8e59ff"/>
-    <stop offset="1" stop-color="#6888f9"/></linearGradient></defs>
-  <rect width="1200" height="630" fill="url(#background)"/>
-  <rect width="8" height="630" fill="url(#accent)"/>
-  <rect x="64" y="494" width="84" height="4" rx="2" fill="url(#accent)"/>
-</svg>`);
-const knot = await sharp(
-  await readFile(asset("scripts/assets/tangle-knot.svg")),
-)
-  .resize(70, 70, { fit: "contain", background: "#00000000" })
-  .png()
-  .toBuffer();
-const wordmark = await label("Tangle", 48, true, "#ffffff");
-const footer = await label("docs.tangle.tools", 25, false, "#a4a0bd");
+// The same place, size and margins as the pictures of tangle.tools: the drawing without its empty border.
+const official = (await readFile(asset("scripts/assets/tangle-logo.svg"), "utf8")).replace(
+  'width="564" height="228" viewBox="0 0 564 228"',
+  'width="208" height="52" viewBox="26 50.5 509 127"',
+);
+if (!official.includes('viewBox="26 50.5 509 127"'))
+  throw new Error("The official logo file has a new frame: update the crop");
+const logo = await sharp(Buffer.from(official)).png().toBuffer();
+const footer = await label("docs.tangle.tools", 30, "Regular", "#5f5c6b");
 
 for (const [name, title, subtitle] of cards) {
-  const titleImage = await label(title, 74, true, "#ffffff");
-  const subtitleImage = await label(subtitle, 31, false, "#c8c4da");
+  const titleImage = await label(title, 84, "Bold", "#0f0d17", -0.035);
+  const subtitleImage = await label(subtitle, 34, "Regular", "#5f5c6b");
   for (const textImage of [titleImage, subtitleImage]) {
     const metadata = await sharp(textImage).metadata();
     if (metadata.width > width - 128)
       throw new Error(`${name}: text exceeds the card's safe width`);
   }
-  const png = await sharp(background)
+  const png = await sharp({
+    create: { width, height, channels: 3, background: "#ffffff" },
+  })
     .composite([
-      { input: knot, left: 60, top: 58 },
-      { input: wordmark, left: 148, top: 70 },
-      { input: titleImage, left: 64, top: 286 },
-      { input: subtitleImage, left: 66, top: 400 },
-      { input: footer, left: 66, top: 532 },
+      { input: logo, left: 73, top: 58 },
+      { input: titleImage, left: 73, top: 262 },
+      { input: subtitleImage, left: 75, top: 378 },
+      { input: footer, left: 75, top: 532 },
     ])
     .png({ compressionLevel: 9 })
     .toBuffer();
