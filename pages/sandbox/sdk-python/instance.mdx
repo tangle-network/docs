@@ -248,7 +248,7 @@ with Sandbox(
         assert box is not None
         box.wait_for(SandboxStatus.RUNNING)
         sandbox_id = box.id
-        box.delete()
+        box.delete(until="deleted")
         remaining = client.get(sandbox_id)
         assert remaining is None or remaining.status == SandboxStatus.DELETED
         print("Deleted", sandbox_id)
@@ -256,7 +256,7 @@ with Sandbox(
         client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
 ```
 
-Deletes the sandbox and its disk. To wait for removal, use `delete(until="removed")`. The acknowledgement reports the outcome. The cached status stays unchanged.
+Deletes the sandbox and its disk. `delete()` can answer `accepted` while the sandbox is still being deleted. `delete(until="deleted")` returns once it is gone and its concurrency slot is free, and raises with the reason if the delete failed. `delete(until="removed")` also waits for its storage to be reclaimed. The cached status stays unchanged.
 A sandbox that has live branch children is refused with `CHILDREN_EXIST`; delete the children first.
 Request: `DELETE /v1/sandboxes/{id}`
 

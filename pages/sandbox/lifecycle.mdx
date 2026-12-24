@@ -319,7 +319,8 @@ const client = new Sandbox({
 const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
 try {
   const ack = await box.delete();
-  assert(["destroyed", "already_absent"].includes(ack.outcome));
+  assert(["accepted", "destroyed", "already_absent"].includes(ack.outcome));
+  await ack.operation?.wait();
   const removed = await box.delete({ until: "removed" });
   assert(["destroyed", "already_absent"].includes(removed.outcome));
   console.log(ack.outcome, removed.outcome);
@@ -328,7 +329,7 @@ try {
 }
 ```
 
-`delete()` resolves when the sandbox is gone and billing has stopped; `removal` reads `"pending"` until its storage is reclaimed. `until: "removed"` waits for that too.
+`delete()` can answer `accepted`: billing has stopped and the sandbox is being deleted. `await ack.operation?.wait()` resolves once it is gone and its concurrency slot is free, and throws with the reason if the delete failed. `removal` reads `"pending"` until its storage is reclaimed; `until: "removed"` waits for that too.
 
 A sandbox with live [branch children](/sandbox/snapshots#branch-a-running-sandbox) is refused with `409 CHILDREN_EXIST`. Delete the children first, or delete the whole lineage with `cascade`. `box.delete()` and `tangle sandbox delete` have no cascade option; use `deleteMatching` or the REST route:
 
