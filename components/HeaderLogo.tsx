@@ -66,7 +66,7 @@ function HeaderLogo() {
         </svg>
       </a>
 
-      <span className="bg-blue-100 text-blue-800 text-md font-semibold  px-2.5 py-0.5 rounded dark:bg-blue-200 dark:text-blue-800 ms-2">
+      <span className="bg-indigo-100 text-indigo-800 text-md font-semibold  px-2.5 py-0.5 rounded dark:bg-indigo-200 dark:text-indigo-800 ms-2">
         DOCS
       </span>
     </div>

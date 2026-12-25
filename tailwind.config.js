@@ -1,3 +1,24 @@
+import defaultTheme from "tailwindcss/defaultTheme";
+
+// The brand's violet, #5f53cc at 600, as on tangle.tools.
+const violet = Object.fromEntries(
+  Object.entries({
+    50: 97,
+    100: 94,
+    200: 88,
+    300: 78,
+    400: 70,
+    500: 62,
+    600: 56.3,
+    700: 48,
+    800: 40,
+    900: 30,
+  }).map(([step, lightness]) => [
+    step,
+    `hsl(246 54% ${lightness}% / <alpha-value>)`,
+  ]),
+);
+
 /** @type {import('tailwindcss').Config} */
 const config = {
   darkMode: ["class"],
@@ -15,8 +36,12 @@ const config = {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ["Inter Variable", ...defaultTheme.fontFamily.sans],
+      },
       colors: {
-        linkBlue: "#000EEE",
+        indigo: violet,
+        purple: violet,
         tangleLogoTextColor: "#1f1d2b",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",

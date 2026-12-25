@@ -143,10 +143,11 @@ const theme: DocsThemeConfig = {
     defaultTheme: "light",
   },
   color: {
-    hue: 236,
-    saturation: {
-      light: 80,
-      dark: 40,
+    hue: 246,
+    saturation: 54,
+    lightness: {
+      light: 56.3,
+      dark: 78,
     },
   },
 };
