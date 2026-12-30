@@ -14,9 +14,15 @@ function lastChanged(route) {
     existsSync(name),
   );
   if (!file) return undefined;
-  const [commit, day] = git("log", "-1", "--format=%H %cs", "--", file).split(
-    " ",
-  );
+  // The home page keeps its text in a component.
+  const sources = route === "/" ? [file, "components/LandingPage.tsx"] : [file];
+  const [commit, day] = git(
+    "log",
+    "-1",
+    "--format=%H %cs",
+    "--",
+    ...sources,
+  ).split(" ");
   return day && !cutAt.includes(commit) ? day : undefined;
 }
 
