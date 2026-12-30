@@ -29,8 +29,8 @@ Save this as `agents/reviewer.json` in your project.
     "skills": [
       {
         "kind": "inline",
-        "name": "review-checklist",
-        "content": "# Review checklist\n\n- Tests pass\n- No new warnings\n- Docs updated"
+        "name": "review-a-change",
+        "content": "---\nname: review-a-change\ndescription: What to check in a change. Open it before you review one.\n---\n\n- Tests pass\n- No new warnings\n- Docs updated"
       }
     ]
   }
@@ -42,7 +42,7 @@ Run `tangle agent profile validate agents/reviewer.json`. Look for `Profile vali
 | Field | Purpose |
 |---|---|
 | `prompt.appendSystemPrompt` | Text added to the coding agent's own system prompt. Use it for a role. |
-| `prompt.systemPrompt` | Replaces the system prompt on agents that support replacement. Claude Code accepts `appendSystemPrompt` instead. |
+| `prompt.systemPrompt` | Replaces the coding agent's own system prompt, with everything it says about using its tools. Most agents want `appendSystemPrompt`. |
 | `prompt.instructions` | Lines added to the agent's project instructions. |
 | `harness` | The coding agent the profile expects, such as `"claude-code"`. |
 | `model` | Model hints such as `default` and `provider`. |
@@ -51,10 +51,14 @@ Run `tangle agent profile validate agents/reviewer.json`. Look for `Profile vali
 | `connections` | Hub connections the agent may use, each `{ connectionId, capabilities }`. See [Connections](/sandbox/connections). |
 | `resources.skills` | Skills to install, inline or from GitHub. |
 | `resources.files`, `resources.knowledge` | Files and knowledge to place in the sandbox. |
-| `subagents`, `hooks` | Subagents and lifecycle hooks for coding agents that support them. |
+| `subagents`, `hooks` | Helpers the agent can call, and checks that always run, for coding agents that support them. |
 
 A skill is either inline, `{ "kind": "inline", "name", "content" }`, or from
-GitHub, `{ "kind": "github", "repository", "path", "ref" }`.
+GitHub, `{ "kind": "github", "repository", "path", "ref" }`. Start its text with a
+`name` and a `description`: the agent reads only those until it opens the skill.
+Codex reads only the name, so let the name say when to use the skill.
+
+Put each part of an agent in its own field and keep the prompt short.
 
 ## Start an agent from the profile
 
