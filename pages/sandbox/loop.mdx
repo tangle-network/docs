@@ -18,7 +18,7 @@ On this page an agent fixes a small Node project with three failing tests. You e
 
 - **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`, and the SDK or CLI. The [quickstart](/sandbox/quickstart) covers both.
 - **Cost:** the machine and the agent's model calls are paid from your credit. When both together reach $1, the sandbox stops. [Pricing](/sandbox/cost) has the rates.
-- **What it touches:** nothing of yours. The agent works on a copy of the repository in a sandbox, a Linux machine that is deleted at the end. Nothing is pushed.
+- **What it touches:** nothing of yours. The agent works on a copy of the repository in a sandbox, a Linux machine that is deleted once the fix is on your computer. Nothing is pushed.
 - **Where to run it:** on your computer or your server. Inside a sandbox, a loop can't read what it has spent.
 
 ## Fix the failing tests
@@ -40,11 +40,13 @@ const box = await client.create({
   backend: { type: "claude-code" },
   maxSpendUsd: 1, // the hard limit: machine and model calls together
   idleTimeoutSeconds: 600,
-  deleteAfterStoppedSeconds: 3600,
+  deleteAfterStoppedSeconds: 86_400, // one day, if this program can't save the change
 });
 
+let saved = false;
 try {
   const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
+  console.log(`sandbox ${box.id}, commit ${start}`);
 
   const run = await box.loop({
     prompt: "npm test fails. Find the cause and fix it. Do not change the tests.",
@@ -62,9 +64,11 @@ try {
   );
   if (patch.exitCode !== 0) throw new Error(patch.stderr);
   await writeFile("fix.patch", patch.stdout);
+  saved = true;
   if (!run.passed) process.exitCode = 1;
 } finally {
-  await box.delete();
+  if (saved) await box.delete();
+  else console.error(`Not saved. The change is still in sandbox ${box.id}.`);
 }
 ```
 
@@ -87,10 +91,12 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
         backend=BackendConfig(type="claude-code"),
         max_spend_usd=1,  # the hard limit: machine and model calls together
         idle_timeout_seconds=600,
-        delete_after_stopped_seconds=3600,
+        delete_after_stopped_seconds=86_400,  # one day, if this program can't save the change
     )
+    saved = False
     try:
         start = box.exec("git rev-parse HEAD").stdout.strip()
+        print(f"sandbox {box.id}, commit {start}")
 
         run = box.loop(
             prompt="npm test fails. Find the cause and fix it. Do not change the tests.",
@@ -108,8 +114,12 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
         if patch.exit_code != 0:
             raise RuntimeError(patch.stderr or patch.stdout)
         Path("fix.patch").write_text(patch.stdout)
+        saved = True
     finally:
-        box.delete()
+        if saved:
+            box.delete()
+        else:
+            print(f"Not saved. The change is still in sandbox {box.id}.")
 
 sys.exit(0 if run.passed else 1)
 ```
@@ -143,6 +153,7 @@ You see one line per try, then the reason it stopped. If the first try leaves a 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
+sandbox <id>, commit <commit>
 try 1: check exited 1, $<cost>
 try 2: check exited 0, $<cost>
 check_passed, $<cost> in total
@@ -263,7 +274,7 @@ print(passes.result.stop_reason)
 Change three things: the git address, the prompt and the check. For a private repository, add a token as shown in [Git](/sandbox/git). If the project needs setup, such as `npm ci`, run it with `box.exec` before the loop, so that it isn't repeated on each try.
 
 <Callout type="warning">
-Two limits do different jobs. The loop's limit is read between tries, so one long try can pass it. The sandbox's limit (`maxSpendUsd` on create) works during a try: the sandbox stops, with its files kept. In the programs above the delete step then removes it, and that try is lost. If the work matters more than the cleanup, leave out the delete step. The sandbox is deleted one hour after it stops.
+Two limits do different jobs. The loop's limit is read between tries, so one long try can pass it. The sandbox's limit (`maxSpendUsd` on create) works during a try: the sandbox stops, with its files kept. The programs above then can't save the change, so they print the sandbox's ID and leave it for one day. [Raise its limit and save the change](/sandbox/pull-requests#if-it-reaches-1-before-the-change-is-saved).
 </Callout>
 
 ## Next

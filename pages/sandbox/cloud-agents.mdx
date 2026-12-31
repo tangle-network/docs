@@ -30,22 +30,28 @@ const client = new Sandbox({
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
   backend: { type: "claude-code" },
+  maxSpendUsd: 1, // machine and model calls together
+  idleTimeoutSeconds: 600,
+  deleteAfterStoppedSeconds: 86_400, // one day, if this program can't save the change
 });
+let saved = false;
 try {
   const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
   const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
-  if (!run.success) throw new Error(run.error);
+  if (!run.success) console.error("The agent stopped early:", run.error);
 
   const tests = await box.exec("npm test");
-  if (tests.exitCode !== 0) throw new Error("The tests still fail.");
+  console.log(tests.exitCode === 0 ? "tests pass" : "tests still fail");
 
   // The whole change, with new files and anything the agent committed.
   const patch = await box.exec(`git add --intent-to-add --all && git diff --binary ${start}`);
   if (patch.exitCode !== 0) throw new Error(patch.stderr);
   await writeFile("fix.patch", patch.stdout);
+  saved = true;
   console.log(run.usage, run.costUsd);
 } finally {
-  await box.delete();
+  if (saved) await box.delete();
+  else console.error(`Not saved. The change is still in sandbox ${box.id}.`);
 }
 ```
 </Tabs.Tab>
@@ -63,23 +69,31 @@ box = client.create(
     CreateSandboxOptions(
         git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
         backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,  # machine and model calls together
+        idle_timeout_seconds=600,
+        delete_after_stopped_seconds=86_400,  # one day, if this program can't save the change
     )
 )
+saved = False
 try:
     box.wait_for(SandboxStatus.RUNNING)
     start = box.exec("git rev-parse HEAD").stdout.strip()
     run = box.prompt("`npm test` fails. Find the cause and fix it.")
     if not run.success:
-        raise RuntimeError(run.error)
+        print("The agent stopped early:", run.error)
     tests = box.exec("npm test")
-    print("pass" if tests.exit_code == 0 else "still failing")
+    print("tests pass" if tests.exit_code == 0 else "tests still fail")
     # The whole change, with new files and anything the agent committed.
     patch = box.exec(f"git add --intent-to-add --all && git diff --binary {start}")
     if patch.exit_code != 0:
         raise RuntimeError(patch.stderr)
     Path("fix.patch").write_text(patch.stdout)
+    saved = True
 finally:
-    box.delete()
+    if saved:
+        box.delete()
+    else:
+        print(f"Not saved. The change is still in sandbox {box.id}.")
     client.close()
 ```
 </Tabs.Tab>
@@ -87,7 +101,7 @@ finally:
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name fix-tests --backend claude-code \
+tangle sandbox create --name fix-tests --backend claude-code --max-spend-usd 1 --idle-timeout 600 \
   --git-url https://github.com/tangle-network/sandbox-demo
 start=$(tangle exec fix-tests -- git rev-parse HEAD)
 tangle agent prompt fix-tests '`npm test` fails. Find the cause and fix it.' --stream
@@ -102,6 +116,8 @@ A finished turn is not a finished task. `run.success` says the agent stopped
 without an error; run the tests yourself to know the fix works. To have the agent
 keep trying until they pass, under a dollar limit, use
 [a loop](/sandbox/loop).
+
+The sandbox is deleted only after `fix.patch` is on your computer. If saving fails, the program prints the sandbox's ID, and you can [save the change yourself](/sandbox/pull-requests#if-it-reaches-1-before-the-change-is-saved).
 
 `fix.patch` holds everything the agent changed. To bring it into your repository, see
 [Turn an agent's change into a pull request](/sandbox/pull-requests).
@@ -286,7 +302,7 @@ run many agents under one budget.
 
 ## Spin it down
 
-Delete the sandbox in `finally`, as the examples above do. `delete()` is
+Delete the sandbox when you have what you need from it, as the program at the top does. `delete()` is
 permanent. `idleTimeoutSeconds` stops a sandbox nobody is using and
 `maxLifetimeSeconds` caps how long it runs, but a stopped sandbox still exists
 until you delete it. See [Create, stop and delete](/sandbox/lifecycle).
