@@ -163,7 +163,7 @@ function problems({ ops }) {
   for (const { page, lines } of allPages()) {
     if (!page.startsWith('sandbox/')) continue;
     lines.forEach((line, i) => {
-      for (const m of line.matchAll(/`(GET|HEAD|POST|PUT|PATCH|DELETE) (\/(?:v1|e2b)\/[^`\s?]*)[^`]*`/g)) if (!OTHER_SERVICES.has(m[2].split('/')[2]) && !matches(m[1], m[2])) found.push(`pages/${page}:${i + 1}: the API has no route \`${m[1]} ${m[2]}\``);
+      for (const m of line.matchAll(/`(GET|HEAD|POST|PUT|PATCH|DELETE) (\/(?:v1|e2b)\/[^`\s?]*)[^`]*`/g)) if (!OTHER_SERVICES.has(m[2].split('/')[2]) && !matches(m[1], m[2])) found.push(`pages/${page}:${i + 1}: the API has no route \`${m[1]} ${m[2]}\`; use one from pages/sandbox/api-reference, or delete the line`);
     });
   }
   return found;
