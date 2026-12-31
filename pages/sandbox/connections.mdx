@@ -14,7 +14,7 @@ limited to the actions you grant.
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle hub connect <provider>
+tangle hub connect gmail
 ```
 
 The CLI opens the provider's sign-in page in your browser. Add `--no-browser`
@@ -25,7 +25,7 @@ an extra OAuth value.
 
 ```bash
 tangle hub connections                       # list your connections and their ids
-tangle hub connections revoke <connection-id> --force
+tangle hub connections revoke "$CONNECTION_ID" --force
 tangle hub status                            # Hub sign-in and connection status
 ```
 
@@ -62,8 +62,8 @@ agent sees the granted actions as MCP tools.
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle agent prompt <sandbox-id> "Summarize my unread email from today." \
-  --connection <connection-id>:gmail.list_messages,gmail.read_message
+tangle agent prompt "$SANDBOX_ID" "Summarize my unread email from today." \
+  --connection "gmail:gmail.list_messages,gmail.read_message"
 ```
 
 | Spec | Grants |
@@ -74,6 +74,19 @@ tangle agent prompt <sandbox-id> "Summarize my unread email from today." \
 
 `<connection>` is a connection id or a provider name. Repeat `--connection`
 for several connections. The flag works with `--interactive` too.
+
+For example, let an agent compare your open GitHub issues with a repository:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle hub connect github
+tangle sandbox create --name triager --backend claude-code \
+  --git-url https://github.com/tangle-network/sandbox-demo
+tangle agent prompt triager "List my open GitHub issues and say which one this repository could fix." \
+  --connection "github:*" --stream
+tangle sandbox delete triager --force
+```
 
 ## Grant connections in a profile
 
@@ -111,8 +124,8 @@ Read actions are allowed. Each other action follows its permission: `allow`,
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle hub permissions list --connection <connection-id>
-tangle hub permissions set --connection <connection-id> \
+tangle hub permissions list --connection "$CONNECTION_ID"
+tangle hub permissions set --connection "$CONNECTION_ID" \
   --action gmail.send --decision ask
 ```
 
@@ -129,7 +142,7 @@ and it prints the command that undoes it:
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle hub permissions revert-writes --connection <connection-id>
+tangle hub permissions revert-writes --connection "$CONNECTION_ID"
 ```
 
 When an action needs approval, a headless turn stops with status
@@ -139,8 +152,8 @@ When an action needs approval, a headless turn stops with status
 
 ```bash
 tangle hub approvals list
-tangle hub approvals approve <approval-id>
-tangle hub approvals deny <approval-id>
+tangle hub approvals approve "$APPROVAL_ID"
+tangle hub approvals deny "$APPROVAL_ID"
 ```
 
 ## Connections in hosted runs and lines

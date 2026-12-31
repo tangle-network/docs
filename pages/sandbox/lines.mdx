@@ -13,70 +13,103 @@ transport. You decide who may write to it.
 
 Transports: email, iMessage, SMS, WhatsApp, Telegram and voice.
 
-## Turn a connection into a line
+## Answer email
 
-Connect the identity or number in Hub first; see
-[Connections](/sandbox/connections). Then make it a line:
+This program gives an agent an email address and lets one person write to it. The agent works in a sandbox of that person's own, and the answer comes back in the same email thread.
 
-{/* sandbox-proof: skip Requires an existing sandbox, Line, or application user ID */}
+Connect the mailbox in Hub first; see [Connections](/sandbox/connections). Then set its connection ID and the member's address:
 
-```ts
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+export LINE_CONNECTION_ID="your connection ID"
+export MEMBER_EMAIL="ana@example.com"
+```
+
+{/* sandbox-proof: skip Requires a connected mailbox and a member who writes to it */}
+
+```ts filename="answer-email.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const line = await client.lines.fromConnection({
   connectionId: process.env.LINE_CONNECTION_ID!,
   transport: "email",
 });
-console.log(line.id, line.address);
+
+await client.lines.attach({
+  number: line.id,
+  mode: "personal",
+  members: [{ address: process.env.MEMBER_EMAIL!, role: "owner" }],
+  unknownSenders: "reject",
+  respond: {
+    kind: "agent",
+    backend: {
+      type: "claude-code",
+      profile: { name: "email-assistant", prompt: { systemPrompt: "You answer email in two sentences." } },
+    },
+  },
+  instance: {
+    keyPrefix: "email-assistant:",
+    create: { idleTimeoutSeconds: 600 },
+  },
+});
+console.log(`Write to ${line.address}`);
 ```
+
+Run it once. It prints the address and ends; Hub does the rest. Write to that address from the member's mailbox. The first time, Hub asks the member to confirm with YES, then the answer arrives.
+
+Hub creates the member's sandbox on their first message, starts it again when it has stopped and replaces it when it was deleted. A line has no dollar limit of its own, so run the program with a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). `limits: { turnsPerMemberPerDay: 20 }` also caps how often each member can ask.
+
+For several members, set `mode: "shared"`, list them all in `members` and keep `instance`. Each member still gets their own sandbox.
 
 An identity has one email line, so calling `fromConnection` again returns the
 same line. Phone transports take a `phoneNumberId`; list the numbers you own
 with `client.lines.numbers(connectionId, "imessage")`.
 
-## Attach the line to sandboxes
-
-Attach with `instance` to give each member their own sandbox. Hub creates a
-member's sandbox on their first message, resumes it when stopped and replaces
-it when deleted.
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const attachment = await client.lines.attach({
-  number: line.id,
-  mode: "personal",
-  members: [{ address: "ana@example.com", role: "owner" }],
-  unknownSenders: "reject",
-  respond: {
-    kind: "agent",
-    backend: {
-      type: "opencode", // Claude Code ("claude-code") and Codex ("codex") work the same way
-      profile: { name: "email-assistant", prompt: { systemPrompt: "Reply in two sentences." } },
-    },
-  },
-  instance: {
-    keyPrefix: "email-assistant:",
-    create: { resources: { cpuCores: 2, memoryMB: 2048, diskGB: 2 }, idleTimeoutSeconds: 600 },
-  },
-  clientReference: "email-assistant",
-});
-```
-
 `respond.backend` is an ordinary backend: Claude Code, Codex, OpenCode or
 another coding agent, with its profile.
-
-To run every member in one sandbox you already have, attach from the sandbox
-instead: `box.lines.attach({ number, mode: "shared", ... })`.
 
 A line has one attachment at a time. Attaching again with the same options
 returns the same attachment; a different attachment is refused until you
 detach the first.
+
+## Share one sandbox between members
+
+A small hotel's front desk and its linen supplier write to the same agent. The front desk sees its colleagues' recent exchanges; the supplier sees only its own.
+
+Set `LINE` to a line's ID or address, and `FRONT_DESK` and `SUPPLIER` to the members' phone numbers such as `+15551234567`, or to email addresses on an email line.
+
+{/* sandbox-proof: skip Requires a connected number and members who write to it */}
+
+```ts filename="front-desk.mts"
+import { Sandbox, type BackendConfig } from "@tangle-network/sandbox";
+
+const backend: BackendConfig = {
+  type: "claude-code",
+  profile: { name: "front-desk", prompt: { systemPrompt: "You coordinate a small hotel. Answer in two sentences." } },
+};
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ name: "front-desk", backend, maxSpendUsd: 5 });
+await box.lines.attach({
+  number: process.env.LINE!,
+  mode: "shared",
+  unknownSenders: "reject",
+  roles: {
+    staff: { context: "shared", tools: "chat" },
+    supplier: { context: "own", tools: "chat" },
+  },
+  members: [
+    { address: process.env.FRONT_DESK!, role: "staff", label: "Front desk" },
+    { address: process.env.SUPPLIER!, role: "supplier", label: "Linen" },
+  ],
+  respond: { kind: "agent", backend },
+});
+console.log(`Attached to sandbox ${box.id}`);
+```
+
+Each member has their own conversation in this one sandbox. The sandbox can spend $5 in all, machine and model calls together.
 
 ## Who can write, and what they see
 
@@ -154,8 +187,7 @@ await client.lines.detach(line.id);   // stop routing; history and the number st
 await client.lines.release(line.id);  // retire a detached line
 ```
 
-Detaching leaves each member's instance sandbox under its key. Delete those
-sandboxes and release their keys as on [One sandbox per user](/sandbox/instances).
+Detaching leaves each member's sandbox under its key. `lineInstanceKey(keyPrefix, address)` from `@tangle-network/sandbox` gives you the key; then [delete the sandbox and release the key](/sandbox/instances#delete-a-customer).
 Releasing a line does not cancel a number you rent from a provider.
 
 ## From the CLI
@@ -164,14 +196,14 @@ Releasing a line does not cancel a number you rent from a provider.
 
 ```bash
 tangle lines providers
-tangle lines numbers <connection-id> --transport imessage
-tangle lines connect <connection-id> --transport email --reference support-inbox --yes
-tangle lines attach <line-id> --profile-id <profile-id> --member ana@example.com --yes
-tangle lines threads <line-id>
-tangle lines messages <line-id> <thread-id>
-tangle lines members --line <line-id>
-tangle lines detach <line-id> --yes
-tangle lines release <line-id> --yes
+tangle lines numbers "$CONNECTION_ID" --transport imessage
+tangle lines connect "$CONNECTION_ID" --transport email --reference support-inbox --yes
+tangle lines attach "$LINE_ID" --profile-id "$PROFILE_ID" --member ana@example.com --yes
+tangle lines threads "$LINE_ID"
+tangle lines messages "$LINE_ID" "$THREAD_ID"
+tangle lines members --line "$LINE_ID"
+tangle lines detach "$LINE_ID" --yes
+tangle lines release "$LINE_ID" --yes
 ```
 
 `attach --tools act` applies the profile's tools and needs a per-member
@@ -185,9 +217,6 @@ Lines are served by Tangle Platform at `https://id.tangle.tools`, and the
 Sandbox API at `https://sandbox.tangle.tools` forwards `/v1/lines` requests
 there. Lines are TypeScript and CLI only; from Python, call `/v1/lines` with
 `client.fetch()`.
-
-The complete programs for email, shared and voice lines are in
-[product examples](/sandbox/examples/products).
 
 ## Next
 

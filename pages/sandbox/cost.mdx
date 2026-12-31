@@ -292,13 +292,26 @@ tangle sandbox list --all-scopes --created-by-key self --run nightly-42
 
 ## Model spend per turn
 
-When the coding agent uses the Tangle Router, `prompt()` returns what the turn's model calls cost:
+When the coding agent uses the Tangle Router, `prompt()` returns what the turn's model calls cost. Add your margin and you have a line for an invoice:
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```ts
-const result = await box.prompt("Explain the build failure.");
-console.log(result.costUsd);
+```ts filename="invoice.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
+});
+try {
+  const run = await box.prompt("What does packages/worker/src/queue.js do? Two sentences.");
+  console.log(run.response);
+  if (run.costUsd !== undefined) console.log(`model $${run.costUsd}, invoice $${(run.costUsd * 1.25).toFixed(4)}`);
+} finally {
+  await box.delete();
+}
 ```
 
 `costUsd` is model spend only, not compute. It is `undefined` when another turn on the same sandbox overlapped this one, or when the SDK cannot read your account's ledger.

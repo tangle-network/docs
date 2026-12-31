@@ -16,72 +16,76 @@ Two calls run agent work without managing sandboxes yourself:
 
 ## Run a batch
 
-<Tabs items={["TypeScript", "Python", "CLI"]}>
+Sort three bug reports, on two coding agents, to see whether they agree:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: skip Requires server-managed batch allocation/custody outside this proof runner's per-program owned Sandbox IDs. */}
 
-```ts
+```ts filename="triage.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const tickets = [
-  "Customer says the export button does nothing in Safari.",
-  "Invoice PDF shows the wrong currency symbol for CHF.",
-  "Password reset email arrives twice.",
+const reports = [
+  "The export button does nothing in Safari.",
+  "The invoice PDF shows the wrong currency for CHF.",
+  "The password reset email arrives twice.",
 ];
-const batch = await client.runBatch(
-  {
-    tasks: tickets.map((ticket, i) => ({
-      id: `ticket-${i + 1}`,
-      message: `Classify this bug report as frontend, backend or email: ${ticket}`,
-    })),
-    backends: [{ id: "classifier", type: "claude-code" }],
-  },
-  { idempotencyKey: "triage-2026-11-09" },
-);
-for (const r of batch.results) console.log(r.taskId, r.success ? r.resultSummary : r.error);
-console.log(`${batch.totalSuccess}/${batch.totalTasks} done, ${batch.totalRetries} retries`);
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const batch = await client.runBatch({
+  tasks: reports.map((report, i) => ({
+    id: `report-${i + 1}`,
+    message: `Answer with one word, frontend, backend or email. Which team owns this bug? ${report}`,
+  })),
+  backends: [
+    { id: "claude", type: "claude-code" },
+    { id: "codex", type: "codex" },
+  ],
+});
+for (const r of batch.results) console.log(r.taskId, r.backendId, r.success ? r.resultSummary : r.error);
+console.log(`${batch.totalSuccess} of ${batch.totalExecutions} done`);
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip Requires server-managed batch allocation/custody outside this proof runner's per-program owned Sandbox IDs. */}
 
-```python
-import os
-
+```python filename="triage.py"
 from tangle_sandbox import BatchBackend, BatchRunRequest, BatchTask, Sandbox
 
-request = BatchRunRequest(
-    tasks=[
-        BatchTask(id="review", message="Review the repository and report the highest-risk bug"),
-        BatchTask(id="fix", message="Fix the failing tests"),
-    ],
-    backends=[
-        BatchBackend(id="builder", type="codex"),
-        BatchBackend(id="reviewer", type="claude-code"),
-    ],
-)
+REPORTS = [
+    "The export button does nothing in Safari.",
+    "The invoice PDF shows the wrong currency for CHF.",
+    "The password reset email arrives twice.",
+]
+QUESTION = "Answer with one word, frontend, backend or email. Which team owns this bug?"
 
-with Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools") as client:
-    result = client.run_batch(request, idempotency_key="review-and-fix-001")
-    print(result.total_success, result.total_executions, result.success_rate)
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    batch = client.run_batch(
+        BatchRunRequest(
+            tasks=[BatchTask(id=f"report-{i}", message=f"{QUESTION} {r}") for i, r in enumerate(REPORTS, 1)],
+            backends=[BatchBackend(id="claude", type="claude-code"), BatchBackend(id="codex", type="codex")],
+        )
+    )
+    for r in batch.results:
+        print(r.task_id, r.backend_id, r.result_summary if r.success else r.error)
+    print(f"{batch.total_success} of {batch.total_executions} done")
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle batch run --backend classifier=claude-code \
-  --task t1="Classify: export button does nothing in Safari" \
-  --task t2="Classify: invoice shows the wrong currency symbol" \
+ask="Answer with one word, frontend, backend or email. Which team owns this bug?"
+tangle batch run --backend claude=claude-code --backend codex=codex \
+  --task report-1="$ask The export button does nothing in Safari." \
+  --task report-2="$ask The invoice PDF shows the wrong currency for CHF." \
+  --task report-3="$ask The password reset email arrives twice." \
   --stream
 ```
 </Tabs.Tab>
 </Tabs>
+
+You see one line per report and agent, six in all. The platform deletes the sandboxes itself. A batch has no dollar limit of its own, so use a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do).
 
 Each task runs once against each backend. Backend ids tell configurations
 apart even when they use the same coding agent, so one batch can compare
@@ -136,20 +140,28 @@ platform reads the profile and the grants and picks where it runs:
 | `worker` | The only tools are Hub connections, stored objects and public HTTPS reads. |
 | `sandbox` | The profile needs files, a shell, a coding agent or MCP servers. |
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: skip Requires Platform-hosted run creation and a real model outside the Sandbox-only proof capability. */}
 
-```ts
+```ts filename="research.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const company = process.argv[2] ?? "tangle.tools";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const run = await client.run({
   profile: {
     name: "company-research",
-    prompt: { systemPrompt: "Research a company before outreach. Quote a page for each claim." },
+    prompt: { systemPrompt: "Research a company before a first call. Quote a page for each claim." },
   },
-  prompt: "Read tangle.tools. Give three facts a seller should know and one opener.",
-  http: { hosts: ["tangle.tools", "www.tangle.tools"] },
+  prompt: `Read ${company}. Give three facts a seller should know and one opening line.`,
+  http: { hosts: [company, `www.${company}`] },
+  model: "zai/glm-5.4",
 });
-console.log(run.placement?.chosen, run.placement?.reason);
-console.log(run.text, run.costUsd);
+console.log(run.text ?? run.error);
+console.log(run.placement?.chosen, run.placement?.reason, run.costUsd);
 ```
+
+`npx tsx research.mts example.com` prints the facts with their pages, then where the platform ran the work, why, and the model cost. There is no sandbox to delete.
 
 | Option | Meaning |
 |---|---|
@@ -179,4 +191,4 @@ explicitly. Hosted runs are TypeScript only; Python and CLI users call Platform'
 
 - [Fleets](/sandbox/agents-fleet): many agents with per-agent tasks and a budget.
 - [Connections](/sandbox/connections)
-- [Product examples](/sandbox/examples/products)
+- [Give each user their own sandbox](/sandbox/instances)

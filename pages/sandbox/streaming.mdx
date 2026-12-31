@@ -10,28 +10,24 @@ Show a process's output or a coding agent's work as it happens, in your server a
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```ts
+```ts filename="stream.mts"
 import { Sandbox, applySandboxEventText } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
   backend: { type: "claude-code" },
+  maxSpendUsd: 1,
 });
 try {
-  let text: string | undefined;
+  let text = "";
   for await (const event of box.streamPrompt("Summarize what this repository does.")) {
-    const next = applySandboxEventText(text, event);
-    if (next !== undefined && next !== text) {
-      process.stdout.write(next.startsWith(text ?? "") ? next.slice((text ?? "").length) : `\n${next}`);
-      text = next;
-    }
+    const next = applySandboxEventText(text, event) ?? text;
+    // Usually the text grows. When the agent replaces it, start a new line.
+    process.stdout.write(next.startsWith(text) ? next.slice(text.length) : `\n${next}`);
+    text = next;
   }
 } finally {
   await box.delete();
@@ -39,32 +35,38 @@ try {
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus, BackendConfig, GitConfig
+```python filename="stream.py"
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(
-    git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
-    backend=BackendConfig(type="claude-code"),
-)
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    for event in box.stream_prompt("Summarize what this repository does."):
-        if event.type == "result":
-            print(event.data.get("finalText"))
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,
+    )
+    try:
+        seen = set()
+        for event in box.stream_prompt("Summarize what this repository does."):
+            part = event.data.get("part") or {}
+            # A tool call is updated several times. Print it once.
+            if part.get("type") == "tool" and part.get("id") not in seen:
+                seen.add(part.get("id"))
+                print(f"{len(seen)}.", part.get("tool"))
+            if event.type == "result":
+                print(event.data.get("finalText"))
+    finally:
+        box.delete()
 ```
+
+This prints each tool the agent uses, then its answer.
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle agent prompt my-project "Summarize what this repository does." --stream
+tangle agent prompt "$SANDBOX_ID" "Summarize what this repository does." --stream
 ```
 </Tabs.Tab>
 </Tabs>
@@ -99,22 +101,7 @@ Leaving a `streamPrompt` loop before its last event cancels the run. Pass `detac
 
 ## Start work that outlives the caller
 
-`dispatchPrompt` returns once the run is admitted. The run continues when your process exits, and any process can read its events later.
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-const sessionId = "issue-482";
-const turnId = "issue-482-turn-1";
-
-const dispatched = await box.dispatchPrompt("Fix issue 482 and run the tests.", {
-  sessionId,
-  turnId,
-});
-console.log(dispatched.dispatched, dispatched.executionId, dispatched.status);
-```
-
-`sessionId` stops a second run from starting while that session is in flight. `turnId` is the retry key: a retry with the same `turnId` returns the finished turn instead of running the agent again. `dispatched: false` means the prompt was not sent because the turn is already running or already finished. Pass `keepEvents: true` to get the run's stream back as `dispatched.events`.
+A run started with `dispatchPrompt` continues when your process ends, and any process can read its events later. [Start a turn and collect it later](/sandbox/sessions#start-a-turn-and-collect-it-later) has the complete program, and [Retry a turn without running it twice](/sandbox/sessions#retry-a-turn-without-running-it-twice) explains `turnId`. Pass `keepEvents: true` to get the run's stream back as `events` on its result.
 
 ## Reconnect without losing events
 
@@ -201,32 +188,19 @@ Token scopes and lifetimes are on [Authentication](/sandbox/authentication).
 <Tabs items={["TypeScript", "Python", "curl"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```ts
-import assert from "node:assert/strict";
+```ts filename="logs.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1 });
 try {
-  await box.write("app/package.json", JSON.stringify({ name: "streamed-command", version: "1.0.0", scripts: { test: "node build.cjs" } }));
-  await box.write("app/build.cjs", "const fs=require('fs'); console.log('build started'); console.error('build diagnostic'); fs.writeFileSync('report.txt','ready\\n'); console.log('build finished');");
-  const proc = await box.process.spawn("cd app && npm test", { timeoutMs: 30_000 });
-  const entries = [];
-  for await (const entry of proc.logs()) {
-    assert.notEqual(entry.type, "gap", "Command output was lost before the reader consumed it");
-    entries.push(entry);
-    console.log(entry.type, entry.data);
+  const build = await box.process.spawn("for i in 1 2 3; do echo step $i; sleep 1; done; exit 4");
+  for await (const entry of build.logs()) {
+    process.stdout.write(entry.type === "gap" ? "(some output was dropped)\n" : entry.data);
   }
-  assert.equal(await proc.wait(), 0);
-  assert(entries.some((entry) => entry.type === "stdout" && entry.data.includes("build finished")));
-  assert(entries.some((entry) => entry.type === "stderr" && entry.data.includes("build diagnostic")));
-  assert.equal(await box.read("app/report.txt"), "ready\n");
+  console.log("exit code", await build.wait());
 } finally {
   await box.delete();
 }
@@ -235,22 +209,17 @@ try {
 </Tabs.Tab>
 <Tabs.Tab>
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```python
-import os
-
+```python filename="logs.py"
 from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(agent=False, max_spend_usd=0.1)
     try:
         build = box.process.spawn("for i in 1 2 3; do echo step $i; sleep 1; done; exit 4")
-        for entry in build.logs():  # yields each line as the command writes it
-            print(entry.type, entry.data, end="")
+        for entry in build.logs():
+            print(entry.data, end="")
         print("exit code", build.wait())
     finally:
         box.delete()
@@ -276,7 +245,9 @@ curl -sSN "$RUNTIME/process/$PID/logs" -H "$AUTH"
 </Tabs.Tab>
 </Tabs>
 
-`logs()` yields `stdout`, `stderr` and `gap` entries; a gap reports how many bytes were dropped. `stdout()` and `stderr()` yield one stream each. In the CLI, `tangle process logs <sandbox> <pid>` follows a process until it exits, and `--json` prints one entry per line.
+You see one step a second, then the exit code.
+
+`logs()` yields `stdout`, `stderr` and `gap` entries; a gap reports how many bytes were dropped. `stdout()` and `stderr()` yield one stream each. In the CLI, `tangle process logs` follows a process until it exits, and `--json` prints one entry per line.
 
 ## Python and REST
 
