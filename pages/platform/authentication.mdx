@@ -68,7 +68,20 @@ Router and Sandbox take the key the same way. To check it there without starting
 
 Keep keys on a server, in a CI secret or in the CLI's keychain, never in a web page. For a browser, use a [short-lived sandbox token](/sandbox/authentication#give-a-browser-a-scoped-token).
 
-Use one key per app or environment. If one leaks, revoke it under [API keys](https://id.tangle.tools/app/keys): it stops working, and the others go on. To replace a key, create the new one and deploy it, save what you need from sandboxes the old key started, then revoke the old one. Revoking stops those sandboxes, and the new key may not be able to start them again.
+Use one key per app or environment. You can revoke one under [API keys](https://id.tangle.tools/app/keys): it stops working, and the others go on. To replace a key, you make a new one and revoke the old one.
+
+Sandboxes started with the old key stop when you revoke it, usually within a few minutes, and programs running in them end. The new key can't start them again. The person who made them can, signed in at [sandbox.tangle.tools](https://sandbox.tangle.tools).
+
+That doesn't work for a sandbox that a team's key started or that has its own spending limit (`maxSpendUsd`). Save what you need from those before you revoke the key. That includes ones that are already stopped: start them first.
+
+If a key leaked, revoke it at once. Otherwise:
+
+1. Create the new key and deploy it.
+2. Save what you need from sandboxes that can't be started again.
+3. Let the others finish their work, or stop them.
+4. Revoke the old key.
+
+If you set `deleteAfterStoppedSeconds`, a sandbox and its files are deleted that long after it stops.
 
 ## Let an agent use a customer's account elsewhere
 
