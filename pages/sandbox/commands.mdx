@@ -413,20 +413,29 @@ with Sandbox(
 
 `run_code` also returns `results`, with the same types as in TypeScript: `text`, `json`, `image`, `html`, `dataframe` and `error`. A matplotlib figure arrives as an `image` whose `data` is the PNG in base64, so you can save a chart without a file in the sandbox:
 
-{/* sandbox-proof: skip Uses the box created in the preceding example, with matplotlib installed in it */}
+{/* sandbox-proof: run */}
 
 ```python
 import base64
 from pathlib import Path
 
-run = box.run_code("python", """
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create()
+    try:
+        run = box.run_code("python", """
 import matplotlib.pyplot as plt
 plt.bar(["acme", "globex"], [1500, 950])
 plt.show()
 """)
-for number, part in enumerate(run.results):
-    if part["type"] == "image":
-        Path(f"chart-{number}.{part['format']}").write_bytes(base64.b64decode(part["data"]))
+        if run.exit_code != 0:
+            raise RuntimeError(run.stderr)
+        for number, part in enumerate(run.results):
+            if part["type"] == "image":
+                Path(f"chart-{number}.{part['format']}").write_bytes(base64.b64decode(part["data"]))
+    finally:
+        box.delete()
 ```
 
 For a command that keeps running, `box.process.spawn(command)` returns at once. Read it with `logs()`, `wait()` and `kill()`; see [Stream a process's output](/sandbox/streaming#stream-a-processs-output). `box.process.spawn_exact(executable, args)` runs an argument list without a shell.

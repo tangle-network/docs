@@ -40,8 +40,10 @@ export function declarations(pkg) {
   function own(nodes, file, from) {
     return nodes.flatMap((m) => {
       if (m.modifiers?.some((x) => [K.PrivateKeyword, K.ProtectedKeyword, K.StaticKeyword].includes(x.kind)) || !m.name || m.name.kind !== K.Identifier) return [];
-      const method = m.kind === K.MethodDeclaration || m.kind === K.MethodSignature || m.type?.kind === K.FunctionType;
-      const head = m.type?.kind === K.FunctionType ? m.type : m;
+      const declared = m.kind === K.MethodDeclaration || m.kind === K.MethodSignature;
+      // A property holding a function reads like a method. A method that returns a function keeps its own signature.
+      const holds = !declared && m.type?.kind === K.FunctionType;
+      const method = declared || holds, head = holds ? m.type : m;
       const params = method ? head.parameters.map((p) => brief(p, file)) : null;
       return [{ name: m.name.text, method, optional: Boolean(m.questionToken), params, type: head.type ? brief(head.type, file) : 'unknown', doc: docOf(m), from, at: `${file.fileName}:${file.getLineAndCharacterOfPosition(m.getStart(file)).line + 1}` }];
     });
