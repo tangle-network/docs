@@ -167,6 +167,8 @@ From the CLI, `tangle sandbox create --allow-domain <hosts...>` sets `strict` wi
 
 `includeImplicitDomains: true` merges the built-in list into a strict policy. That list includes `github.com`, `gist.github.com` and `gitlab.com`, which makes any public repository readable and a gist an allowed destination, so keep it to trusted development sandboxes.
 
+Naming `id.tangle.tools` or `router.tangle.tools` in `allowDomains` opens nothing more: they keep the methods and paths that every sandbox can use. `update()` returns such entries in `egressScopedAllowDomains`.
+
 The number of `allowDomains` entries is capped; see [Limits](/sandbox/limits).
 
 ### Private addresses
@@ -184,6 +186,12 @@ await box.egress.update({
   ],
 });
 ```
+
+A policy can name private ranges on up to 32 domains, with 128 ranges in all. Over that, the change is refused with `UNSUPPORTED_EGRESS_POLICY`.
+
+### Preview links from inside
+
+A [preview link](/sandbox/ports-previews) works from outside the sandbox only. Code inside gets a refusal for its own link, so it should call `http://localhost:<port>` instead.
 
 ## Change the policy while the sandbox runs
 
@@ -287,7 +295,9 @@ A refused request gets a `403` whose JSON body names the cause:
 {"code":"EGRESS_DOMAIN_NOT_ALLOWED","host":"github.com","policy":"allowlist","nextStep":"Add github.com to egressPolicy.allowDomains"}
 ```
 
-`policy` is the rule that refused it: `allowlist`, `secrets` for a credential the proxy would not hand over, or `sandbox-owner` for a Tangle key of an account other than the sandbox's owner. `box.egress.denials()` lists every refused host, newest first, with how often. This program starts with nothing allowed, runs the build, opens the hosts it was refused, and tries again until the build works. Use it with a build you trust, and read the list before you put it in your code:
+`policy` is the rule that refused it: `allowlist`, `secrets` for a credential the proxy would not hand over, or `sandbox-owner` for a Tangle key of an account other than the sandbox's owner. `box.egress.denials()` lists every refused host, newest first, with how often. This program starts with nothing allowed, runs the build, opens the hosts it was refused, and tries again until the build works.
+
+It opens every refused host by itself, so run it only for a build you trust, in a sandbox without secrets, and read the list before you use it anywhere. With code you don't trust, the list would grow by whatever that code wants to reach.
 
 {/* sandbox-proof: run */}
 

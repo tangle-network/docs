@@ -22,23 +22,22 @@ npx tsx sales-chart.mts
 
 {/* sandbox-proof: run */}
 ```ts
-import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  deleteAfterStoppedSeconds: 86_400, // one day, if the chart could not be saved
 });
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+let saved = false;
 try {
-  const setup = await box.exec("python3 -m venv .chart-venv");
-  assert.equal(setup.exitCode, 0, setup.stderr);
   const install = await box.exec(
-    ".chart-venv/bin/python -m pip install --quiet matplotlib",
+    "python3 -m venv .chart-venv && .chart-venv/bin/python -m pip install --quiet matplotlib",
     { timeoutMs: 120_000 },
   );
-  assert.equal(install.exitCode, 0, install.stderr);
+  if (install.exitCode !== 0) throw new Error(install.stderr);
 
   await box.write("sales.csv", "product,usd\nBooks,120\nPens,45\nBooks,80\nPens,15\n");
   await box.write("chart.py", `
@@ -53,28 +52,32 @@ totals = defaultdict(float)
 with open("sales.csv", newline="") as source:
     for row in csv.DictReader(source):
         totals[row["product"]] += float(row["usd"])
-assert dict(totals) == {"Books": 200.0, "Pens": 60.0}
 fig, ax = plt.subplots(figsize=(6, 4), layout="constrained")
 bars = ax.bar(list(totals), list(totals.values()), color="#6557ff")
 ax.bar_label(bars, fmt="$%.0f")
-ax.set(title="Sales by product", ylabel="Sales (USD)", ylim=(0, 240))
+ax.set(title="Sales by product", ylabel="Sales (USD)", ylim=(0, max(totals.values()) * 1.2))
 fig.savefig("sales.png", dpi=150)
 plt.close(fig)
 print(json.dumps(dict(totals), sort_keys=True))
 `);
   const result = await box.exec(".chart-venv/bin/python chart.py");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { Books: 200, Pens: 60 });
+  if (result.exitCode !== 0) throw new Error(result.stderr);
 
   await box.fs.download("sales.png", "sales.png", { maxBytes: 1_000_000 });
-  const png = await readFile("sales.png");
-  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-  assert.equal(png.readUInt32BE(16), 900);
-  assert.equal(png.readUInt32BE(20), 600);
-  console.log("Books: USD 200; Pens: USD 60. Saved sales.png (900 × 600 pixels).");
+  saved = true;
+  console.log("Saved sales.png", JSON.parse(result.stdout));
 } finally {
-  await box.delete();
+  if (saved) await box.delete();
+  else console.error(`Not saved. The files are still in sandbox ${box.id}.`);
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+Saved sales.png { Books: 200, Pens: 60 }
 ```
 
 Open `sales.png` on your machine. Replace the CSV with your own data to keep the

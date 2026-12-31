@@ -30,6 +30,56 @@ If compute would exceed the cap, the sandbox stops with its files intact.
 For `budget_exhausted`, [raise the cap](/sandbox/cli/sandboxes#tangle-sandbox-spend-cap)
 before resuming. For `insufficient_balance`, [add credit](https://id.tangle.tools/app/billing).
 
+### Raise the limit of a stopped sandbox
+
+A sandbox that stopped at its limit goes on after you raise it. The sandbox must be stopped, and the new limit must be more than it has already spent:
+
+<Tabs items={["TypeScript", "CLI", "REST"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Takes the id of a sandbox that stopped at its limit */}
+
+```ts filename="raise.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.get(process.argv[2]);
+if (!box) throw new Error("There is no sandbox with this id");
+
+const { spentUsd } = await box.getSpendCap();
+if (spentUsd === null) throw new Error("The amount spent can't be read right now; try again");
+const cap = await box.setSpendCap(spentUsd + 1); // one more dollar
+await box.resume();
+console.log(box.status, "with", cap.remainingUsd, "USD left");
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle sandbox spend-cap my-project --set 2
+tangle sandbox resume my-project
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
+
+```bash
+curl -sS -X PUT "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/spend-cap" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"maxSpendUsd": 2}'
+```
+
+</Tabs.Tab>
+</Tabs>
+
+The Python SDK reads the limit but can't change it; use the REST call there.
+
 ### Check a ten-cent limit
 
 [Install your client and set `TANGLE_API_KEY`](/sandbox/quickstart).
@@ -193,6 +243,94 @@ console.table(rows);
 
 `box.egress.usage()` also returns `accountBytes` and `accountIncludedBytes`: what your whole account sent this month, and how much of it your plan includes.
 
+### See what each of your customers used
+
+Tag each sandbox with the customer it works for. Then one call tells you how much compute each customer used:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip The release runner grants no account usage breakdown */}
+
+```ts filename="per-customer.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ tags: { customer: "acme" }, agent: false, maxSpendUsd: 0.1 });
+try {
+  await box.exec("python3 -c 'print(sum(range(10_000_000)))'");
+} finally {
+  await box.delete();
+}
+
+const { breakdown } = await client.usage({ groupBy: "tag:customer", granularity: "day" });
+const seconds = new Map<string, number>();
+for (const row of breakdown?.rows ?? []) {
+  const customer = row.tagValue ?? "(no tag)";
+  seconds.set(customer, (seconds.get(customer) ?? 0) + row.computeSeconds);
+}
+for (const [customer, used] of seconds) console.log(customer, Math.round(used), "seconds");
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip The release runner grants no account usage breakdown */}
+
+```python filename="per_customer.py"
+from collections import Counter
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(tags={"customer": "acme"}, agent=False, max_spend_usd=0.1)
+    try:
+        box.exec("python3 -c 'print(sum(range(10_000_000)))'")
+    finally:
+        box.delete()
+
+    seconds = Counter()
+    for row in client.usage(group_by="tag:customer", granularity="day").breakdown.rows:
+        seconds[row.tag_value or "(no tag)"] += row.compute_seconds
+    for customer, used in seconds.items():
+        print(customer, round(used), "seconds")
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle usage tag my-project customer=acme
+tangle usage --group-by tag:customer --granularity day
+```
+
+</Tabs.Tab>
+</Tabs>
+
+The SDK programs print something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+acme 5120 seconds
+globex 860 seconds
+(no tag) 41 seconds
+```
+
+To tag a sandbox you already have, call `client.setUsageTags(box.id, { customer: "acme" })`. It replaces the tags, and they count for the sandbox's whole history. A sandbox can have 20 tags: keys of 1 to 64 letters, digits or `. _ : -`, values of up to 256 characters.
+
+| Option | Values |
+|---|---|
+| `groupBy` | `sandbox` (default), `tag:<key>` for one row per value, or `total`. |
+| `granularity` | `hour` (default, for up to 31 days) or `day` (up to 366 days). |
+| `since`, `until` | The period. Default: the last 24 hours, or the last 30 days with `day`. |
+| `tags` | Count only sandboxes that have all of these tags. |
+
+Each row also has `start`, `end` and `costUsd`. The last minute of a sandbox that is still running can be missing until the next read. GPU leases and egress are not in these rows.
+
+One answer holds at most 10,000 rows, and you can ask 30 times a minute. When a period is too large, the call fails with `INVALID_REQUEST`: use `day`, a shorter period or `tags`.
+
 ## What you pay for
 
 | Charge | When it is billed | Where to read the rate |
@@ -320,6 +458,8 @@ try {
 
 `costUsd` is model spend only, not compute. It is `undefined` when another turn on the same sandbox overlapped this one, or when the SDK cannot read your account's ledger.
 The SDK reads the ledger without extra setup when `baseUrl` is `https://sandbox.tangle.tools`.
+
+The same result has the sandbox's share of the turn: `computeMs` is how long the turn ran, and `computeCostUsd` is the compute for that time (`compute_ms` and `compute_cost_usd` in Python). `box.streamPrompt()` sends both in a last `compute.cost` event when you pass `meterCompute: true`. They are missing when the API couldn't measure the turn, for example after you rejoined a stream.
 
 With your own [Claude](/sandbox/cloud-agents-claude-code) or [ChatGPT](/sandbox/cloud-agents-codex) plan, model use goes to that plan and is not charged to your Tangle credit.
 

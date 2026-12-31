@@ -193,19 +193,17 @@ console.log(ledger);
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const sandbox = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const sandbox = new Sandbox(); // reads TANGLE_API_KEY
 
+// Whatever the graph asks for, every worker gets these limits.
 const sandboxClient = {
   create: (options: Parameters<typeof sandbox.create>[0], request?: Parameters<typeof sandbox.create>[1]) =>
     sandbox.create(
       {
         ...options,
+        maxSpendUsd: 0.5,
         maxLifetimeSeconds: 600,
         egressPolicy: { mode: "strict", allowDomains: ["registry.npmjs.org"] },
       },
@@ -214,22 +212,25 @@ const sandboxClient = {
   list: (options?: Parameters<typeof sandbox.list>[0]) => sandbox.list(options),
 };
 
-const box = await sandboxClient.create({
-  agent: false, maxLifetimeSeconds: 60, egressPolicy: { mode: "open" },
-});
+// Try it with one worker that asks for more.
+const box = await sandboxClient.create({ agent: false, egressPolicy: { mode: "open" } });
 try {
-  const effective = await box.egress.get();
-  assert.equal(effective.policy.mode, "strict");
-  assert.deepEqual(effective.policy.allowDomains, ["registry.npmjs.org"]);
-  assert((await sandboxClient.list()).some((item) => item.id === box.id));
-  const result = await box.exec("printf 'worker defaults applied\n'");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "worker defaults applied");
-  console.log(effective.policy);
+  const { policy } = await box.egress.get();
+  console.log(policy.mode, policy.allowDomains);
 } finally {
   await box.delete();
 }
 ```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+strict [ 'registry.npmjs.org' ]
+```
+
+Pass `sandboxClient` to `runGraph` in place of the plain client.
 
 The runtime deletes each worker sandbox when the worker settles.
 

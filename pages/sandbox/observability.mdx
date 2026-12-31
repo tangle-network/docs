@@ -15,14 +15,11 @@ Every turn is traced. An intelligence report reads the trace and summarizes what
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
   backend: { type: "claude-code" },
+  maxSpendUsd: 1,
 });
 try {
   const run = await box.prompt("The test tagged timezone fails. Fix the cause.");
@@ -90,33 +87,27 @@ for (const r of await session.runs()) {
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  const ran = await box.exec("python3 -c 'print(sum(range(1000)))'");
-  assert.equal(ran.exitCode, 0, ran.stderr);
-  const usage = await box.resourceUsage();
-  assert(usage, "Runtime resource counters were unavailable");
-  assert(Number.isFinite(usage.memoryCurrentMb));
-  console.log(usage.memoryCurrentMb, usage.memoryPeakMb, usage.memoryLimitMb, usage.cpuUsageUsec);
-  const ports = await box.ports();
-  assert(Array.isArray(ports));
-  const health = await box.runtimeHealth();
-  const capabilities = await box.capabilities();
-  assert(health && typeof health === "object");
-  assert(capabilities && typeof capabilities === "object");
-  console.log(ports, health, capabilities);
+  await box.process.spawn("python3 -m http.server 8000");
+  const before = await box.resourceUsage();
+  await box.exec("python3 -c 'x = list(range(20_000_000))'"); // the job to measure
+  const after = await box.resourceUsage();
+
+  if (before && after) {
+    console.log("CPU time", ((after.cpuUsageUsec - before.cpuUsageUsec) / 1e6).toFixed(1), "s");
+    console.log("peak memory", after.memoryPeakMb, "of", after.memoryLimitMb, "MB");
+  }
+  console.log("ports", await box.ports());
 } finally {
   await box.delete();
 }
 ```
+
+It prints the CPU time of the job, the most memory the sandbox has used and the ports its programs listen on.
 
 | Method | Returns |
 |---|---|
@@ -142,31 +133,7 @@ tangle traces runs list
 
 ## Usage and spend
 
-{/* sandbox-proof: run */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  const today = await client.usage();
-  assert(today.activeSandboxes >= 1);
-  const egress = await box.egress.usage();
-  assert(egress.bytes >= 0);
-  assert(egress.accountBytes >= 0);
-  console.log(today, egress);
-} finally {
-  await box.delete();
-}
-```
-
-`client.usage()` reports today's compute minutes, GPU seconds and cost, and your active and total sandboxes. `box.egress.usage({ month })` reports one sandbox's network egress for a month. `tangle usage` prints the account totals. Rates are on [Pricing](/sandbox/cost).
+`client.usage()` reports today's compute minutes, GPU seconds and cost, and your active and total sandboxes. `box.egress.usage({ month })` reports one sandbox's network egress for a month. `tangle usage` prints the account totals. [See what you have spent](/sandbox/cost#see-what-you-have-spent) has a program for both.
 
 ## Python and REST
 

@@ -270,6 +270,22 @@ client.connect();
 `sessionId` is your browser's own stable id, kept across reloads; `runtimeSessionId` is the coding-agent session your server authorized for it.
 [Stream output](/sandbox/streaming) covers the event types and what to do with each.
 
+## Get a sandbox's own token over HTTP
+
+A sandbox has a token of its own for its files, commands and terminals. Both SDKs ask for it and use it for you. Over HTTP, ask for it with a header; it comes back as `connection.authToken`:
+
+{/* sandbox-proof: skip curl usage requires the page authentication and resource setup */}
+
+```bash
+curl -sS "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "X-Tangle-Include: runtime-bearer" | jq -r .connection.authToken
+```
+
+Only a caller who may change the sandbox gets it. A team viewer and a read-only key don't.
+
+Treat it like your account key. An answer can hold it even when you didn't ask, so never write a whole sandbox answer to a log.
+
 ## Agents that share a sandbox
 
 `box.agents.start()`, `stop()` and the sandbox lifecycle calls need the account key. Keep them on your server.

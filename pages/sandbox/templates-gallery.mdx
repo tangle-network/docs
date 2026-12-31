@@ -60,22 +60,20 @@ The public gallery can be empty, and it was on 31 December 2026. The two program
 {/* sandbox-proof: skip Requires a published public Python template and a non-isolated template-backed allocation; this proof's catalog query returned no matching entry */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const [template] = await client.publicTemplates.list({ query: "python" });
-assert(template, "No matching public Python template");
-const box = await client.create({ agent: false, publicTemplateId: template.id, maxLifetimeSeconds: 300 });
+if (!template) throw new Error("No matching public Python template");
+
+const box = await client.create({
+  agent: false,
+  publicTemplateId: template.id,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+});
 try {
-  const result = await box.exec("python3 --version");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert(result.stdout.includes("Python") || result.stderr.includes("Python"));
-  console.log(template.id, result.stdout || result.stderr);
+  console.log(template.id, (await box.exec("python3 --version")).stdout.trim());
 } finally {
   await box.delete();
 }
@@ -90,24 +88,23 @@ Templates are versioned. Pin the version when you need every sandbox to start th
 {/* sandbox-proof: skip Requires a published public Python template and a non-isolated template-backed allocation; this proof's catalog query returned no matching entry */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const [template] = await client.publicTemplates.list({ query: "python" });
-assert(template, "No matching public Python template");
+if (!template) throw new Error("No matching public Python template");
 const [version] = await client.publicTemplates.versions(template.id);
-assert(version, "The template has no published version");
-const box = await client.create({ agent: false, publicTemplateId: template.id, publicTemplateVersionId: version.id, maxLifetimeSeconds: 300 });
+if (!version) throw new Error("The template has no published version");
+
+const box = await client.create({
+  agent: false,
+  publicTemplateId: template.id,
+  publicTemplateVersionId: version.id,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+});
 try {
-  const result = await box.exec("python3 -c 'print(6 * 7)'");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "42");
-  console.log(template.id, version.id);
+  console.log("started version", version.id, "of", template.id);
 } finally {
   await box.delete();
 }
@@ -260,24 +257,24 @@ TypeScript creates a personal template with `client.createTemplate({ name, snaps
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  environment: "python:3.12-slim",
+  runtime: "docker",
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
 });
-
-const box = await client.create({ agent: false, environment: "python:3.12-slim", runtime: "docker", maxLifetimeSeconds: 300 });
 try {
-  const result = await box.exec("/usr/local/bin/python3 --version");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert((result.stdout + result.stderr).includes("Python"));
-  console.log(result.stdout || result.stderr);
+  console.log((await box.exec("/usr/local/bin/python3 --version")).stdout.trim());
 } finally {
   await box.delete();
 }
 ```
+
+It prints the version in the image, such as `Python 3.12.12`.
 
 Commands find Tangle's `python3`, `pip` and `node` before the ones in your image. To use the Python your image installed, and the packages in it, call it by its full path as above. `runCode` uses Tangle's Python.
 

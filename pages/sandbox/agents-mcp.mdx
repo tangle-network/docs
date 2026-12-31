@@ -102,35 +102,48 @@ over HTTPS. Create it with `capabilities: ["computer_use"]`, or turn on
 [dashboard](https://sandbox.tangle.tools/dashboard). The desktop needs an image
 that includes it.
 
-This program checks the endpoint's URL, token scope, expiry and client
-configuration. It deletes the sandbox when the check finishes.
+This program starts a desktop and writes the configuration for your MCP client
+to `mcp.json`. It keeps the sandbox running until you press Enter, then deletes it.
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Waits for a person to press Enter */}
 
 ```ts
-import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  capabilities: ["computer_use"],
+  resources: { memoryMB: 4096 },
+  maxSpendUsd: 0.25,
+  maxLifetimeSeconds: 3600,
+  deleteAfterStoppedSeconds: 3600,
 });
-
-const box = await client.create({ agent: false, capabilities: ["computer_use"], resources: { memoryMB: 4096 }, maxLifetimeSeconds: 300 });
 try {
-  const endpoint = await box.getMcpEndpoint({ capabilities: ["computer_use"], ttlMinutes: 5 });
-  assert(endpoint.url.startsWith("https://"));
-  assert(endpoint.authToken.length > 0);
-  assert(endpoint.capabilities.includes("computer_use"));
-  assert(Date.parse(endpoint.expiresAt) > Date.now());
-  const server = endpoint.config.mcpServers[endpoint.serverName];
-  assert(server, "The MCP configuration did not include its server entry");
-  assert.equal(server.url, endpoint.url);
-  assert.equal(server.headers.Authorization, `Bearer ${endpoint.authToken}`);
-  console.log("Validated hosted MCP endpoint configuration");
+  const endpoint = await box.getMcpEndpoint({ capabilities: ["computer_use"], ttlMinutes: 60 });
+  // The file holds a token, so only you may read it.
+  await writeFile("mcp.json", JSON.stringify(endpoint.config, null, 2), { mode: 0o600 });
+  console.log("Wrote mcp.json for", Object.keys(endpoint.config.mcpServers).join(", "));
+  console.log("The token works until", endpoint.expiresAt);
+
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  await terminal.question("Press Enter to delete the sandbox. ");
+  terminal.close();
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+Wrote mcp.json for tangle-sandbox
+The token works until 2026-12-31T10:00:00.000Z
+Press Enter to delete the sandbox.
 ```
 
 `endpoint.config` is a standard `mcpServers` block with an HTTP entry: the

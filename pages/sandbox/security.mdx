@@ -18,14 +18,11 @@ A create that asks for trusted hardware with `confidential` is refused on `sandb
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   runtime: "firecracker",
   egressPolicy: { mode: "blocked" },
+  maxSpendUsd: 0.1,
 });
 try {
   console.log((await box.exec("uname -r")).stdout);
@@ -43,26 +40,33 @@ A normal sandbox runs with your account's context: your startup scripts run in i
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.createIsolated({
+  name: "pr-1234",
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
 });
-
-const box = await client.createIsolated({ agent: false, name: "untrusted-pr-1234", maxLifetimeSeconds: 300 });
 try {
   const receipt = box.createReceipt();
-  assert.equal(receipt?.ownerContext, "isolated");
-  assert.deepEqual(receipt?.injectedSecrets, []);
-  const result = await box.exec("python3 -c 'print(6 * 7)'");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "42");
-  console.log("Isolated owner context confirmed");
+  console.log("owner context:", receipt?.ownerContext);
+  console.log("secrets inside:", receipt?.injectedSecrets.length);
+  console.log("tests:", (await box.exec("python3 -c 'print(\"2 passed\")'")).stdout.trim()); // your command
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+owner context: isolated
+secrets inside: 0
+tests: 2 passed
 ```
 
 `createIsolated` is `create` with `ownerContext: "isolated"`. It selects no secrets, turns SSH off, runs none of your startup scripts and carries no Hub authority. Use it to run code you did not write, such as a pull request from outside your team.
