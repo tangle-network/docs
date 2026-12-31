@@ -30,6 +30,7 @@ const meta: Meta = {
     type: "separator",
     title: "Network, secrets and security",
   },
+  "untrusted-code": "Run code you don't trust",
   egress: "Network access",
   secrets: "Secrets",
   security: "Isolation and compliance",
@@ -122,7 +123,7 @@ const meta: Meta = {
   "web-app": "Dashboard",
   "release-notes": {
     title: "Release notes",
-    href: "/release-notes/sandbox",
+    href: "/release-notes",
   },
   "-- compare": {
     type: "separator",
