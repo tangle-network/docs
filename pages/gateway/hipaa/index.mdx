@@ -1,38 +1,33 @@
 ---
 title: HIPAA on Tangle
-description: Patient data is not allowed on Tangle today. What HIPAA enrollment does now, and what is still open.
+description: Tangle does not offer HIPAA use today. What HIPAA enrollment does and does not do.
 ---
 
 # HIPAA on Tangle
 
 **Do not put patient data (PHI) in a Tangle sandbox or send it through Tangle Router today.** This holds whether or not you have enrolled.
 
-Tangle is building toward use by apps that handle protected health information (PHI). This section says what enrollment does today and what is still open.
+Tangle does not offer HIPAA use today. This section says what enrollment does and does not do.
 
 ## Current readiness status
 
 **Tangle does not claim HIPAA compliance today, and you should not either.** There is no official HIPAA certification for any vendor — compliance is a property of your own program, not a badge a platform can grant. What Tangle provides is a set of technical protections (described below) and an enrollment flow.
 
-The launch program is still in progress:
-
-- Business Associate Agreement (BAA) execution and the infrastructure launch requirements (vendor agreements, placement, retention, and recovery controls) are not yet closed.
-- PHI workloads remain **unavailable on the shared fleet** until those requirements close. Enrolling is a protection declaration — it is not deployment approval, not a compliant hosting environment, and not a promise of automatic zero-retention inference.
-
-Use "HIPAA-Ready" when describing this state — never "HIPAA compliant."
+Enrolling is a protection declaration — it is not deployment approval, not a compliant hosting environment, and not a promise of automatic zero-retention inference.
 
 ## The one-toggle model
 
 HIPAA protection is deliberately one decision, made once:
 
 1. **Dashboard.** The app owner (or team owner) opens the HIPAA enrollment flow for the app or team.
-2. **BAA click-through.** The flow serves the approved BAA document URL and version. The owner reads the document and accepts that exact version. Accepting it records your choice and cannot be undone. It does not allow patient data on Tangle today.
+2. **BAA click-through.** The flow serves the approved Business Associate Agreement (BAA) document URL and version. The owner reads the document and accepts that exact version. Accepting it records your choice and cannot be undone. It does not allow patient data on Tangle today.
 3. **Server-side fan-out.** Platform records the acceptance in one append-only record and signs the resulting compliance claim into the lineage of keys minted for that app or team. Downstream products enforce from that verified claim — there is no client-side setting to copy, sync, or keep consistent.
 
 The acceptance record is the permanent protection latch. It stores the document URL, version, accepting user, and timestamp. Concurrent retries return the same acceptance, and a request to clear it returns `409 COMPLIANCE_LATCHED`. Removing enrollment configuration never clears an existing protection.
 
 ## What the toggle enforces
 
-- **No model calls through Router.** Router answers a model call from an enrolled app's or team's key with `503 phi_provider_coverage_unverified` and sends nothing to a provider, your own provider key included. This stays so until agreements with the model providers are confirmed.
+- **No model calls through Router.** Router answers a model call from an enrolled app's or team's key with `503 phi_provider_coverage_unverified` and sends nothing to a provider, your own provider key included.
 - **No capture.** Claimed sandboxes pin run-session capture exclusion, metadata-only telemetry, and Sentry environment withholding. See [Sandbox compliance pinning](/gateway/hipaa/sandbox-pinning).
 - **Pinned sandboxes.** New sandboxes created under a claimed key are pinned with origin and compliance labels at creation time by the orchestrator — not by caller-supplied flags.
 - **Non-downgradable latch.** The acceptance record is append-only. A claimed lineage cannot silently lose its protections, and a cached positive claim stays safe to reuse because the declaration cannot be cleared.
@@ -44,7 +39,7 @@ Tangle's Sandbox and Router products run a multi-tenant shared fleet. Enrollment
 - Existing sandboxes, retained files, and historical logs are not modified. Their migration and retention require a separate approved procedure.
 - Some creation paths cannot preserve the verified claim and refuse claimed workloads outright. See [Calls that refuse a pinned workload](/gateway/hipaa/sandbox-pinning#calls-that-refuse-a-pinned-workload).
 
-Until the launch requirements close, treat the shared fleet as out of bounds for PHI regardless of enrollment state.
+Treat the shared fleet as out of bounds for PHI, whether or not you have enrolled.
 
 ## What enrollment is not
 
