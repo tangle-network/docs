@@ -22,6 +22,7 @@ const meta: Meta = {
   git: "Git",
   "ports-previews": "Ports and preview links",
   terminals: "Shells and terminals",
+  volumes: "Volumes",
   snapshots: "Snapshots and forks",
   "templates-gallery": "Templates and images",
   "startup-scripts": "Startup scripts",
