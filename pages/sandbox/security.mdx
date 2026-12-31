@@ -51,22 +51,12 @@ const box = await client.createIsolated({
 });
 try {
   const receipt = box.createReceipt();
-  console.log("owner context:", receipt?.ownerContext);
-  console.log("secrets inside:", receipt?.injectedSecrets.length);
+  console.log("owner context:", receipt?.ownerContext); // isolated
+  console.log("secrets inside:", receipt?.injectedSecrets.length); // 0
   console.log("tests:", (await box.exec("python3 -c 'print(\"2 passed\")'")).stdout.trim()); // your command
 } finally {
   await box.delete();
 }
-```
-
-It prints something like:
-
-{/* sandbox-proof: skip Example output */}
-
-```text
-owner context: isolated
-secrets inside: 0
-tests: 2 passed
 ```
 
 `createIsolated` is `create` with `ownerContext: "isolated"`. It selects no secrets, turns SSH off, runs none of your startup scripts and carries no Hub authority. Use it to run code you did not write, such as a pull request from outside your team.
