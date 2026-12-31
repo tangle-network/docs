@@ -262,10 +262,15 @@ reconnects with the same ids and its `Last-Event-ID`. The complete Worker and
 its authentication module are in
 [product examples](/sandbox/examples/products#chat-from-a-cloudflare-worker).
 
-The example derives a new session for each turn, so a new turn never collides
-with a run in flight. To keep the agent's context across turns, derive the
-session from the user and the conversation only, and send each turn after the
-previous one finishes.
+Give each user their own sandbox with [`client.instances`](/sandbox/instances):
+agents in one sandbox can read [each other's files](/sandbox/concepts#the-security-boundary).
+Derive the session from the user and the conversation, not from the turn, and
+send each turn after the previous one finishes. The complete Worker does neither
+yet: it uses one sandbox for everyone and a new session for each turn, so the
+agent forgets the last message.
+
+Without `Last-Event-ID` the stream starts with the events that come next, so a
+browser can miss the first events of an answer.
 
 ## Next
 

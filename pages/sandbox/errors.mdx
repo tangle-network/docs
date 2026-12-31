@@ -1,6 +1,6 @@
 ---
 title: Error codes and how to fix them
-description: Every Tangle Sandbox error code with its HTTP status, what it means, whether to retry, and the fix, for TypeScript, Python, CLI and REST callers.
+description: Tangle Sandbox error codes with their HTTP status, what each means, whether to retry, and the fix, for TypeScript, Python, CLI and REST callers.
 ---
 
 import { Callout, Tabs } from "nextra/components";
@@ -8,7 +8,7 @@ import { Callout, Tabs } from "nextra/components";
 # Error codes and how to fix them
 
 Every failed call carries a code. Branch on the code, not on the message or an error class.
-This page shows where the code appears in each client, which errors to retry, and what every code means.
+This page shows where the code appears in each client, which errors to retry, and what the codes mean. If a code is not listed here, follow the `nextStep` in the error itself.
 
 ## Read the code in your client
 
@@ -207,7 +207,7 @@ curl -s https://sandbox.tangle.tools/v1/sandboxes \
 - **`COMPLIANCE_NOT_ENTITLED` (403).** The create asked for `compliance: { hipaa: true }` and the key has no HIPAA entitlement.
 - **`COMPLIANCE_CAPACITY_UNAVAILABLE`, `COMPLIANCE_CELL_UNAVAILABLE` (503).** No HIPAA capacity can take the sandbox now, and it is never placed anywhere else. Retry the first after `Retry-After`; retry the second later, and contact support if it persists.
 - **`CHILDREN_EXIST` (409) on delete.** The sandbox has live branches. Delete them first, or delete the whole family with `DELETE /v1/sandboxes/{id}?cascade=true` or `client.deleteMatching(filter, { cascade: true })`.
-- **`IMAGE_BUILDS_DISABLED` (403) on `POST /v1/images`.** The hosted service does not build images. Start from an environment or a pushed image reference; see [Templates and images](/sandbox/templates-gallery).
+- **`IMAGE_BUILDS_DISABLED` (403) on `POST /v1/images`.** The build names no `tag`, or a tag without a registry host. A build pushes to a registry you own, so name the full destination, such as `registry.example.com/team/tools:v1`. See [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 - **`GPU_PROVIDER_NOT_CONFIGURED` (503).** No GPU provider is set up for the service you called. Create the sandbox without a GPU.
 - **`PROFILE_INVALID` (CLI exit 65).** `tangle agent profile validate` or a command that loads an AgentProfile found it invalid. The message names the field.
 
@@ -255,6 +255,8 @@ The SDKs, the CLI and the API share this catalog. **What to do** matches the `ne
 | 409 | `EGRESS_IN_PLACE_RELOAD_UNAVAILABLE` | No | The egress proxy cannot be re-keyed without a restart. | Re-key once no agent turn is streaming, allowing a proxy restart. |
 | 409 | `EGRESS_PROXY_RECOVERY_REQUIRED` | No | The egress proxy lost the credentials it serves. | Recreate the sandbox to rematerialize its egress credentials. |
 | 409 | `EGRESS_PROXY_SECRETS_UNAVAILABLE` | No | The egress proxy rebuild found no value for secrets the box still references. | Send the missing secrets the response names in one retry, or recreate the sandbox. |
+| 409 | `FIRECRACKER_IMAGE_UNAVAILABLE` | No | No host carries the requested Firecracker image. | Choose an image whose runtimes include firecracker in `environments list`, or set runtime: docker. |
+| 409 | `IN_BOX_DOCKER_UNAVAILABLE` | No | Docker inside the sandbox is not available. | Create the sandbox without in-box Docker, or use a host that serves it. |
 | 409 | `IN_PROGRESS` | Yes | Another operation holds this resource. | Wait for that operation to finish, then retry. |
 | 409 | `INVALID_STATE` | No | The resource is in the wrong state for this operation. | Bring it to the state the message names, then retry. |
 | 409 | `KV_KEY_LIMIT` | No | The workflow has reached its KV key cap. | Delete keys the workflow no longer reads, then write again. |
@@ -315,13 +317,11 @@ The SDKs, the CLI and the API share this catalog. **What to do** matches the `ne
 | 503 | `COMPLIANCE_CAPACITY_UNAVAILABLE` | Yes | No verified compliance-scope host can take this sandbox now. | Retry after the Retry-After interval. |
 | 503 | `COMPLIANCE_CELL_UNAVAILABLE` | No | No capacity for the requested compliance placement can take the create, and the sandbox is not placed anywhere else. | Retry later; contact support if it persists, or create without `compliance`. |
 | 503 | `EXECUTION_INTERRUPTED` | Yes | The sandbox runtime restarted during the run, before the run produced a terminal event; the run cannot resume. | Run the turn again. |
-| 503 | `FIRECRACKER_IMAGE_UNAVAILABLE` | No | No host carries the requested Firecracker image. | Choose an image whose runtimes include firecracker in `environments list`, or set runtime: docker. |
 | 503 | `GPU_PROVIDER_NOT_CONFIGURED` | No | No GPU provider is configured for this deployment. | Create the sandbox without a GPU, or ask the operator to configure a provider. |
 | 503 | `HARNESS_RUNTIME_UNAVAILABLE` | Yes | The coding agent's local daemon exited before it could serve the session. | Retry after the Retry-After interval; the message carries the daemon's reason. |
 | 503 | `HOST_AGENT_RESTARTING` | Yes | The sandbox's host agent is inside a planned restart and this request reached nothing; the sandbox and its files remain. | Resend it, whatever its method, after the Retry-After interval until the body's retryUntil. |
 | 503 | `HOST_PRESSURE` | Yes | The host was too busy to create the sandbox and created nothing. | Retry after the Retry-After interval. |
 | 503 | `HOST_UNAVAILABLE` | Yes | The host did not answer; the sandbox and its files remain. | Retry after the Retry-After interval. |
-| 503 | `IN_BOX_DOCKER_UNAVAILABLE` | Yes | Docker inside the sandbox is not available. | Retry, or create the sandbox with in-box Docker enabled. |
 | 503 | `MESSAGE_RETRIEVAL_UNAVAILABLE` | Yes | Message storage did not answer. | Retry after the Retry-After interval. |
 | 503 | `NETWORK_ERROR` | Yes | The request did not reach the platform, or its answer was lost. | Check connectivity, then retry; a keyed create joins its earlier attempt. |
 | 503 | `NO_IP` | Yes | The sandbox has no network address. | Retry after the Retry-After interval. |
@@ -358,7 +358,7 @@ These codes come from specific routes. The SDKs map each to the nearest catalog 
 | 402 | `ACCELERATOR_REQUIRES_PAID_PLAN` | GPU sandboxes need a paid plan with usage billing. | Change plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
 | 402 | `INSUFFICIENT_BALANCE` | The account owes money or has no balance. | Add credit at [id.tangle.tools](https://id.tangle.tools/app/billing). |
 | 402 | `SUBSCRIPTION_INACTIVE` | The account has no active subscription. | Choose a plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
-| 403 | `IMAGE_BUILDS_DISABLED` | The hosted service does not build images through the API. | Use an environment or a pushed image reference. |
+| 403 | `IMAGE_BUILDS_DISABLED` | The image build names no `tag`, or a tag without a registry host. | Set `tag` to a repository in a registry you own; see [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile). |
 | 403 | `TIER_REQUIRED` | A startup script with `runAsRoot` needs a Pro or Enterprise plan. | Remove `runAsRoot` or change plan. |
 | 404 | `PUBLIC_TEMPLATE_NOT_FOUND` | The public template does not exist. | Check the id or slug with `GET /v1/public-templates`. |
 | 404 | `TEMPLATE_NOT_FOUND` | The template does not exist or belongs to another account. | Check the id with `GET /v1/templates`. |

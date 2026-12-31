@@ -43,7 +43,7 @@ const meta: Meta = {
   sessions: "Sessions",
   "cloud-agents-claude-code": "Claude Code on your Claude plan",
   "cloud-agents-codex": "Codex on your ChatGPT plan",
-  "cloud-agents-coding-plans": "GLM, Kimi and MiniMax plans",
+  "cloud-agents-coding-plans": "GLM and MiniMax plans",
   "cloud-agents-profiles": "AgentProfiles",
   connections: "Connections",
   "agents-multiple": "Several agents in one sandbox",
