@@ -7,16 +7,16 @@ const meta: Meta = {
   "how-routing-works": "Providers, backups, time limits",
   "generation-lookup": "What a request did and cost",
   pricing: "Credits and pricing",
-  caching: "Caching",
-  byok: "Your own provider key",
-  "-- data": {
+  caching: "Automatic Caching",
+  byok: "Bring Your Own Key",
+  "-- security": {
     type: "separator",
-    title: "Where prompts go",
+    title: "Security & Compliance",
   },
-  zdr: "Zero data retention",
-  "no-train": "No training on prompts",
-  "enterprise-zdr": "Zero retention for a team",
-  "api-compliance": "Which providers qualify",
+  zdr: "Zero Data Retention",
+  "no-train": "Disallow Prompt Training",
+  "enterprise-zdr": "Enterprise ZDR Setup",
+  "api-compliance": "Provider Compliance API",
   guardrails: "Guardrails",
   hipaa: "HIPAA",
   "-- reference": {
@@ -29,8 +29,8 @@ const meta: Meta = {
     type: "separator",
     title: "Move to Router",
   },
-  "migrate-openai": "From OpenAI",
-  "migrate-vercel": "From Vercel AI Gateway",
+  "migrate-openai": "Migrate from OpenAI",
+  "migrate-vercel": "Migrate from Vercel AI Gateway",
 };
 
 export default meta;
