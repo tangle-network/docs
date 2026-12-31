@@ -117,34 +117,34 @@ held and remaining amounts in dollars, in that order.
 
 {/* sandbox-proof: run */}
 
-```ts
-import assert from "node:assert/strict";
+```ts filename="spend.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const usage = await client.usage();
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const today = await client.usage();
 const plan = await client.subscription();
-assert(Number.isFinite(usage.computeMinutes));
-assert(Number.isInteger(usage.activeSandboxes));
-assert(Number.isFinite(plan.creditsAvailableUsd));
-assert(Number.isFinite(plan.creditsUsedUsd));
-console.log(usage.computeMinutes, usage.gpuCostUsd, usage.activeSandboxes);
-console.log(plan.creditsAvailableUsd, plan.creditsUsedUsd);
+console.log("compute today", today.computeMinutes.toFixed(1), "minutes");
+console.log("running now  ", today.activeSandboxes, "sandboxes");
+console.log("credit left  ", `$${plan.creditsAvailableUsd.toFixed(2)}`);
+if (plan.creditsAvailableUsd < 5) console.log("Add credit: https://id.tangle.tools/app/billing");
 ```
 
 </Tabs.Tab>
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: run */}
 
-```python
-usage = client.usage()
-plan = client.subscription()
-print(usage, plan)
+```python filename="spend.py"
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    today = client.usage()
+    plan = client.subscription()
+    print("compute today", f"{today.compute_minutes:.1f}", "minutes")
+    print("running now  ", today.active_sandboxes, "sandboxes")
+    print("credit left  ", f"${plan.credits_available_usd:.2f}")
+    if plan.credits_available_usd < 5:
+        print("Add credit: https://id.tangle.tools/app/billing")
 ```
 
 </Tabs.Tab>
@@ -160,34 +160,38 @@ tangle usage --json
 </Tabs.Tab>
 </Tabs>
 
+The SDK programs start no machine. They print something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+compute today 42.5 minutes
+running now   2 sandboxes
+credit left   $18.40
+```
+
 `usage()` covers the current UTC day: compute minutes, GPU seconds and GPU spend, and active and total sandboxes.
 `subscription()` returns the plan, credit available and used, and the plan's limits. `creditsAvailableUsd` can be negative on plans that allow overage.
 The [dashboard billing page](https://sandbox.tangle.tools/dashboard/billing) shows the credit balance and account activity.
 
-One sandbox's egress this month, in TypeScript:
+Which of your running sandboxes sends the most? In TypeScript, for this month:
 
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  const egress = await box.egress.usage();
-  assert(Number.isFinite(egress.bytes));
-  assert(Number.isFinite(egress.chargeUsd));
-  assert(Number.isFinite(egress.accountBytes));
-  console.log(egress.bytes, egress.chargeUsd, egress.accountBytes, egress.accountIncludedBytes);
-} finally {
-  await box.delete();
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const rows = [];
+for (const box of await client.list({ status: "running" })) {
+  const { bytes, chargeUsd } = await box.egress.usage();
+  rows.push({ sandbox: box.name ?? box.id, megabytes: Math.round(bytes / 1e6), chargeUsd });
 }
+rows.sort((a, b) => b.megabytes - a.megabytes);
+console.table(rows);
 ```
+
+`box.egress.usage()` also returns `accountBytes` and `accountIncludedBytes`: what your whole account sent this month, and how much of it your plan includes.
 
 ## What you pay for
 

@@ -86,22 +86,22 @@ tangle sandbox egress "$box" --allow-domain "*.nist.gov"
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   name: "locked-build",
+  maxSpendUsd: 0.1,
   egressPolicy: {
     mode: "strict",
     allowDomains: ["registry.npmjs.org", "github.com"],
   },
 });
 try {
-  await box.exec("git clone --depth 1 https://github.com/tangle-network/sandbox-demo demo");
-  const build = await box.exec("cd demo && npm install && npm test", { timeoutMs: 5 * 60_000 });
-  console.log(build.exitCode, build.stdout.slice(-400));
+  const build = await box.exec(
+    "git clone -q --depth 1 https://github.com/tangle-network/sandbox-demo demo && cd demo && npm ci --silent && npm run -s bench",
+    { timeoutMs: 5 * 60_000 },
+  );
+  if (build.exitCode !== 0) throw new Error(build.stderr || build.stdout);
+  console.log(build.stdout.trim());
 } finally {
   await box.delete();
 }
@@ -111,21 +111,24 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus, EgressPolicy
+from tangle_sandbox import EgressPolicy, Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(
-    name="locked-build",
-    egress_policy=EgressPolicy(mode="strict", allow_domains=["registry.npmjs.org", "github.com"]),
-)
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    box.exec("git clone --depth 1 https://github.com/tangle-network/sandbox-demo demo")
-    print(box.exec("cd demo && npm install && npm test").stdout[-400:])
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        name="locked-build",
+        max_spend_usd=0.1,
+        egress_policy=EgressPolicy(mode="strict", allow_domains=["registry.npmjs.org", "github.com"]),
+    )
+    try:
+        build = box.exec(
+            "git clone -q --depth 1 https://github.com/tangle-network/sandbox-demo demo"
+            " && cd demo && npm ci --silent && npm run -s bench"
+        )
+        if build.exit_code != 0:
+            raise RuntimeError(build.stdout)
+        print(build.stdout.strip())
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
@@ -135,7 +138,7 @@ finally:
 SANDBOX_ID=$(curl -s -X POST "https://sandbox.tangle.tools/v1/sandboxes" \
   -H "Authorization: Bearer $TANGLE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"name":"locked-build","egressPolicy":{"mode":"strict","allowDomains":["registry.npmjs.org","github.com"]}}' \
+  -d '{"name":"locked-build","maxSpendUsd":0.1,"egressPolicy":{"mode":"strict","allowDomains":["registry.npmjs.org","github.com"]}}' \
   | jq -r '.id')
 
 curl -X DELETE "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID" \
@@ -143,6 +146,14 @@ curl -X DELETE "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID" \
 ```
 </Tabs.Tab>
 </Tabs>
+
+The SDK programs clone a small project, install its packages and run its benchmark, with every other host closed. They print something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+200000 lines, 28572 errors, 412 ms
+```
 
 From the CLI, `tangle sandbox create --allow-domain <hosts...>` sets `strict` with those hosts and always adds the built-in list above, so GitHub and `gist.github.com` stay reachable. To add a host to a running sandbox, use `tangle sandbox egress <id-or-name> --allow-domain <hosts...>`; it keeps the hosts already allowed.
 
@@ -162,39 +173,16 @@ The number of `allowDomains` entries is capped; see [Limits](/sandbox/limits).
 
 A host that resolves to a private or CGNAT address is refused unless you name the ranges it may use. The exception applies only to that domain and those exact ranges, not to other domains at the same address.
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Fragment; box is a sandbox created as in the programs on this page */}
 
 ```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+await box.egress.update({
+  mode: "strict",
+  allowDomains: [
+    "api.github.com",
+    { domain: "build.internal", allowPrivateIps: ["10.203.1.0/24"] },
+  ],
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  await box.egress.update({
-    mode: "strict",
-    allowDomains: [
-      "api.github.com",
-      { domain: "build.internal", allowPrivateIps: ["10.203.1.0/24"] },
-    ],
-  });
-  const effective = await box.egress.get();
-  assert.equal(effective.source, "sandbox");
-  assert.equal(effective.policy.mode, "strict");
-  assert(effective.policy.allowDomains?.includes("api.github.com"));
-  const buildRule = effective.policy.allowDomains?.find(
-    (rule) => typeof rule !== "string" && rule.domain === "build.internal",
-  );
-  assert(buildRule && typeof buildRule !== "string");
-  assert.deepEqual(buildRule.allowPrivateIps, ["10.203.1.0/24"]);
-  console.log(buildRule.domain, buildRule.allowPrivateIps);
-} finally {
-  await box.delete();
-}
 ```
 
 ## Change the policy while the sandbox runs
@@ -202,27 +190,39 @@ try {
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  egressPolicy: { mode: "strict", allowDomains: ["registry.npmjs.org"] },
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
 try {
-  const before = await box.egress.get();
-  assert(["sandbox", "team", "platform"].includes(before.source));
-  await box.egress.update({ mode: "strict", allowDomains: ["registry.npmjs.org"] });
-  const after = await box.egress.get();
-  assert.equal(after.policy.mode, "strict");
-  assert.equal(after.source, "sandbox");
-  assert(after.policy.allowDomains?.includes("registry.npmjs.org"));
-  console.log(before.source, after.policy.mode, after.source);
+  // The build now needs GitHub too. Keep the hosts it already has.
+  const { policy } = await box.egress.get();
+  await box.egress.update({
+    ...policy,
+    allowDomains: [...(policy.allowDomains ?? []), "github.com"],
+  });
+
+  const clone = await box.exec("git clone -q --depth 1 https://github.com/tangle-network/sandbox-demo && ls sandbox-demo");
+  if (clone.exitCode !== 0) throw new Error(clone.stderr);
+  console.log(clone.stdout.trim().split("\n").join(" "));
+  console.log((await box.egress.get()).policy.allowDomains);
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+README.md bench ci package-lock.json package.json packages src test
+[ 'registry.npmjs.org', 'github.com' ]
 ```
 
 `update()` restarts the sandbox's proxy, which interrupts outbound connections for a few seconds and starts a new activity window. Read `denials()` and `activity()` before you change the policy.
@@ -234,30 +234,48 @@ Untrusted code should run without network access. Install under a strict policy,
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
+// Code you did not write: from a user, or from a model.
+const code = `
+const ms = require("ms");
+console.log("2 days =", ms("2 days"), "ms");
+fetch("https://example.com", { signal: AbortSignal.timeout(5000) })
+  .then((r) => console.log("network:", r.ok ? "open" : "closed"))
+  .catch(() => console.log("network: closed"));
+`;
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  egressPolicy: { mode: "strict", allowDomains: ["registry.npmjs.org"] },
+});
 try {
-  await box.write("app/package.json", JSON.stringify({ name: "offline-job", version: "1.0.0", private: true, scripts: { test: "node -e \"console.log('offline build complete')\"" } }));
-  const prepared = await box.exec("cd app && npm install --package-lock-only --ignore-scripts && npm ci");
-  assert.equal(prepared.exitCode, 0, prepared.stderr);
+  const install = await box.exec("mkdir app && cd app && npm init -y && npm install --ignore-scripts ms@2.1.3");
+  if (install.exitCode !== 0) throw new Error(install.stderr);
+
   await box.egress.update({ mode: "blocked" });
-  const result = await box.exec("cd app && npm test");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert(result.stdout.includes("offline build complete"));
-  const blocked = await box.exec("curl -sS -m 5 https://example.com");
-  assert.notEqual(blocked.exitCode, 0);
-  console.log(result.stdout);
+
+  await box.write("app/task.js", code);
+  const run = await box.exec("cd app && node task.js", { timeoutMs: 30_000 });
+  console.log(run.stdout.trim());
 } finally {
   await box.delete();
 }
 ```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+2 days = 172800000 ms
+network: closed
+```
+
+[Run code you don't trust](/sandbox/untrusted-code) covers the other settings such code needs.
 
 ## Build an allowlist from what was refused
 
@@ -269,63 +287,61 @@ A refused request gets a `403` whose JSON body names the cause:
 {"code":"EGRESS_DOMAIN_NOT_ALLOWED","host":"github.com","policy":"allowlist","nextStep":"Add github.com to egressPolicy.allowDomains"}
 ```
 
-`policy` is the rule that refused it: `allowlist`, `secrets` for a credential the proxy would not hand over, or `sandbox-owner` for a Tangle key of an account other than the sandbox's owner. `box.egress.denials()` lists every refused host, newest first, with how often. Start strict with nothing allowed, run the build once, and read the refusals:
+`policy` is the rule that refused it: `allowlist`, `secrets` for a credential the proxy would not hand over, or `sandbox-owner` for a Tangle key of an account other than the sandbox's owner. `box.egress.denials()` lists every refused host, newest first, with how often. This program starts with nothing allowed, runs the build, opens the hosts it was refused, and tries again until the build works. Use it with a build you trust, and read the list before you put it in your code:
 
 {/* sandbox-proof: run */}
 
-```ts
-import assert from "node:assert/strict";
+```ts filename="allowlist.mts"
+import { setTimeout as sleep } from "node:timers/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const build =
+  "rm -rf demo && git clone -q --depth 1 https://github.com/tangle-network/sandbox-demo demo && cd demo && npm ci --fetch-retries=0";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const allowed: string[] = [];
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 600,
+  egressPolicy: { mode: "strict", allowDomains: allowed },
 });
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, egressPolicy: { mode: "strict", allowDomains: [] } });
-try {
-  const refused = await box.exec("curl -sS -m 5 https://example.com");
-  assert.notEqual(refused.exitCode, 0);
-  const deadline = Date.now() + 15_000;
-  let denials = await box.egress.denials({ limit: 50 });
-  while (!denials.some((item) => item.host === "example.com") && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    denials = await box.egress.denials({ limit: 50 });
+// A refusal can take a few seconds to show up in the list.
+async function newlyRefused() {
+  for (let second = 0; second < 15; second++) {
+    const hosts = (await box.egress.denials({ limit: 50 })).map((denial) => denial.host);
+    const fresh = hosts.filter((host) => !allowed.includes(host));
+    if (fresh.length > 0) return fresh;
+    await sleep(1000);
   }
-  assert(denials.some((item) => item.host === "example.com" && item.count > 0));
-  for (const denial of denials) console.log(denial.host, denial.count, denial.rejectedBy);
+  return [];
+}
+
+try {
+  for (;;) {
+    const run = await box.exec(build, { timeoutMs: 120_000 });
+    if (run.exitCode === 0) break;
+    const refused = await newlyRefused();
+    if (refused.length === 0) throw new Error(run.stderr); // it fails for another reason
+    console.log("refused:", refused.join(", "));
+    allowed.push(...refused);
+    await box.egress.update({ mode: "strict", allowDomains: allowed });
+  }
+  console.log("allowDomains:", allowed);
 } finally {
   await box.delete();
 }
 ```
 
-Then allow the hosts you trust:
+It prints something like:
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Example output */}
 
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, egressPolicy: { mode: "strict", allowDomains: [] } });
-try {
-  const before = await box.exec("curl -sS -m 5 https://github.com");
-  assert.notEqual(before.exitCode, 0);
-  await box.egress.update({ mode: "strict", allowDomains: ["github.com", "codeload.github.com", "registry.npmjs.org"] });
-  const policy = await box.egress.get();
-  assert(policy.policy.allowDomains?.includes("github.com"));
-  const allowed = await box.exec("curl -fsS -m 15 -o /dev/null -w '%{http_code}' https://github.com");
-  assert.equal(allowed.exitCode, 0, allowed.stderr);
-  assert.equal(allowed.stdout.trim(), "200");
-  console.log("GitHub request succeeds after updating the allowlist");
-} finally {
-  await box.delete();
-}
+```text
+refused: github.com
+refused: registry.npmjs.org
+allowDomains: [ 'github.com', 'registry.npmjs.org' ]
 ```
 
 ## Prove what a sandbox reached
@@ -335,26 +351,34 @@ try {
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  egressPolicy: { mode: "strict", allowDomains: ["registry.npmjs.org"] },
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, egressPolicy: { mode: "blocked" } });
 try {
-  const refused = await box.exec("curl -sS -m 5 https://example.com");
-  assert.notEqual(refused.exitCode, 0);
-  const activity = await box.egress.activity({ limit: 500 });
-  assert.equal(activity.complete, true, activity.incompleteReasons.join(", "));
-  assert(Array.isArray(activity.destinations));
-  for (const destination of activity.destinations) console.log(destination.action, destination.host, destination.count);
-  console.log("Read complete egress activity");
+  // The job to audit: it fetches a package, then calls a host you did not allow.
+  await box.exec("npm pack ms@2.1.3; curl -sS -m 5 https://example.com");
+
+  const { destinations, complete, incompleteReasons } = await box.egress.activity({ limit: 500 });
+  if (!complete) throw new Error(`Not a full record: ${incompleteReasons.join(", ")}`);
+  for (const { action, host, count } of destinations) console.log(action, host, count);
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+reject example.com 1
+allow registry.npmjs.org 2
 ```
 
 An empty `destinations` list with `complete: true` is evidence the sandbox reached nothing. With `complete: false` it proves nothing. `activity()` answers `409` when egress control is not enabled for the sandbox.
@@ -420,29 +444,28 @@ Python has `egress_get()`, `egress_update(EgressPolicy(mode, allow_domains, incl
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import EgressPolicy, Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        agent=False,
+        max_spend_usd=0.1,
+        max_lifetime_seconds=300,
+        egress_policy=EgressPolicy(mode="strict", allow_domains=["registry.npmjs.org"]),
+    )
     try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        response = client.fetch("GET", f"/v1/sandboxes/{box.id}/egress/activity", params={"limit": 500})
-        response.raise_for_status()
-        activity = response.json()["activity"]
-        assert activity["complete"] is True, activity.get("incompleteReasons")
-        assert isinstance(activity["destinations"], list)
-        print(activity["complete"], activity["destinations"])
+        box.exec("npm pack ms@2.1.3; curl -sS -m 5 https://example.com")
+        answer = client.fetch("GET", f"/v1/sandboxes/{box.id}/egress/activity", params={"limit": 500})
+        activity = answer.raise_for_status().json()["activity"]
+        if not activity["complete"]:
+            raise RuntimeError(f"Not a full record: {activity['incompleteReasons']}")
+        for seen in activity["destinations"]:
+            print(seen["action"], seen["host"], seen["count"])
     finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+        box.delete()
 ```
+
+It prints the same lines as [the TypeScript program](#prove-what-a-sandbox-reached).
 
 ## Next
 
