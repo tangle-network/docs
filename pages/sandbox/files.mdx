@@ -13,12 +13,8 @@ Put files into a sandbox, read results back, move whole directories in and out, 
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create();
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ maxSpendUsd: 0.1 });
 try {
   await box.write("/home/agent/notes/todo.md", "- ship the docs\n");
   console.log(await box.read("/home/agent/notes/todo.md"));
@@ -31,18 +27,15 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create()
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    box.write("/home/agent/notes/todo.md", "- ship the docs\n")
-    print(box.read("/home/agent/notes/todo.md"))
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(max_spend_usd=0.1)
+    try:
+        box.write("/home/agent/notes/todo.md", "- ship the docs\n")
+        print(box.read("/home/agent/notes/todo.md"))
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
@@ -55,115 +48,141 @@ tangle fs cat my-project /home/agent/notes/todo.md
 </Tabs.Tab>
 </Tabs>
 
-`write` creates missing parent directories. `read` and `write` are for UTF-8 text; use `upload`, `uploadData` and `download` for binary files. A relative path resolves from the workspace root.
+`write` creates missing parent directories. `read` and `write` are for UTF-8 text; use `upload`, `uploadData` and `download` for binary files. A relative path resolves from the workspace root. To make a script executable, pass `mode: 0o755` as an option of `write`.
 
 ### Write only when nothing changed underneath you
 
 When an agent and your code may edit the same file, pass a precondition. `ifHash` takes the SHA-256 from your last read or write and refuses the write if the file changed since. `ifAbsent: true` refuses if the file exists.
 
+Two workers edit the same file at the same moment here. The one that comes second is refused, reads the file again and repeats its change, so neither change is lost:
+
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
+import { Sandbox, SandboxError } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+async function editJson(path: string, change: (value: any) => any) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { files: [file] } = await box.fs.readBatch([path]);
+    if (!file) throw new Error(`${path} is missing`);
+    const next = JSON.stringify(change(JSON.parse(file.content)));
+    try {
+      return await box.fs.write(path, next, { ifHash: file.hash });
+    } catch (error) {
+      const changed = error instanceof SandboxError && error.code === "FILE_WRITE_CONFLICT";
+      if (!changed) throw error;
+    }
+  }
+  throw new Error(`${path} keeps changing`);
+}
+
 try {
-  await box.write("config.json", '{"enabled":true}\n', { ifAbsent: true });
-  assert.deepEqual(JSON.parse(await box.read("config.json")), { enabled: true });
-  await box.write("deploy.sh", "#!/bin/sh\necho deploy\n", { mode: 0o755 });
-  const ran = await box.exec("./deploy.sh");
-  assert.equal(ran.exitCode, 0, ran.stderr);
-  assert.equal(ran.stdout.trim(), "deploy");
-  console.log("Created config and executable script");
+  await box.write("config.json", '{"tags":[]}', { ifAbsent: true });
+  await Promise.all([
+    editJson("config.json", (c) => ({ tags: [...c.tags, "reviewed"] })),
+    editJson("config.json", (c) => ({ tags: [...c.tags, "tested"] })),
+  ]);
+  console.log(await box.read("config.json"));
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+{"tags":["reviewed","tested"]}
 ```
 
 ### Write many files at once
 
+Put a whole project into the sandbox in one call, for example the files a model wrote, and run its tests:
+
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+// The files a model returned.
+const files = {
+  "app/package.json": '{ "type": "module", "scripts": { "test": "node --test" } }',
+  "app/slug.js": 'export const slug = (title) => title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-");',
+  "app/slug.test.js": `
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { slug } from "./slug.js";
+test("spaces become dashes", () => assert.equal(slug(" Hello World"), "hello-world"));
+`,
+};
+
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  const reviewSkill = "---\nname: review\ndescription: Review changed files\n---\nInspect the diff.\n";
-  const auditSkill = "---\nname: audit\ndescription: Inspect dependency changes\n---\nRead package manifests.\n";
-  await box.fs.writeMany([
-    { path: "skills/review.md", content: reviewSkill },
-    { path: ".claude/skills/audit.md", content: auditSkill },
-  ]);
-  assert.equal(await box.read("skills/review.md"), reviewSkill);
-  assert.equal(await box.read(".claude/skills/audit.md"), auditSkill);
-  console.log("Wrote both skill files");
+  await box.fs.writeMany(Object.entries(files).map(([path, content]) => ({ path, content })));
+  const tests = await box.exec("cd app && npm test", { timeoutMs: 60_000 });
+  console.log(tests.exitCode === 0 ? "the tests pass" : tests.stdout);
 } finally {
   await box.delete();
 }
 ```
+
+It prints `the tests pass`, or the test output when they fail.
 
 A batch is not atomic: some files may be written before one fails.
 
 ## Move binary files and directories
 
+This program sends a folder to the sandbox, works on it there and brings the results back. It deletes the sandbox only when the results are on your computer:
+
 {/* sandbox-proof: run */}
 
 ```ts
-import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import assert from "node:assert/strict";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+// Stands in for a folder of your own.
+await mkdir("data", { recursive: true });
+await writeFile("data/january.csv", "customer,amount\nacme,1200\nglobex,950\n");
+await writeFile("data/february.csv", "customer,amount\nacme,300\n");
 
-const local = await mkdtemp(join(tmpdir(), "sandbox-transfer-"));
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  deleteAfterStoppedSeconds: 86_400, // one day, if the results could not be saved
+});
+let saved = false;
 try {
-  const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-  try {
-    await mkdir(join(local, "project"));
-    await writeFile(join(local, "model.bin"), Buffer.from([0, 1, 2, 255]));
-    await writeFile(join(local, "project", "report.txt"), "sales: 260\n");
-    await box.fs.upload(join(local, "model.bin"), "/home/agent/models/model.bin", {
-      onProgress: (p) => console.log(`${p.percentage.toFixed(1)}%`),
-    });
-    await box.fs.uploadDir(join(local, "project"), "/home/agent/project");
-    assert.equal(await box.read("project/report.txt"), "sales: 260\n");
-    await box.fs.download("/home/agent/models/model.bin", join(local, "download.bin"));
-    assert.deepEqual(await readFile(join(local, "download.bin")), Buffer.from([0, 1, 2, 255]));
-    await box.fs.downloadDir("/home/agent/project", join(local, "local-output"));
-    assert.equal(await readFile(join(local, "local-output", "report.txt"), "utf8"), "sales: 260\n");
-    await box.fs.downloadArchive("/home/agent/project", join(local, "output.tar.gz"));
-    const archive = await readFile(join(local, "output.tar.gz"));
-    assert.equal(archive.subarray(0, 2).toString("hex"), "1f8b");
-    console.log("Verified binary, directory, and archive transfers");
-  } finally {
-    await box.delete();
-  }
+  await box.fs.uploadDir("data", "/home/agent/data");
+  const work = await box.exec("mkdir -p out && wc -l data/*.csv > out/lines.txt && tar czf out/data.tar.gz data");
+  if (work.exitCode !== 0) throw new Error(work.stderr);
+  await box.fs.downloadDir("/home/agent/out", "out");
+  saved = true;
+  console.log(await readdir("out"));
 } finally {
-  await rm(local, { recursive: true, force: true });
+  if (saved) await box.delete();
+  else console.error(`Not saved. The files are still in sandbox ${box.id}.`);
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+[ 'data.tar.gz', 'lines.txt' ]
 ```
 
 | Method | Use it for |
 |---|---|
-| `upload(local, remote, options)` | One local file, checksum-verified, in chunks. `overwrite` and `mode` are options. |
+| `upload(local, remote, options)` | One local file, checksum-verified, in chunks. `overwrite`, `permissions` and `onProgress` are options. |
 | `uploadData(remote, data, options)` | A `Blob`, `ArrayBuffer`, typed array or string, from a browser or a Worker with no local disk. |
 | `uploadDir(localDir, remoteDir)` | A local directory as a tar, keeping structure and permissions. |
 | `download(remote, local, options)` | One file, binary-safe. `maxBytes`, `expectedSize` and `expectedSha256` bound and verify it. |
@@ -171,90 +190,83 @@ try {
 | `downloadArchive(remoteDir, localPath)` | A directory as `tar.gz`, including hidden files, with a SHA-256 receipt. |
 | `openArchive(remoteDir)` | The same archive as a `ReadableStream`, to pipe to object storage from a Worker. |
 
-This program streams an owned directory into `reports.tar.gz` and checks its contents.
+### Let a user download a folder
 
-{/* sandbox-proof: run */}
+`openArchive` returns a stream, so your server can pass it on without keeping the files itself. This handler works wherever `Request` and `Response` do, for example in a Next.js route. On a Cloudflare Worker, pass the key from the Worker's `env` as `apiKey`. Check that the user owns the sandbox first:
 
-```ts
-import { open, readFile } from "node:fs/promises";
-import { gunzipSync } from "node:zlib";
-import assert from "node:assert/strict";
+{/* sandbox-proof: skip Route handler; needs the application's own user check and a running sandbox */}
+
+```ts filename="app/api/reports/route.ts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+export async function GET(request: Request) {
+  const client = new Sandbox(); // reads TANGLE_API_KEY on your server
+  const box = await client.get(await sandboxOfUser(request)); // your own check
+  if (!box) return new Response("Not found", { status: 404 });
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  await box.write("reports/summary.txt", "daily sales: USD 260\n");
-  const archive = await box.fs.openArchive("/home/agent/reports");
-  const reader = archive.getReader();
-  const output = await open("reports.tar.gz", "w");
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      await output.write(chunk.value);
-    }
-  } finally {
-    reader.releaseLock();
-    await output.close();
-  }
-  const compressed = await readFile("reports.tar.gz");
-  assert.equal(compressed.subarray(0, 2).toString("hex"), "1f8b");
-  const tar = gunzipSync(compressed);
-  assert(tar.includes(Buffer.from("summary.txt")));
-  assert(tar.includes(Buffer.from("daily sales: USD 260\n")));
-  console.log("Streamed reports.tar.gz and verified its report contents");
-} finally {
-  await box.delete();
+  return new Response(await box.fs.openArchive("/home/agent/reports"), {
+    headers: {
+      "content-type": "application/gzip",
+      "content-disposition": 'attachment; filename="reports.tar.gz"',
+    },
+  });
 }
 ```
+
+The browser saves `reports.tar.gz` with everything in the folder. In a program that runs on your computer, `downloadArchive` writes the same file for you.
 
 The size caps for single requests, uploads and downloads are on [Limits](/sandbox/limits).
 
 ## List, inspect, rename and delete
 
+Write a file under a temporary name and rename it when it is complete, so that nobody reads half of it. Then clear what the build left behind:
+
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  await box.write("models/model.bin", "model-v1");
-  await box.write("report.tmp", "sales: 260\n");
-  const entries = await box.fs.list("/home/agent", { all: true });
-  assert(entries.some((entry) => entry.name === "models" && entry.isDir));
-  const info = await box.fs.stat("/home/agent/models/model.bin");
-  assert.equal(info.size, 8);
-  if (!(await box.fs.exists("/home/agent/cache"))) {
-    await box.fs.mkdir("/home/agent/cache", { recursive: true });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
+const show = async (title: string) => {
+  console.log(title);
+  for (const entry of await box.fs.list("/home/agent/app", { all: true })) {
+    console.log(entry.isDir ? "  folder" : "  file  ", entry.name, entry.isDir ? "" : `${entry.size} bytes`);
   }
-  assert(await box.fs.exists("/home/agent/cache"));
-  await box.fs.rename("/home/agent/report.tmp", "/home/agent/report.md");
-  assert.equal(await box.read("report.md"), "sales: 260\n");
-  assert.equal(await box.fs.exists("report.tmp"), false);
-  await box.fs.delete("/home/agent/cache", { recursive: true });
-  assert.equal(await box.fs.exists("cache"), false);
-  console.log(entries.map((entry) => entry.name));
+};
+
+try {
+  await box.write("app/cache/build.log", "compiled\n");
+  await box.write("app/report.tmp", "sales: 260\n");
+  await show("before");
+
+  await box.fs.rename("/home/agent/app/report.tmp", "/home/agent/app/report.md");
+  await box.fs.delete("/home/agent/app/cache", { recursive: true });
+  await show("after");
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+before
+  folder cache
+  file   report.tmp 11 bytes
+after
+  file   report.md 11 bytes
 ```
 
 `list`, `stat`, `delete` and `rename` throw `NOT_FOUND` for a missing path. `delete` needs `recursive: true` for a non-empty directory. `rename` replaces a regular file atomically and fails across filesystems.
 
 | Method | Returns |
 |---|---|
+| `stat(path)` | Size, times, owner and permissions of one path. |
+| `exists(path)` | `true` or `false`. |
+| `mkdir(path, { recursive })` | Nothing. `recursive: true` makes the parents too. |
 | `readBatch(paths)` | Several files at once, with per-file errors. |
 | `tree(path)` | File metadata for a whole directory tree. |
 | `usage(path)` | Disk usage including hidden files, dependencies and caches. Check `complete` before you rely on the total. |
@@ -268,13 +280,10 @@ try {
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 0.1,
 });
 try {
   for await (const hit of box.search("TODO", { glob: "**/*.js" })) {
@@ -311,15 +320,10 @@ tangle search my-project TODO --json   # one match per line
 {/* sandbox-proof: run */}
 
 ```python
-import os
-
 from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(max_spend_usd=0.1)
     try:
         box.write("notes/report.md", "Sales report: USD 260\n")
         print(box.read("notes/report.md"), end="")
