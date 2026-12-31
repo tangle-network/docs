@@ -5,6 +5,7 @@ const meta: Meta = {
   instance: "SandboxInstance",
   "fleets-and-extras": "Fleets and optional modules",
   "types-and-errors": "Types and errors",
+  members: "All members",
 };
 
 export default meta;

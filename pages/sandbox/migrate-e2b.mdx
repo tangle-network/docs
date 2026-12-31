@@ -34,7 +34,7 @@ Match an existing call to its TypeScript or Python equivalent, then run a small 
 ## What behaves differently
 
 - **A timeout stops the sandbox; it does not delete it.** The sandbox keeps its files until you delete it or the configured [deletion delay](/sandbox/lifecycle) passes. Delete it in `finally` for a one-off job.
-- **A stop does not save memory.** Files and installed packages come back on resume. Do not count on running processes, `/tmp` or kernel variables: start servers again and reload data after `resume()`.
+- **A stop does not save memory.** Files in the workspace come back on resume. Do not count on running processes, `/tmp`, kernel variables or packages installed with `apt`: start servers again and reload data after `resume()`, and [put `apt` packages in an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 - **A call to a stopped sandbox fails** with `INVALID_STATE`. `client.get(id)` finds the sandbox but does not wake it, so call `resume()` first.
 - **The home directory is `/home/agent`.** Change hard-coded `/home/user` paths. File calls take paths in the workspace; list `/` with `box.exec("ls /")`.
 - **Do not rely on `sudo`.** `pip install` and `npm install -g` work without root. For `apt` packages, [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).

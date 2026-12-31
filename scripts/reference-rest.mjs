@@ -32,7 +32,7 @@ const OTHER_SERVICES = new Set(['hub', 'keys', 'workflows', 'hooks', 'runs', 'mo
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete'];
 const MAX_NESTED = 10;
 
-const words = (s) => cell(s.replace(/\bcells?\b/g, (w) => (w === 'cells' ? 'regions' : 'region')).replace(/\bsidecar\b(?!_)/g, 'sandbox runtime'));
+const words = (s) => cell(s.replace(/\bcells?\b/g, (w) => (w === 'cells' ? 'regions' : 'region')));
 const isRetired = (op) => /\bretired\b/.test(op.summary ?? '');
 
 function read([doc, sdk]) {
@@ -163,7 +163,7 @@ function problems({ ops }) {
   for (const { page, lines } of allPages()) {
     if (!page.startsWith('sandbox/')) continue;
     lines.forEach((line, i) => {
-      for (const m of line.matchAll(/`(GET|HEAD|POST|PUT|PATCH|DELETE) (\/(?:v1|e2b)\/[^`\s?]*)[^`]*`/g)) if (!OTHER_SERVICES.has(m[2].split('/')[2]) && !matches(m[1], m[2])) found.push(`pages/${page}:${i + 1}: the API has no route \`${m[1]} ${m[2]}\``);
+      for (const m of line.matchAll(/`(GET|HEAD|POST|PUT|PATCH|DELETE) (\/(?:v1|e2b)\/[^`\s?]*)[^`]*`/g)) if (!OTHER_SERVICES.has(m[2].split('/')[2]) && !matches(m[1], m[2])) found.push(`pages/${page}:${i + 1}: the API has no route \`${m[1]} ${m[2]}\`; use one from pages/sandbox/api-reference, or delete the line`);
     });
   }
   return found;

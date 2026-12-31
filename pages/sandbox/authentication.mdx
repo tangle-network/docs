@@ -104,19 +104,44 @@ The clients check `SANDBOX_BASE_URL` last.
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle keys create ci-agents --product sandbox --budget-usd 25 --rpm-limit 120 --expires-in-days 30
+tangle keys create ci-agents --product sandbox --budget-usd 25 --rpm-limit 20 --expires-in-days 30
 ```
 
 | Flag | Effect |
 |---|---|
 | `--product <product>` | The key works only for one product: `sandbox`, `router`, `blueprint-agent`, `evals` or `agent-builder`. Omit it for all products. |
-| `--budget-usd <amount>` | A hard spending cap in USD for this key. |
-| `--rpm-limit <limit>` | A requests-per-minute cap for this key. |
+| `--budget-usd <amount>` | A hard spending cap in USD for this key, over its whole life. For a cap that starts again each month, [create the key through the API](#create-a-key-from-your-own-code). |
+| `--rpm-limit <limit>` | A requests-per-minute cap for this key. A number above your plan's limit is refused with `RPM_EXCEEDS_PLAN`. |
 | `--expires-in-days <days>` | The key stops working after this many days. |
 
 `tangle keys list` shows each key's id, prefix, product, last use and expiry. `tangle keys revoke <keyId>` revokes a key after a confirmation; pass `--yes` to skip it.
 
 `tangle keys create` and `tangle keys revoke` refuse a browser-login session. Sign in with an API key first (`tangle auth login --api-key`) or set `TANGLE_API_KEY`.
+
+### Create a key from your own code
+
+A key can create other keys, for example one for each customer or each agent. Give each one its own budget:
+
+{/* sandbox-proof: skip Creates a key on the account that runs it */}
+
+```bash
+curl -sS https://id.tangle.tools/v1/keys \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "customer-42", "product": "sandbox", "monthlyBudgetUsd": 20 }'
+```
+
+The answer is a 201 with the new key in `data.key` and its id in `data.id`. The key is shown only this once.
+
+| Field | Effect |
+|---|---|
+| `monthlyBudgetUsd` | The most this key can spend in a calendar month, in USD. It starts again on the first of the month, UTC. |
+| `budgetUsd` | The most this key can spend over its whole life, in USD. |
+| `rpmLimit` | Requests per minute for this key, up to your plan's limit. |
+| `product`, `expiresAt` | The one product the key works for, and the time it stops working. |
+
+A key made this way is a child of the key that made it, and it ends when that key is revoked. Its spending counts towards the budget of the key that made it too.
+`PATCH /v1/keys/{id}` changes a budget, and `DELETE /v1/keys/{id}` revokes the key.
 
 ### Rotate a key
 

@@ -7,21 +7,24 @@
 // and writes them again, so the site follows a release without a commit. Run it before you commit a change to a page
 // it writes. If a package cannot be reached, the committed tables are kept and the build says so.
 //
-// Each reference exports { name, packages, read(packages), write(model, version), problems(model) }: the version is the
-// first package's, write() returns the pages it changed, and problems() returns lines that start with file:line. Any
-// problem fails the build.
-import { npmPackage, publishedJson } from './published.mjs';
+// Each reference exports { name, packages, read(packages), write(model, version), problems(model), notes?(model) }: the
+// version is the first package's and write() returns the pages it changed. problems() returns lines that start with
+// file:line, each a thing that misleads a reader; any problem fails the build. notes() are for us and only get logged.
+import { npmPackage, publishedJson, pythonPackage } from './published.mjs';
 import { reference as cli } from './reference-cli.mjs';
 import { reference as errors } from './reference-errors.mjs';
 import { reference as rest } from './reference-rest.mjs';
+import { reference as sdk } from './reference-sdk.mjs';
 
-const REFERENCES = [errors, cli, rest];
+const REFERENCES = [errors, cli, rest, sdk];
+
+const load = (name) => (name.startsWith('https:') ? publishedJson(name) : name.startsWith('pypi:') ? pythonPackage(name.slice(5)) : npmPackage(name));
 
 async function main() {
   const packages = new Map();
   const found = [], versions = [];
   for (const ref of REFERENCES) {
-    for (const name of ref.packages) if (!packages.has(name)) packages.set(name, await (name.startsWith('https:') ? publishedJson : npmPackage)(name));
+    for (const name of ref.packages) if (!packages.has(name)) packages.set(name, await load(name));
     const read = ref.packages.map((name) => packages.get(name));
     if (read.includes(null)) {
       console.warn(`references: ${ref.packages[read.indexOf(null)]} unreachable; keeping the committed ${ref.name} and not checking them`);
@@ -30,6 +33,7 @@ async function main() {
     const model = ref.read(read);
     const changed = ref.write(model, read[0].version);
     console.log(`references: ${ref.name} from ${read[0].name}@${read[0].version}; ${changed.length ? `wrote ${changed.join(', ')}` : 'no change'}`);
+    for (const note of ref.notes?.(model) ?? []) console.warn(`references: to do: ${note}`);
     const wrong = ref.problems(model);
     if (wrong.length) versions.push(...read.map((p) => `${p.name}@${p.version}`));
     found.push(...wrong);

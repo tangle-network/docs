@@ -1,0 +1,58 @@
+---
+title: Split a test suite across machines
+description: Run each test file on its own sandbox at the same time, fail the build when one fails, and pay under one limit.
+---
+
+# Split a test suite across machines
+
+A slow test suite gets faster when each file runs on its own machine. This program starts five sandboxes with your repository, runs one test file on each, and exits with an error when one of them fails, so a CI step fails too.
+
+All five share one limit of $0.50 and are deleted at the end.
+
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
+
+```bash
+npm install @tangle-network/sandbox tsx
+```
+
+{/* sandbox-proof: skip The release runner's key cannot create fleets */}
+
+```ts filename="shard.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const files = ["cli", "dates", "format", "primes", "validate"];
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const fleet = await client.fleets.create({
+  machines: files.map((name) => ({ machineId: name })),
+  defaults: { git: { url: "https://github.com/tangle-network/sandbox-demo" } },
+  budgetUsd: 0.5,
+});
+try {
+  const started = Date.now();
+  await Promise.all(
+    files.map(async (name) => {
+      const run = await fleet.exec(name, `node --test test/${name}.test.js`, { timeoutMs: 600_000 });
+      console.log(run.exitCode === 0 ? "pass" : "FAIL", `test/${name}.test.js`);
+      if (run.exitCode !== 0) {
+        console.log(run.stdout);
+        process.exitCode = 1;
+      }
+    }),
+  );
+  console.log(`${((Date.now() - started) / 1000).toFixed(1)} s for all five`);
+} finally {
+  await fleet.delete();
+}
+```
+
+Run it with `npx tsx shard.mts`. You see `pass` or `FAIL` as each file ends, the full output of a file that failed, and the time for all of them. The demo project has three failing tests, so expect a `FAIL`.
+
+The time counts from when the sandboxes are ready. Starting them, and installing what your tests need, comes on top. If every machine would spend minutes on `npm ci`, prepare one sandbox and [start the others from its snapshot](/sandbox/snapshots#start-a-new-sandbox-from-a-snapshot).
+
+## Change it
+
+- **Your tests:** list your own files, and put the setup in the command, such as `npm ci && npx vitest run src/api`. One command can take up to 10 minutes.
+- **Fewer machines than files:** give each machine a group of files. How many you can run at once is on [Limits](/sandbox/limits).
+- **One machine is enough:** [run your tests on a clean machine](/sandbox/jobs) needs one command, and works from GitHub Actions.
+- **Agents instead of tests:** a fleet can also [run one agent per package](/sandbox/agents-fleet).
