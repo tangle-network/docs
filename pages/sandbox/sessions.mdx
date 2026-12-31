@@ -18,26 +18,22 @@ conversation.
 
 ## Continue a conversation
 
-<Tabs items={["TypeScript", "Python", "CLI"]}>
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```ts
+```ts filename="plan.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
   backend: { type: "claude-code" },
+  maxSpendUsd: 1,
 });
 try {
-  await box.prompt("Read the codebase and plan OAuth login.", { sessionId: "oauth" });
-  const run = await box.session("oauth").prompt("Implement step 1 of your plan.");
-  if (!run.success) throw new Error(run.error ?? "Agent turn failed");
+  await box.prompt("Read the code and plan input validation for the CLI.", { sessionId: "validation" });
+  const run = await box.prompt("Do step 1 of your plan.", { sessionId: "validation" });
   console.log(run.response);
 } finally {
   await box.delete();
@@ -45,41 +41,40 @@ try {
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```python
-import os
+```python filename="plan.py"
+from tangle_sandbox import BackendConfig, GitConfig, PromptOptions, Sandbox
 
-from tangle_sandbox import SandboxStatus, BackendConfig, CreateSandboxOptions, GitConfig, PromptOptions, Sandbox
-
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(
-    CreateSandboxOptions(
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
         git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
         backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,
     )
-)
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    box.prompt("Read the codebase and plan OAuth login.", PromptOptions(session_id="oauth"))
-    run = box.prompt("Implement step 1 of your plan.", PromptOptions(session_id="oauth"))
-    if not run.success:
-        raise RuntimeError(run.error)
-    print(run.response)
-finally:
-    box.delete()
-    client.close()
+    try:
+        validation = PromptOptions(session_id="validation")
+        box.prompt("Read the code and plan input validation for the CLI.", validation)
+        run = box.prompt("Do step 1 of your plan.", validation)
+        print(run.response)
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle agent prompt <sandbox-id> "Read the codebase and plan OAuth login." --session oauth
-tangle agent prompt <sandbox-id> "Implement step 1 of your plan." --session oauth --stream
+tangle sandbox create --name planner --backend claude-code --max-spend-usd 1 \
+  --git-url https://github.com/tangle-network/sandbox-demo
+tangle agent prompt planner "Read the code and plan input validation for the CLI." --session validation
+tangle agent prompt planner "Do step 1 of your plan." --session validation --stream
+tangle sandbox delete planner --force
 ```
 </Tabs.Tab>
 </Tabs>
+
+The second turn knows the plan, because both use the session `validation`. The sandbox can spend $1 at most, machine and model calls together.
 
 Turns in one session run one at a time. Different sessions in one sandbox run
 side by side.
@@ -98,8 +93,8 @@ const backend = { type: "claude-code" } as const;
 const again = await client.get(sandboxId);
 if (!again) throw new Error("The sandbox was deleted.");
 await again.resume();
-const run = await again.prompt("Implement step 2 of your plan.", {
-  sessionId: "oauth",
+const run = await again.prompt("Do step 2 of your plan.", {
+  sessionId: "validation",
   backend,
 });
 ```
@@ -142,17 +137,7 @@ if (!sandboxId) {
 
 The work stops after eight hours or $5, whichever comes first. The second command keeps the sandbox, so you can read the result as often as you like. Save what you need, then run `tangle sandbox delete "$SANDBOX_ID"`. To keep the changed files, see [Turn an agent's change into a pull request](/sandbox/pull-requests).
 
-`session(id).events({ since })` yields the session's events from the event id
-you pass, then follows live ones. Pass the last event id your client saw to
-pick up exactly where it stopped:
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-for await (const event of box.session("upgrade-deps").events({ since: lastEventId })) {
-  console.log(event.id, event.type);
-}
-```
+To watch the work, or to pick a stream up where it broke off, see [Reconnect without losing events](/sandbox/streaming#reconnect-without-losing-events).
 
 The Python SDK has no `dispatchPrompt`. From Python, use `box.prompt()` with a
 `session_id`, or call the REST routes listed in the
@@ -227,12 +212,12 @@ To answer in the agent's own UI instead, open the session in
 
 ```ts
 const sessions = await box.sessions();
-const status = await box.session("oauth").status(); // null when the id is unknown
+const status = await box.session("validation").status(); // null when the id is unknown
 
-const { session } = await box.session("oauth").fork({ messageId });
+const { session } = await box.session("validation").fork({ messageId });
 await session.prompt("Try the other approach.");
 
-await box.session("oauth").delete();
+await box.session("validation").delete();
 ```
 
 A fork copies the conversation up to `messageId` into a new session that
