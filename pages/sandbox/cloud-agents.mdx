@@ -92,8 +92,8 @@ tangle sandbox create --name fix-tests --backend claude-code \
 start=$(tangle exec fix-tests -- git rev-parse HEAD)
 tangle agent prompt fix-tests '`npm test` fails. Find the cause and fix it.' --stream
 tangle exec fix-tests -- npm test
-tangle git diff fix-tests --base "$start" --untracked --patch-file fix.patch
-tangle sandbox delete fix-tests --force
+tangle git diff fix-tests --base "$start" --untracked --patch-file fix.patch &&
+  tangle sandbox delete fix-tests --force
 ```
 </Tabs.Tab>
 </Tabs>
@@ -251,6 +251,32 @@ agent when the sandbox was created with `--ssh`. The
 To drive the agent's own terminal UI, use [interactive mode](/sandbox/interactive).
 
 ## Run many at once
+
+Give several agents the same task, each in its own sandbox, and compare what they
+bring back. Save a [profile](/sandbox/cloud-agents-profiles#a-profile-in-one-file) that names
+a coding agent and a model, then run:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle lane run --profile ./profile.json \
+  --repo https://github.com/tangle-network/sandbox-demo@main \
+  --brief 'npm test fails. Find the cause and fix it.' \
+  --lanes 3 --max-run 30m --out ./lanes
+```
+
+You pay for all three. Each one writes `patch.diff`, `report.json` and `events.ndjson`
+under `./lanes`, then its sandbox is deleted. For a different task each, replace
+`--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
+must be public.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every agent finished. This doesn't say the tests pass, so check each patch. |
+| 1 | At least one agent's turn failed. |
+| 2 | A sandbox wasn't created. |
+| 3 | The outcome is unknown. |
+| 4 | A patch couldn't be read. |
 
 Turns in one session run one at a time. Sessions in one sandbox, and separate
 sandboxes, run side by side. Your plan caps how many sandboxes run at once:

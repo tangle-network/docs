@@ -29,7 +29,7 @@ const CLOSE = '{/* /generated:cli */}';
 const top = (c) => c.path.split(' ')[1];
 const slug = (path) => path.replace(/ /g, '-');
 const pageOf = (c) => (PAGES.find(([, , groups]) => groups.includes(top(c))) ?? PAGES.at(-1))[0];
-const sentence = (s) => (/[.!?:]$/.test(s) ? s : `${s}.`);
+const sentence = (s) => (!s || /[.!?:]$/.test(s) ? s : `${s}.`);
 
 function optionRow(o) {
   const empty = o.default === undefined || o.default === null || o.default === false || o.default === '' || (Array.isArray(o.default) && !o.default.length);
@@ -39,7 +39,7 @@ function optionRow(o) {
 }
 
 export function renderCommand(c) {
-  const out = [OPEN, '', sentence(cell(c.description))];
+  const out = [OPEN, '', sentence(cell(c.description ?? ''))];
   if (c.aliases.length) out.push('', `Also: ${c.aliases.map((a) => `\`${a}\``).join(', ')}.`);
   out.push('', '{/* sandbox-proof: skip Usage line, not a program */}', '', '```bash', [c.path, ...c.args, ...(c.options.length ? ['[options]'] : [])].join(' '), '```');
   if (c.options.length) out.push('', '| Option | Default | Description |', '|---|---|---|', ...c.options.map(optionRow));
@@ -175,9 +175,15 @@ function problems(commands) {
     });
     for (const s of sections(lines)) if (!tree.has(s.path) || RETIRED.some((r) => s.path.startsWith(r))) found.push(`pages/${page}:${s.start + 1}: \`${s.path}\` is not a command; move what is still true and delete the section`);
   }
-  for (const c of commands) if (c.runs && !c.description) found.push(`data/cli-help.json:1: \`${c.path}\` has no description in the CLI; write one here`);
-  for (const path of Object.keys(help)) if (!tree.has(path)) found.push(`data/cli-help.json:1: \`${path}\` is not a command; delete its entry`);
   return [...new Set(found)];
+}
+
+function notes(commands) {
+  const paths = new Set(commands.map((c) => c.path));
+  return [
+    ...commands.filter((c) => c.runs && !c.description).map((c) => `data/cli-help.json: \`${c.path}\` has no description in the CLI; write one here`),
+    ...Object.keys(help).filter((path) => !paths.has(path)).map((path) => `data/cli-help.json: \`${path}\` is not a command; delete its entry`),
+  ];
 }
 
 export const reference = {
@@ -186,4 +192,5 @@ export const reference = {
   read: (packages) => commandTree(packages).map((c) => ({ ...c, description: help[c.path] ?? c.description })),
   write: (commands, version) => write(commands.filter((c) => !RETIRED.some((r) => `${c.path} `.startsWith(`${r} `))), version),
   problems,
+  notes,
 };

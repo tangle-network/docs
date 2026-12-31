@@ -47,7 +47,7 @@ export default {
     // One sandbox per user: another user's agent can't read these files.
     const client = new Sandbox({ apiKey: env.TANGLE_API_KEY });
     const instance = await client.instances.ensure({
-      key: customerKey(userId),
+      key: await customerKey(userId),
       profile,
       create: { maxSpendUsd: 5, idleTimeoutSeconds: 600 },
     });
@@ -170,20 +170,18 @@ function denied(message: string, status: number): WorkerChatAuthorization {
 
 ## Turn a user id into a key
 
-Save as `customer-key.ts`. A [key](/sandbox/instances#choose-the-thread-the-turn-and-the-key) allows fewer characters than many login servers put in their ids, such as `auth0|123`:
+Save as `customer-key.ts`. A [key](/sandbox/instances#choose-the-thread-the-turn-and-the-key) allows fewer characters than many login servers put in their ids, such as `auth0|123`, and at most 200 of them. So the key is made from a hash of the id, which always fits:
 
 {/* sandbox-proof: skip Module of the Worker above */}
 
 ```ts filename="customer-key.ts"
-// Letters, digits and ". : @ -" stay. Every other character becomes its code between
-// two "_", and so does "_" itself, so two users never get the same key.
-export const customerKey = (userId: string) =>
-  "user:" + userId.replace(/[^A-Za-z0-9.:@-]/gu, (c) => `_${c.codePointAt(0)!.toString(16)}_`);
+export async function customerKey(userId: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userId));
+  return "user:" + [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 ```
 
-`auth0|123` becomes `user:auth0_7c_123`. A key holds at most 200 characters.
-
-Deploy with `wrangler`. Set `TANGLE_API_KEY` and `AUTH_INTROSPECTION_TOKEN` as secrets and `AUTH_INTROSPECTION_URL` as a variable. The Tangle key stays in the Worker; never send it to the browser.
+The same id always gives the same key, and two ids don't share one.
 
 ## Delete a user
 
@@ -196,10 +194,11 @@ import { Sandbox } from "@tangle-network/sandbox";
 import { customerKey } from "./customer-key.js";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
-const key = customerKey(process.argv[2]);
+const userId = process.argv[2];
+const key = await customerKey(userId);
 const record = await client.instances.get(key);
 if (record?.sandboxId) await (await client.get(record.sandboxId))?.delete();
-console.log(key, (await client.instances.release(key)) ? "deleted" : "not found");
+console.log(userId, (await client.instances.release(key)) ? "deleted" : "not found");
 ```
 
 Run it with the user's id as your login server writes it:
@@ -210,7 +209,7 @@ Run it with the user's id as your login server writes it:
 npx tsx forget-user.mts 'auth0|123'
 ```
 
-It prints `user:auth0_7c_123 deleted`. `not found` means that this user has no sandbox under that key. Snapshots of a deleted sandbox can outlast it; see [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps).
+It prints `auth0|123 deleted`. `not found` means that this user has no sandbox under that key. Snapshots of a deleted sandbox can outlast it; see [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps).
 
 ## What the browser has to do
 

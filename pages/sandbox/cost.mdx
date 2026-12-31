@@ -237,37 +237,58 @@ Set `--lifetime` and `--idle-timeout` explicitly for a scheduled job. See the [C
 
 In Python, the deletion timer is `delete_after_stopped_seconds`.
 
-### Clean up by metadata
+### Clean up what your program made
 
-Tag the sandboxes a job creates, then delete them all in one call. In TypeScript:
+`deleteCreated()` deletes every sandbox this client created, and no other. It is safe on a key or account that other programs share, because it never lists the account.
 
-{/* sandbox-proof: skip Metadata-prefix deletion cannot be atomically restricted to this proof program's owned sandbox IDs */}
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const runKey = `docs-${crypto.randomUUID()}`;
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, metadata: { job: runKey } });
+const client = new Sandbox(); // reads TANGLE_API_KEY
 try {
-  const result = await client.deleteMatching({ metadataPrefix: { job: runKey } }, { cascade: true });
-  assert.equal(result.complete, true);
-  assert.equal(result.sandboxes.length, 1);
-  assert.equal(result.sandboxes[0].id, box.id);
-  assert.equal(result.sandboxes[0].confirmed, true);
-  console.log(result.complete, result.sandboxes[0].outcome);
+  const box = await client.create({ maxSpendUsd: 0.1, metadata: { run: "nightly-42" } });
+  console.log((await box.exec("uname -a")).stdout);
 } finally {
-  await box.delete();
+  const cleanup = await client.deleteCreated();
+  if (!cleanup.complete) console.error(cleanup.sandboxes.filter((s) => !s.confirmed));
 }
 ```
 
-It deletes only your own sandboxes whose metadata values start with the prefixes you pass. `result.complete` is `true` once every match is confirmed gone, and the call is safe to repeat.
-Pass `{ cascade: true }` to delete branches with their parents. From Python or the CLI, call `POST /v1/sandboxes/delete-matching`.
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```python
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    try:
+        box = client.create(max_spend_usd=0.1, metadata={"run": "nightly-42"})
+        print(box.exec("uname -a").stdout)
+    finally:
+        cleanup = client.delete_created()
+        if not cleanup.complete:
+            print([s for s in cleanup.sandboxes if not s.confirmed])
+```
+
+</Tabs.Tab>
+</Tabs>
+
+If the program was killed before it could clean up, find what it left by the key that made it and its `run` label:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle sandbox list --all-scopes --created-by-key self --run nightly-42
+```
+
+`self` is the key the command itself uses. To delete many sandboxes by a label instead, use [`deleteMatching`](/sandbox/sdk-typescript/client#clientdeletematchingfilter-options).
 
 ## Model spend per turn
 

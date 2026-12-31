@@ -40,7 +40,7 @@ export function render(codes, version) {
   return out.join('\n');
 }
 
-export function problems(codes) {
+export function notes(codes) {
   const known = new Set(codes.map((c) => c.code));
   const found = Object.keys(help).filter((code) => !known.has(code)).map((code) => `data/error-help.json: ${code} is not in the catalog; delete its entry`);
   let generated = false;
@@ -57,5 +57,6 @@ export const reference = {
   packages: [PACKAGE],
   read: ([{ files }]) => readCatalog(files),
   write: (codes, version) => (writeRegion(PAGE, 'error-codes', render(codes, version)) ? [PAGE] : []),
-  problems,
+  problems: () => [],
+  notes,
 };
