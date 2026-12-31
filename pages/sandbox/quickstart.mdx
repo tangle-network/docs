@@ -13,7 +13,7 @@ Run a Python calculation on a Linux machine and delete it. You pay for
 ## Get an API key
 
 1. [Create a Sandbox key](https://id.tangle.tools/app/keys/new?for=sandbox). Copy it before you leave the page.
-2. [Add prepaid credit](https://id.tangle.tools/app/billing). The [minimum first top-up](https://sandbox.tangle.tools/v1/pricing/sandboxes) is $5. You can [estimate a run](/sandbox/cli#check-the-price) before signing in.
+2. [Add prepaid credit](https://id.tangle.tools/app/billing), at least $5, before your first sandbox. The [price calculator](https://tangle.tools/pricing/#estimate) works without an account.
 3. Set the key in the terminal you'll use for the example.
 
 {/* sandbox-proof: skip Local credential or environment setup prerequisite */}
@@ -40,11 +40,12 @@ Use the `.mts` extension so the program can use `await` at the top level.
 </Tabs.Tab>
 <Tabs.Tab>
 
-Use Python 3.10 or newer for [`tangle-sandbox`](https://pypi.org/project/tangle-sandbox/).
+Use Python 3.10 or newer for [`tangle-sandbox`](https://pypi.org/project/tangle-sandbox/). A new Ubuntu or Debian needs `sudo apt install -y python3-venv` first.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate
 pip install tangle-sandbox
 ```
 
@@ -155,6 +156,12 @@ The idle timer stops the machine after 15 idle minutes and keeps its files.
 Check for `499999500000` in the output. Both SDK programs delete the
 sandbox in `finally`. If you interrupted the program, check the
 [dashboard](https://sandbox.tangle.tools/dashboard) for a running machine.
+
+## Choose how it is isolated
+
+Tangle supports Firecracker microVMs and Docker containers, and you choose when you create the sandbox. A microVM has its own Linux kernel; a container shares its host's.
+
+For code you don't trust, choose Firecracker: `runtime: "firecracker"` in TypeScript, `runtime="firecracker"` in Python or `--runtime firecracker` in the CLI. [Run code you don't trust](/sandbox/untrusted-code) has the whole program, with the network closed. `box.runtime` says which one you got.
 
 ## Give a coding agent a task
 
