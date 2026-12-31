@@ -5,6 +5,17 @@ import ts from 'typescript';
 const K = ts.SyntaxKind;
 const oneLine = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*;\s*$/, '').trim();
 
+// A type as one short line: an object written out in place shows its field names only.
+function brief(node, file) {
+  if (node.kind === K.TypeLiteral) return `{ ${node.members.map((m) => (m.name ? `${m.name.getText(file)}${m.questionToken ? '?' : ''}` : '...')).join(', ')} }`;
+  const parts = [];
+  const visit = (n) => { if (n.kind === K.TypeLiteral) parts.push(n); else ts.forEachChild(n, visit); };
+  ts.forEachChild(node, visit);
+  let out = '', from = node.getStart(file);
+  for (const p of parts) { out += file.text.slice(from, p.getStart(file)) + brief(p, file); from = p.end; }
+  return oneLine(out + file.text.slice(from, node.end));
+}
+
 // A doc comment as plain text: { text, tags: Map(tag -> text) }.
 function docOf(node) {
   const jsDoc = node.jsDoc?.at(-1);
@@ -17,21 +28,22 @@ export function declarations(pkg) {
   for (const [path, src] of pkg.files) {
     if (!/^dist\/.*\.d\.ts$/.test(path)) continue;
     const file = ts.createSourceFile(path, src, ts.ScriptTarget.Latest, true);
-    for (const n of file.statements) {
+    // `declare module` blocks add members to a class of another module, once a program imports the file.
+    const added = file.statements.filter((n) => n.kind === K.ModuleDeclaration && n.body?.statements).flatMap((n) => [...n.body.statements]);
+    for (const n of [...file.statements, ...added]) {
       if (![K.InterfaceDeclaration, K.ClassDeclaration, K.TypeAliasDeclaration].includes(n.kind) || !n.name) continue;
       if (!types.has(n.name.text)) types.set(n.name.text, []);
       types.get(n.name.text).push({ node: n, file });
     }
   }
-  const text = (node, file) => oneLine(node.getText(file));
 
   function own(nodes, file, from) {
     return nodes.flatMap((m) => {
       if (m.modifiers?.some((x) => [K.PrivateKeyword, K.ProtectedKeyword, K.StaticKeyword].includes(x.kind)) || !m.name || m.name.kind !== K.Identifier) return [];
       const method = m.kind === K.MethodDeclaration || m.kind === K.MethodSignature || m.type?.kind === K.FunctionType;
       const head = m.type?.kind === K.FunctionType ? m.type : m;
-      const params = method ? head.parameters.map((p) => text(p, file)) : null;
-      return [{ name: m.name.text, method, optional: Boolean(m.questionToken), params, type: head.type ? text(head.type, file) : 'unknown', typeNode: head.type, doc: docOf(m), from, at: `${file.fileName}:${file.getLineAndCharacterOfPosition(m.getStart(file)).line + 1}` }];
+      const params = method ? head.parameters.map((p) => brief(p, file)) : null;
+      return [{ name: m.name.text, method, optional: Boolean(m.questionToken), params, type: head.type ? brief(head.type, file) : 'unknown', doc: docOf(m), from, at: `${file.fileName}:${file.getLineAndCharacterOfPosition(m.getStart(file)).line + 1}` }];
     });
   }
   // Every public member of a type, its base types included. An overload keeps its last signature, the general one.
