@@ -1,81 +1,171 @@
 ---
 title: Give each user their own sandbox
-description: Keep one sandbox per customer or user key that the platform creates, resumes or replaces on demand, with conversations kept per thread.
+description: One sandbox per customer, found or started by a key you choose, with conversations that are remembered, files no other customer can read and a spending cap.
 ---
+
+import { Tabs } from "nextra/components";
 
 # Give each user their own sandbox
 
-`client.instances.ensure({ key })` returns the sandbox for a key, such as
-`customer:4821`, running. The platform records which sandbox serves each key,
-so your app stores no mapping, and concurrent callers for one key get the same
-sandbox.
+Your product has an assistant. Each customer should get answers from their own history and never from someone else's.
 
-## Ensure a sandbox for a key
+Give each customer a key, such as `customer:4821`. `client.instances.ensure({ key })` returns that customer's sandbox, running: it creates the sandbox the first time and starts it again when it has stopped. You store no list of sandboxes, and two requests for the same key at the same moment get the same one.
 
-{/* sandbox-proof: skip Creates a persistent named customer instance; cleanup belongs to the application */}
+- **Private:** agents in one sandbox can read [each other's files](/sandbox/concepts#the-security-boundary), so a sandbox per customer is what keeps customers apart. These sandboxes are also kept out of your own account's secrets and connections.
+- **Remembered:** files and conversations stay when the sandbox stops.
+- **Capped:** each customer's sandbox has its own dollar limit.
 
-```ts
+## Before you start
+
+- **Access:** set `TANGLE_API_KEY` and install the SDK. The [quickstart](/sandbox/quickstart) covers both.
+- **Cost:** each customer's sandbox can spend at most $5 over its life, machine and model calls together. It stops after ten idle minutes, and a stopped sandbox is not charged for compute. See [Pricing](/sandbox/cost).
+- **What stays:** these sandboxes are kept for the next message. [Delete a customer](#delete-a-customer) removes one.
+
+## Answer a customer, and remember them
+
+Save the program, then run it twice. Each run is a new process, like two requests to your server.
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: owed model The agent must answer from the first message; the synthetic echo model cannot */}
+
+```ts filename="support.mts"
+import { randomUUID } from "node:crypto";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const [customer, message] = process.argv.slice(2);
+if (!customer || !message) throw new Error('Usage: npx tsx support.mts <customer> "<message>"');
 
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const instance = await client.instances.ensure({
-  key: "customer:4821",
+  key: `customer:${customer}`,
   profile: {
     version: "support-v1",
     backend: {
-      type: "opencode", // Claude Code ("claude-code") and Codex ("codex") work the same way
+      type: "opencode",
       profile: {
         name: "support",
         prompt: { systemPrompt: "You are the support agent for a bike shop. Answer in one sentence." },
       },
     },
   },
-  create: { resources: { cpuCores: 1, memoryMB: 2048, diskGB: 10 }, idleTimeoutSeconds: 600 },
+  create: { maxSpendUsd: 5, idleTimeoutSeconds: 600 },
 });
-console.log(instance.started, instance.sandboxId, instance.generation);
+
+// In your app, use the message's own id. A retried request then gets the same answer, not a second one.
+const turnId = randomUUID();
+let turn = await instance.turn(message, { thread: "support", turnId });
+while (turn.state === "running") {
+  await new Promise((wait) => setTimeout(wait, 2_000));
+  turn = await instance.turn(message, { thread: "support", turnId });
+}
+console.log(turn.state === "completed" ? turn.text : `No answer: ${turn.state}`);
+
+const cap = await instance.box.getSpendCap();
+console.log(`[${instance.started}] $${cap.spentUsd} of $${cap.maxSpendUsd} used by this customer`);
 ```
 
-`instance.started` says what `ensure` did:
+{/* sandbox-proof: skip Runs the program saved above */}
 
-| Value | Meaning |
+```bash
+npx tsx support.mts 4821 "Order 7731 arrived without pedals."
+npx tsx support.mts 4821 "Which order was that, and what was missing?"
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: owed model The agent must answer from the first message; the synthetic echo model cannot */}
+
+```python filename="support.py"
+import sys
+
+from tangle_sandbox import BackendConfig, CreateSandboxOptions, InstanceProfile, Sandbox
+
+if len(sys.argv) != 3:
+    sys.exit('Usage: python3 support.py <customer> "<message>"')
+customer, message = sys.argv[1:]
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    instance = client.instances.ensure(
+        key=f"customer:{customer}",
+        profile=InstanceProfile(
+            version="support-v1",
+            backend=BackendConfig(
+                type="opencode",
+                profile={
+                    "name": "support",
+                    "prompt": {"systemPrompt": "You are the support agent for a bike shop. Answer in one sentence."},
+                },
+            ),
+        ),
+        create=CreateSandboxOptions(max_spend_usd=5, idle_timeout_seconds=600),
+    )
+    answer = instance.prompt(message, thread="support")
+    print(answer.response if answer.success else f"No answer: {answer.error}")
+
+    cap = instance.box.get_spend_cap()
+    print(f"[{instance.started}] ${cap.spent_usd} of ${cap.max_spend_usd} used by this customer")
+```
+
+{/* sandbox-proof: skip Runs the program saved above */}
+
+```bash
+python3 support.py 4821 "Order 7731 arrived without pedals."
+python3 support.py 4821 "Which order was that, and what was missing?"
+```
+
+</Tabs.Tab>
+</Tabs>
+
+The second answer names order 7731 and the pedals, though that process never saw the first message. The two runs print something like:
+
+{/* sandbox-proof: skip Shape of the output; the values differ on each run */}
+
+```text
+<an apology for order 7731, in the agent's words>
+[created] $<cost> of $5 used by this customer
+
+<an answer naming order 7731 and the pedals>
+[running] $<cost> of $5 used by this customer
+```
+
+Run it with another customer number, and that agent knows nothing about the order.
+
+The word in brackets says what Tangle did:
+
+| `started` | Meaning |
 |---|---|
 | `created` | The key had no sandbox, or its sandbox was deleted, so a new one was created. |
-| `resumed` | The sandbox was stopped, and `ensure` resumed it. |
+| `resumed` | The sandbox was stopped and has been started again. |
 | `running` | The sandbox was already running. |
 
-A key is 1 to 200 characters of letters, digits and `. _ : @ -`. `create`
-takes the usual [create options](/sandbox/lifecycle) except `backend`; the
-backend comes from `profile`.
+The CLI has no command for this. To put the same agent behind a chat box on your site, take the [Cloudflare Worker](/sandbox/examples/cloudflare-worker-chat).
 
-## Send a turn
+## When there is no answer
 
-`instance.turn(text, { thread, turnId })` runs one turn in the thread's
-session. It returns while the agent is still working; calling it again with
-the same `turnId` picks up that turn, never a second one.
+| You see | What happened | What to do |
+|---|---|---|
+| `No answer: failed` | The agent's turn failed; `turn.error` says why. | Show "try again". Retry with a new `turnId`. |
+| `No answer: awaiting_question` | The agent asked something instead of answering. | Show its question (`turn.question`), or tell it in the system prompt not to ask. |
+| An error with the code `INSTANCE_RESTARTING` | The sandbox couldn't start yet. | Wait `retryAfterMs` and try again. If it keeps failing for `restartAfterMs` (60 seconds unless you set it), Tangle replaces the sandbox. |
+| The customer reaches $5 | The sandbox stops with its files kept. | Raise the limit with `box.setSpendCap()` while it is stopped, or tell the customer. |
 
-{/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
+## Choose the thread, the turn and the key
+
+- **Thread:** one conversation. A customer can have many, such as one per ticket. `instance.sessionId(thread)` returns the [session](/sandbox/sessions) it uses, `<thread>-<version>`. A thread is 1 to 120 letters, digits, `_` or `-`.
+- **Turn:** one message and its answer. `instance.turn()` returns while the agent is still working. Call it again with the same `turnId` and it picks up that turn, never a second one. Use your message's own id, so that a retried request is safe. Python's `instance.prompt()` waits for the answer and takes no `turnId`, so there a repeated request asks the agent again.
+- **Key:** 1 to 200 characters of letters, digits and `. _ : @ -`.
+- **`create`:** the usual [create options](/sandbox/lifecycle) except `backend`, which comes from `profile`.
+
+`instance.box` is the sandbox itself, for files, commands and everything else:
+
+{/* sandbox-proof: skip Uses the instance from the preceding example */}
 
 ```ts
-async function ask(turnId: string, text: string) {
-  let turn = await instance.turn(text, { thread: "orders", turnId });
-  while (turn.state === "running") {
-    await new Promise((wait) => setTimeout(wait, 3_000));
-    turn = await instance.turn(text, { thread: "orders", turnId });
-  }
-  return turn.state === "completed" ? turn.text : turn.state;
-}
-
-console.log(await ask("turn-1", "Order 4821 arrived without pedals."));
-console.log(await ask("turn-2", "Which order was that, and what was missing?"));
+await instance.box.write("contracts/msa.md", contract);
 ```
-
-Each thread is its own conversation. `instance.sessionId(thread)` returns the
-session id a thread uses, `<thread>-<version>`. Use your message id as the
-`turnId`, so a retried request settles the same turn.
 
 ## What survives
 
@@ -84,30 +174,52 @@ session id a thread uses, `<thread>-<version>`. Use your message id as the
 | The sandbox stops (idle timeout or `box.stop()`) | The next `ensure` resumes it. Files and every thread's conversation are kept. |
 | You call `ensure` with a new `profile.version` | The sandbox and its files are kept. Each thread's next turn opens a new session for the new version. |
 | The sandbox is deleted | The next `ensure` creates the key's next `generation`: a new sandbox with none of the old files. |
-| The sandbox keeps failing to start | `ensure` throws a `SandboxError` with code `INSTANCE_RESTARTING` and `retryAfterMs`. After `restartAfterMs` (default 60 seconds) of failures, it replaces the sandbox. |
+| The sandbox keeps failing to start | `ensure` replaces it with a new one. The old one is not deleted. |
 
-`instance.box` is the sandbox itself, for files, commands and everything else
-on a [sandbox](/sandbox/commands):
+A stopped sandbox is not kept for ever. [Create, stop and delete](/sandbox/lifecycle) says for how long. Set `deleteAfterStoppedSeconds` in `create` to choose the time yourself, and keep what a customer must never lose in your own database.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+## Delete a customer
 
-```ts
-await instance.box.write("contracts/msa.md", contract);
+`client.instances.release(key)` only forgets the key, and the sandbox would stay. So delete the sandbox first:
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Deletes the sandbox of the preceding example */}
+
+```ts filename="forget.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox();
+const key = `customer:${process.argv[2]}`;
+const record = await client.instances.get(key);
+if (record?.sandboxId) await (await client.get(record.sandboxId))?.delete();
+console.log(key, (await client.instances.release(key)) ? "deleted" : "not found");
 ```
 
-## Release a key
+</Tabs.Tab>
+<Tabs.Tab>
 
-`client.instances.get(key)` reads a key's record. `client.instances.release(key)`
-forgets the key and leaves its sandbox running, so delete the sandbox first:
+{/* sandbox-proof: skip Deletes the sandbox of the preceding example */}
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+```python filename="forget.py"
+import sys
 
-```ts
-const record = await client.instances.get("customer:4821");
-const box = record?.sandboxId ? await client.get(record.sandboxId) : null;
-await box?.delete();
-await client.instances.release("customer:4821");
+from tangle_sandbox import Sandbox
+
+key = f"customer:{sys.argv[1]}"
+with Sandbox() as client:
+    record = client.instances.get(key)
+    box = client.get(record.sandbox_id) if record and record.sandbox_id else None
+    if box:
+        box.delete()
+    print(key, "deleted" if client.instances.release(key) else "not found")
 ```
+
+</Tabs.Tab>
+</Tabs>
+
+Run it with the customer number: `npx tsx forget.mts 4821` or `python3 forget.py 4821`. Snapshots of a deleted sandbox can outlast it; see [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps).
 
 ## Adopt an existing sandbox
 
@@ -127,15 +239,9 @@ key's sandbox is another one or gone, `ensure` refuses instead of creating one.
 
 The SDK's `ensure` combines these with sandbox create and resume.
 
-Python has the same three calls: `client.instances.ensure(key=..., profile=InstanceProfile(...))`,
-`get(key)` and `release(key)`. It has no `turn`: send a message with
-`instance.prompt(text, thread="orders")`, or stream it with `instance.stream_prompt`.
-
-The complete programs, including a contract reviewer with one sandbox per
-customer, are in [product examples](/sandbox/examples/products).
-
 ## Next
 
+- [Put it behind a chat box: a Cloudflare Worker](/sandbox/examples/cloudflare-worker-chat)
+- [Email, iMessage and voice lines](/sandbox/lines): reach each member's own sandbox by message.
+- [Review contracts with one sandbox per customer](/sandbox/examples/products#review-contracts-with-one-sandbox-per-customer)
 - [Sessions](/sandbox/sessions)
-- [Email, iMessage and voice lines](/sandbox/lines): give each member their own instance.
-- [Product examples](/sandbox/examples/products)
