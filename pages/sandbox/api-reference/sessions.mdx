@@ -8,15 +8,17 @@ description: REST reference for coding-agent sessions, durable plans, the coding
 Create and stream coding-agent sessions, approve plans, list the coding agents and models your key can use, and request intelligence reports.
 
 Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
-The [OpenAPI document](/sandbox-openapi.json) lists every route with its response schemas. It is the current one when this page differs.
+The [OpenAPI document](/sandbox-openapi.json) has the full request and response schemas of every route.
+
+{/* generated:rest by scripts/reference-rest.mjs from the OpenAPI document */}
 
 ## Sessions
 
 | Route | Does |
 |---|---|
 | `POST /v1/session/{sessionId}/broadcast` | Broadcast an event to a session |
-| `PUT /v1/session/{sessionId}/mapping` | Map a session to its runtime session |
-| `DELETE /v1/session/{sessionId}/mapping` | Remove a session's runtime mapping |
+| `PUT /v1/session/{sessionId}/mapping` | Map a session to its sandbox runtime session |
+| `DELETE /v1/session/{sessionId}/mapping` | Remove a session's sandbox runtime mapping |
 | `POST /v1/sessions` | Create a session |
 | `GET /v1/sessions/{id}` | Get session details |
 | `DELETE /v1/sessions/{id}` | End a session |
@@ -29,7 +31,7 @@ The [OpenAPI document](/sandbox-openapi.json) lists every route with its respons
 
 `POST /v1/session/{sessionId}/broadcast`
 
-Sends an event to the caller's connected WebSocket session. If the session is not connected, the event is buffered for delivery on connect. success reports whether the event was delivered or buffered.
+Sends an event to the caller's connected WebSocket session. If the session is not connected yet, the event is buffered for delivery on connect. success reports whether the event was delivered or buffered.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -41,22 +43,22 @@ Request body (`application/json`):
 |---|---|---|---|
 | `type` | string | Yes | Event type. |
 | `id` | string | No | Event ID the receiver can use to deduplicate. |
-| `data` | object | No | Event payload. |
+| `data` | any | No | Event payload. |
 | `channel` | string | No | Deliver only to subscribers of this channel. |
 
 | Status | Meaning |
 |---|---|
-| 200 | The broadcast result |
+| 200 | The broadcast result. Fields: `success`, `sessionId`, `code`, `nextStep`, `retryable`. |
 | 400 | The session ID or the body is invalid (VALIDATION_ERROR, INVALID_SESSION_ID) |
 | 401 | Missing or invalid credential |
 | 403 | The credential is restricted to its own sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN) |
-| 503 | The sandbox service did not answer; retry shortly |
+| 503 | The orchestrator did not answer; retry shortly |
 
-### Map a session to its runtime session
+### Map a session to its sandbox runtime session
 
 `PUT /v1/session/{sessionId}/mapping`
 
-Registers which runtime session serves the session ID, so session events are filtered and delivered to the right subscribers.
+Registers which sandbox runtime session serves the session ID, so session events are filtered and delivered to the right subscribers.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -66,21 +68,21 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `sidecarSessionId` | string | Yes | The runtime's own session ID (a UUID). |
+| `sidecarSessionId` | string | Yes | The sandbox runtime's own session ID (a UUID). |
 | `sidecarId` | string | No | Container ID, for direct routing. |
-| `projectRef` | string | No | Project reference, for stale-runtime checks. |
+| `projectRef` | string | No | Project reference, for stale-sandbox runtime checks. |
 
 | Status | Meaning |
 |---|---|
-| 200 | The mapping was recorded |
+| 200 | The mapping was recorded. Fields: `success`, `sessionId`, `sidecarSessionId`, `reprovisionRequired`, `code`, `nextStep`, `retryable`. |
 | 400 | The session ID or the body is invalid (VALIDATION_ERROR, INVALID_SESSION_ID) |
 | 401 | Missing or invalid credential |
 | 403 | The credential is restricted to its own sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN) |
 | 404 | The mapping was rejected |
-| 410 | The runtime is gone and must be reprovisioned |
-| 503 | The sandbox service did not answer; retry shortly |
+| 410 | The sandbox runtime is gone and must be reprovisioned |
+| 503 | The orchestrator did not answer; retry shortly |
 
-### Remove a session's runtime mapping
+### Remove a session's sandbox runtime mapping
 
 `DELETE /v1/session/{sessionId}/mapping`
 
@@ -92,12 +94,12 @@ Removes the mapping and stops event subscriptions for the session.
 
 | Status | Meaning |
 |---|---|
-| 200 | The mapping was removed |
+| 200 | The mapping was removed. Fields: `success`, `sessionId`, `code`, `nextStep`, `retryable`. |
 | 400 | The session ID or the body is invalid (VALIDATION_ERROR, INVALID_SESSION_ID) |
 | 401 | Missing or invalid credential |
 | 403 | The credential is restricted to its own sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN) |
 | 404 | The session has no mapping |
-| 503 | The sandbox service did not answer; retry shortly |
+| 503 | The orchestrator did not answer; retry shortly |
 
 ### Create a session
 
@@ -109,20 +111,26 @@ Request body (`application/json`):
 |---|---|---|---|
 | `projectId` | string | No |  |
 | `config` | object | No |  |
+| `config.backend` | object | No |  |
+| `config.sessionId` | string | No |  |
+| `config.skipStoredSecrets` | boolean | No |  |
 | `interactions` | object | No |  |
+| `interactions.permission` | boolean | No |  |
+| `interactions.question` | boolean | No |  |
+| `interactions.plan` | boolean | No |  |
 
 | Status | Meaning |
 |---|---|
-| 201 | Session created |
+| 201 | Session created. Fields: `id`, `status`. |
 | 400 | Invalid request |
 | 402 | KEY_BUDGET_EXHAUSTED: the Platform key funding the sandbox has no budget left |
-| 403 | Driver not allowed, or PROFILE_SECRET_ISOLATION_UNAVAILABLE: backend.metadata.profileSecretIsolation needs an existing sandbox whose runtime seals the secret launch |
+| 403 | Driver not allowed, or PROFILE_SECRET_ISOLATION_UNAVAILABLE: backend.metadata.profileSecretIsolation needs an existing sandbox whose sandbox runtime seals the secret launch |
 | 404 | Sandbox not found |
 | 413 | Request body exceeds the proxy wire limit |
 | 429 | Quota exceeded |
 | 500 | Internal error |
 | 502 | Upstream proxy error |
-| 503 | Runtime host unavailable, or PROFILE_SECRET_ISOLATION_UNAVAILABLE with reason sidecar_unreachable: the sandbox's runtime could not be asked; retry after Retry-After |
+| 503 | Runtime host unavailable, or PROFILE_SECRET_ISOLATION_UNAVAILABLE with reason sidecar_unreachable: the sandbox's sandbox runtime could not be asked; retry after Retry-After |
 
 ### Get session details
 
@@ -134,7 +142,7 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | Session details |
+| 200 | Session details. Fields: `id`, `status`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Session not found |
@@ -151,7 +159,7 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | Session ended |
+| 200 | Session ended. Fields: `success`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Session not found |
@@ -209,7 +217,7 @@ Returns the session message log including in-flight assistant content. Each run'
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Session ID |
-| `limit` | query | No | integer |  |
+| `limit` | query | No | integer | 1 to 1,000. |
 | `offset` | query | No | integer or null |  |
 | `since` | query | No | integer or null |  |
 
@@ -231,7 +239,7 @@ Returns the cached AgentExecutionResult for a previously-completed turn on this 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string |  |
-| `turnId` | path | Yes | string |  |
+| `turnId` | path | Yes | string | At most 128 characters. |
 
 | Status | Meaning |
 |---|---|
@@ -260,7 +268,7 @@ Returns the cached AgentExecutionResult for a previously-completed turn on this 
 
 Authenticated by the x-tangle-plan-followup-credential header, not by a bearer token.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -271,13 +279,18 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `turnId` | string | Yes |  |
-| `executionId` | string | Yes |  |
+| `turnId` | string | Yes | At most 256 characters. |
+| `executionId` | string | Yes | At most 256 characters. |
 | `continuation` | object | Yes |  |
+| `continuation.version` | 1 | Yes |  |
+| `continuation.plan` | object | Yes |  |
+| `continuation.sourceToolCallId` | string | Yes | At most 256 characters. |
+| `continuation.decision` | object | Yes |  |
+| `continuation.providerState` | object | Yes |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Follow-up admitted |
+| 200 | Follow-up admitted. Fields: `admitted`. |
 | 400 | Invalid admission (INVALID_REQUEST) |
 | 401 | The credential is missing or invalid (PLAN_FOLLOWUP_CREDENTIAL_INVALID) |
 | 404 | Plan not found (PLAN_NOT_FOUND) |
@@ -290,7 +303,7 @@ Request body (`application/json`):
 
 Authenticated by the x-tangle-plan-submission-credential header, not by a bearer token. A repeat with the same sourceTurnId and sourceToolCallId returns the same plan. Approvers cannot see the plan until it is confirmed. A session whose backend isolates profile secrets is refused.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -300,18 +313,25 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `projectRef` | string | Yes |  |
-| `agentSessionId` | string | Yes |  |
-| `sourceTurnId` | string | Yes |  |
-| `sourceToolCallId` | string | Yes |  |
-| `title` | string | No |  |
-| `body` | string | Yes |  |
+| `projectRef` | string | Yes | At most 256 characters. |
+| `agentSessionId` | string | Yes | At most 256 characters. |
+| `sourceTurnId` | string | Yes | At most 256 characters. |
+| `sourceToolCallId` | string | Yes | At most 256 characters. |
+| `title` | string | No | At most 512 characters. |
+| `body` | string | Yes | At most 524,288 characters. |
 | `providerState` | object | Yes |  |
 | `backendConfig` | object | No |  |
+| `backendConfig.type` | "opencode" \| "claude-code" \| "kimi-code" \| "codex" \| "amp" \| "factory-droids" \| "pi" \| "prime" \| "hermes" \| "openclaw" \| "nanoclaw" \| "nanocode" \| "exo" \| "acp" \| "cursor" \| "grok" \| "gemini" \| "github-copilot" \| "qwen-code" \| "deepseek-harness" \| "goose" \| "cli-base" | No |  |
+| `backendConfig.model` | object | No |  |
+| `backendConfig.server` | object | No |  |
+| `backendConfig.profile` | object | No |  |
+| `backendConfig.runtimeAttachments` | object | No |  |
+| `backendConfig.interactions` | object | No |  |
+| `backendConfig.metadata` | object | No |  |
 
 | Status | Meaning |
 |---|---|
-| 201 | Plan submitted |
+| 201 | Plan submitted. Fields: `plan`. |
 | 400 | Invalid submission (INVALID_REQUEST, PLAN_BODY_REQUIRED, PLAN_SOURCE_ID_REQUIRED, PLAN_PROVIDER_STATE_INVALID) |
 | 401 | The credential is missing, invalid or expired (PLAN_SUBMISSION_CREDENTIAL_INVALID, PLAN_SUBMISSION_CREDENTIAL_EXPIRED) |
 | 403 | The backend isolates profile secrets (PROFILE_SECRET_ISOLATION_UNAVAILABLE) |
@@ -324,7 +344,7 @@ Request body (`application/json`):
 
 Authenticated by the x-tangle-plan-submission-credential header, not by a bearer token. Makes the plan visible to approvers and supersedes the session's earlier plans.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -333,7 +353,7 @@ Authentication: none.
 
 | Status | Meaning |
 |---|---|
-| 200 | Plan confirmed |
+| 200 | Plan confirmed. Fields: `plan`. |
 | 401 | The credential is missing, invalid or expired (PLAN_SUBMISSION_CREDENTIAL_INVALID, PLAN_SUBMISSION_CREDENTIAL_EXPIRED) |
 | 404 | Plan not found (PLAN_NOT_FOUND) |
 | 409 | The plan cannot take this change in its current state (PLAN_SUBMISSION_CONFLICT, PLAN_NOT_READY, PLAN_SUPERSEDED, PLAN_WITHDRAWN, PLAN_ALREADY_DECIDED) |
@@ -345,7 +365,7 @@ Authentication: none.
 
 Authenticated by the x-tangle-plan-submission-credential header, not by a bearer token.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -356,11 +376,11 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `reason` | string | Yes |  |
+| `reason` | string | Yes | At most 2,000 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Plan withdrawn |
+| 200 | Plan withdrawn. Fields: `plan`. |
 | 400 | Invalid request (INVALID_REQUEST, PLAN_WITHDRAWAL_REASON_REQUIRED) |
 | 401 | The credential is missing, invalid or expired (PLAN_SUBMISSION_CREDENTIAL_INVALID, PLAN_SUBMISSION_CREDENTIAL_EXPIRED) |
 | 404 | Plan not found (PLAN_NOT_FOUND) |
@@ -371,7 +391,7 @@ Request body (`application/json`):
 
 `GET /v1/sandboxes/{projectRef}/agent-sessions/{agentSessionId}/plans/current`
 
-Needs read access to the sandbox. A plan not confirmed is not found.
+Needs read access to the sandbox. A plan not yet confirmed is not found.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -380,7 +400,7 @@ Needs read access to the sandbox. A plan not confirmed is not found.
 
 | Status | Meaning |
 |---|---|
-| 200 | Current plan |
+| 200 | Current plan. Fields: `plan`. |
 | 403 | The credential or team role cannot use this sandbox |
 | 404 | Plan not found (PLAN_NOT_FOUND) |
 
@@ -388,7 +408,7 @@ Needs read access to the sandbox. A plan not confirmed is not found.
 
 `GET /v1/sandboxes/{projectRef}/agent-sessions/{agentSessionId}/plans/{planId}`
 
-Needs read access to the sandbox. A plan not confirmed is not found.
+Needs read access to the sandbox. A plan not yet confirmed is not found.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -398,7 +418,7 @@ Needs read access to the sandbox. A plan not confirmed is not found.
 
 | Status | Meaning |
 |---|---|
-| 200 | Plan |
+| 200 | Plan. Fields: `plan`. |
 | 403 | The credential or team role cannot use this sandbox |
 | 404 | Plan not found (PLAN_NOT_FOUND) |
 
@@ -406,7 +426,7 @@ Needs read access to the sandbox. A plan not confirmed is not found.
 
 `POST /v1/sandboxes/{projectRef}/agent-sessions/{agentSessionId}/plans/{planId}/decision`
 
-Needs write access to the sandbox; a team viewer is refused. Repeating the same decision answers idempotent: true. Send followUp \{ mode: "caller" \} to receive the follow-up turn's resume credential instead of having the service start the turn.
+Needs write access to the sandbox; a team viewer is refused. Repeating the same decision answers idempotent: true. Send followUp &#123; mode: "caller" &#125; to receive the follow-up turn's resume credential instead of having the service start the turn.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -414,11 +434,26 @@ Needs write access to the sandbox; a team viewer is refused. Repeating the same 
 | `agentSessionId` | path | Yes | string | Agent session ID |
 | `planId` | path | Yes | string | Plan ID |
 
-Request body (`application/json`): one of 2 shapes; see the [OpenAPI document](/sandbox-openapi.json).
+Request body (`application/json`), with `outcome: "approved"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | "approved" | Yes |  |
+| `followUp` | object | No |  |
+| `followUp.mode` | "caller" | Yes |  |
+
+Request body (`application/json`), with `outcome: "rejected"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `outcome` | "rejected" | Yes |  |
+| `feedback` | string | Yes | At most 32,768 characters. |
+| `followUp` | object | No |  |
+| `followUp.mode` | "caller" | Yes |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Decision recorded |
+| 200 | Decision recorded. Fields: `plan`, `followUp`, `idempotent`. |
 | 400 | Invalid decision (INVALID_REQUEST, PLAN_REJECTION_FEEDBACK_REQUIRED, PLAN_APPROVAL_FEEDBACK_FORBIDDEN) |
 | 403 | The credential or team role cannot decide this plan (INSUFFICIENT_ROLE, PLAN_DECISION_ACTOR_INVALID) |
 | 404 | Plan not found (PLAN_NOT_FOUND) |
@@ -441,18 +476,25 @@ Returns the per-backend capability registry (streaming, tool use, reasoning, mul
 
 | Status | Meaning |
 |---|---|
-| 200 | Backends retrieved successfully |
+| 200 | Backends retrieved successfully. Fields: `backends`, `timestamp`. |
 | 500 | Internal error |
 
 ### List the Router model catalog
 
 `GET /v1/router-models`
 
-The Tangle Router's `GET /v1/models` rows, read with the caller's managed Router key, so the list is the models this caller can run.
+The Tangle Router's `GET /v1/models` rows, read with the caller's managed Router key. For a sandbox, return only models its active Router credential allows.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `sandboxId` | query | No | string | At most 128 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Router model catalog |
+| 200 | Router model catalog. Fields: `object`, `data`. |
+| 402 | The account has no credit |
+| 403 | Sandbox access refused |
+| 404 | Sandbox not found |
 | 502 | The Router refused or failed |
 | 503 | No Router key can be minted |
 
@@ -460,10 +502,24 @@ The Tangle Router's `GET /v1/models` rows, read with the caller's managed Router
 
 | Route | Does |
 |---|---|
-| `POST /v1/intelligence/reports` | Create an intelligence report |
 | `GET /v1/intelligence/reports` | List intelligence reports |
+| `POST /v1/intelligence/reports` | Create an intelligence report |
 | `POST /v1/intelligence/reports/estimate` | Estimate an intelligence report |
 | `GET /v1/intelligence/reports/{jobId}` | Get an intelligence report |
+
+### List intelligence reports
+
+`GET /v1/intelligence/reports`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `subjectType` | query | No | "sandbox" \| "fleet" |  |
+| `subjectId` | query | No | string | At most 256 characters. |
+| `limit` | query | No | integer | At most 100. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Intelligence reports. Fields: `reports`. |
 
 ### Create an intelligence report
 
@@ -474,30 +530,23 @@ Request body (`application/json`):
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `subject` | object | Yes |  |
-| `mode` | "deterministic" \| "agentic" | No |  |
+| `subject.type` | "sandbox" \| "fleet" | Yes |  |
+| `subject.id` | string | Yes | At most 256 characters. |
+| `subject.dispatchId` | string | No |  |
+| `subject.window` | object | No |  |
+| `subject.compareTo` | object | No |  |
+| `mode` | "deterministic" \| "agentic" | No | Default `"deterministic"`. |
 | `acknowledgeCost` | boolean | No |  |
 | `budget` | object | No |  |
+| `budget.maxUsd` | number | No |  |
+| `budget.billTo` | "customer" \| "platform" | No | Default `"customer"`. |
 | `metadata` | object | No |  |
 
 | Status | Meaning |
 |---|---|
-| 201 | Created intelligence report |
+| 201 | Created intelligence report. Fields: `report`. |
 | 400 | Invalid request |
 | 402 | Payment required |
-
-### List intelligence reports
-
-`GET /v1/intelligence/reports`
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `subjectType` | query | No | "sandbox" \| "fleet" |  |
-| `subjectId` | query | No | string |  |
-| `limit` | query | No | integer |  |
-
-| Status | Meaning |
-|---|---|
-| 200 | Intelligence reports |
 
 ### Estimate an intelligence report
 
@@ -508,12 +557,15 @@ Request body (`application/json`):
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `subject` | object | Yes |  |
-| `mode` | "deterministic" \| "agentic" | No |  |
+| `subject.type` | "sandbox" \| "fleet" | Yes |  |
+| `subject.id` | string | Yes | At most 256 characters. |
+| `subject.dispatchId` | string | No |  |
+| `mode` | "deterministic" \| "agentic" | No | Default `"deterministic"`. |
 | `metadata` | object | No |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Cost estimate for prospective intelligence report |
+| 200 | Cost estimate for prospective intelligence report. Fields: `estimate`. |
 | 404 | Subject not found or not owned by caller |
 
 ### Get an intelligence report
@@ -522,15 +574,17 @@ Request body (`application/json`):
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `jobId` | path | Yes | string |  |
+| `jobId` | path | Yes | string | At most 128 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Intelligence report |
+| 200 | Intelligence report. Fields: `report`. |
 | 404 | Not found |
+
+{/* /generated:rest */}
 
 ## Next steps
 
-- [Fleets, templates and teams](/sandbox/api-reference/resources): fleets, templates, secrets and teams.
+- [Fleet routes](/sandbox/api-reference/fleets): run work on many sandboxes.
 - [Sessions](/sandbox/sessions): sessions from the SDKs and CLI.
 - [Run a coding agent](/sandbox/cloud-agents): pick the agent, model and credential.

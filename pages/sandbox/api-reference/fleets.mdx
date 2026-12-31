@@ -1,0 +1,567 @@
+---
+title: Fleet routes
+description: REST reference for fleets. Create sandboxes together, dispatch commands and prompts, read results, cost and usage, and share a workspace.
+---
+
+# Fleet routes
+
+Create a group of sandboxes, run commands or prompts on them, read the results and what they cost, and delete them together.
+
+Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
+The [OpenAPI document](/sandbox-openapi.json) has the full request and response schemas of every route.
+
+{/* generated:rest by scripts/reference-rest.mjs from the OpenAPI document */}
+
+## Fleets
+
+| Route | Does |
+|---|---|
+| `GET /v1/fleets` | List sandbox fleets |
+| `POST /v1/fleets` | Create a sandbox fleet record |
+| `GET /v1/fleets/capabilities` | List fleet driver capabilities |
+| `POST /v1/fleets/estimate` | Estimate sandbox fleet cost before create |
+| `GET /v1/fleets/operations` | Summarize fleet operational risk for the current owner |
+| `POST /v1/fleets/reap-expired` | Delete expired sandbox fleets for the current owner |
+| `POST /v1/fleets/reconcile` | Find fleet machine records whose sandbox no longer exists |
+| `GET /v1/fleets/{fleetId}` | Get a sandbox fleet |
+| `DELETE /v1/fleets/{fleetId}` | Delete a sandbox fleet, its child fleets and their machines |
+| `GET /v1/fleets/{fleetId}/cost` | Estimate current sandbox fleet cost |
+| `DELETE /v1/fleets/{fleetId}/creation` | Retire an unfinished fleet create using its original Idempotency-Key |
+| `POST /v1/fleets/{fleetId}/dispatch` | Dispatch a command to fleet machines |
+| `POST /v1/fleets/{fleetId}/dispatch/stream` | Stream a command dispatch to fleet machines |
+| `POST /v1/fleets/{fleetId}/dispatch/{dispatchId}/cancel` | Cancel queued fleet dispatch branches |
+| `GET /v1/fleets/{fleetId}/dispatch/{dispatchId}/results` | Read buffered fleet dispatch results |
+| `POST /v1/fleets/{fleetId}/machines` | Add a machine to a sandbox fleet record |
+| `DELETE /v1/fleets/{fleetId}/machines/{machineId}` | Remove a machine from a sandbox fleet record |
+| `GET /v1/fleets/{fleetId}/manifest` | Get a fleet manifest for coordinator workflows |
+| `POST /v1/fleets/{fleetId}/token` | Mint a fleet-scoped agent token |
+| `GET /v1/fleets/{fleetId}/trace` | Export fleet trace and intelligence envelope |
+| `GET /v1/fleets/{fleetId}/usage` | Get fleet usage and intelligence summary |
+| `POST /v1/fleets/{fleetId}/workspace/reconcile` | Check fleet machines against the shared workspace mount |
+| `POST /v1/fleets/{fleetId}/workspace/snapshots` | Snapshot the fleet workspace |
+| `POST /v1/fleets/{fleetId}/workspace/snapshots/{snapshotId}/restore` | Restore the fleet workspace from a snapshot |
+
+### List sandbox fleets
+
+`GET /v1/fleets`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `idempotencyKey` | query | No | string | At most 256 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleets. Fields: `fleets`. |
+| 500 | Internal error |
+
+### Create a sandbox fleet record
+
+`POST /v1/fleets`
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | Yes |  |
+| `status` | "creating" \| "running" | No |  |
+| `metadata` | object | No |  |
+| `workspace` | object | No |  |
+| `workspace.mode` | "isolated" \| "shared" | Yes |  |
+| `workspace.id` | string | No |  |
+| `workspace.quotaMb` | integer | No |  |
+| `workspace.snapshotId` | string | No | At most 128 characters. |
+| `workspace.mountPath` | string | No | At most 256 characters. |
+| `policy` | object | No |  |
+| `resources` | object | No |  |
+| `resources.machines` | integer | Yes |  |
+| `resources.totalCpu` | number | Yes |  |
+| `resources.totalMemoryMb` | number | Yes |  |
+| `resources.totalStorageMb` | number | Yes |  |
+| `resources.totalAccelerators` | number | Yes |  |
+| `resources.maxLifetimeSeconds` | integer | No |  |
+| `maxConcurrentCreates` | integer | No |  |
+| `parent` | object | No |  |
+| `parent.fleetId` | string | Yes |  |
+| `parent.agentId` | string | Yes |  |
+| `machines` | array of object | Yes | At most 1,000 items. |
+
+| Status | Meaning |
+|---|---|
+| 201 | Fleet created. Fields: `fleet`. |
+| 400 | Validation error |
+| 403 | Forbidden |
+| 409 | Conflict |
+| 500 | Internal error |
+| 502 | Orchestrator verification failed |
+
+### List fleet driver capabilities
+
+`GET /v1/fleets/capabilities`
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet driver capabilities. Fields: `drivers`. |
+
+### Estimate sandbox fleet cost before create
+
+`POST /v1/fleets/estimate`
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `machineCount` | integer | Yes |  |
+| `policy` | object | No |  |
+| `resources` | object | No |  |
+| `resources.machines` | integer | Yes |  |
+| `resources.totalCpu` | number | Yes |  |
+| `resources.totalMemoryMb` | number | Yes |  |
+| `resources.totalStorageMb` | number | Yes |  |
+| `resources.totalAccelerators` | number | Yes |  |
+| `resources.maxLifetimeSeconds` | integer | No |  |
+| `maxConcurrentCreates` | integer | No |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet cost estimate. Fields: `estimate`. |
+| 400 | Validation error |
+| 500 | Internal error |
+
+### Summarize fleet operational risk for the current owner
+
+`GET /v1/fleets/operations`
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet operations summary. Fields: `capacity`, `alerts`. |
+| 500 | Internal error |
+
+### Delete expired sandbox fleets for the current owner
+
+`POST /v1/fleets/reap-expired`
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `dryRun` | boolean | No |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Expired fleet cleanup results. Fields: `dryRun`, `expired`, `deleted`, `fleets`. |
+| 500 | Internal error |
+
+### Find fleet machine records whose sandbox no longer exists
+
+`POST /v1/fleets/reconcile`
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `dryRun` | boolean | No |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet reconciliation result. Fields: `dryRun`, `checked`, `orphaned`, `removed`, `machines`. |
+| 500 | Internal error |
+
+### Get a sandbox fleet
+
+`GET /v1/fleets/{fleetId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet. Fields: `fleet`. |
+| 400 | Bad request |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Delete a sandbox fleet, its child fleets and their machines
+
+`DELETE /v1/fleets/{fleetId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet deleted: every machine has ended. Fields: `success`, `removal`. |
+| 202 | Fleet delete accepted: it finishes without the caller, and no machine is charged from here. Fields: `success`, `deletion`, `removal`, `operations`. |
+| 500 | Internal error |
+| 502 | Fleet machine deprovision failed |
+
+### Estimate current sandbox fleet cost
+
+`GET /v1/fleets/{fleetId}/cost`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet cost estimate. Fields: `estimate`. |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Retire an unfinished fleet create using its original Idempotency-Key
+
+`DELETE /v1/fleets/{fleetId}/creation`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+| `idempotency-key` | header | Yes | string | At most 256 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Retired or already absent, or preserved because this request no longer owns the create. Fields: `retired`. |
+| 502 | Fleet removal is incomplete |
+
+### Dispatch a command to fleet machines
+
+`POST /v1/fleets/{fleetId}/dispatch`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+Request body (`application/json`), with `type: "exec"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `dispatchId` | string | No |  |
+| `bufferResults` | boolean | No |  |
+| `machines` | array of string | No | 1 to 1,000 items. |
+| `maxConcurrent` | integer | No | At most 64. |
+| `retry` | object | No |  |
+| `retry.attempts` | integer | No | 1 to 5. |
+| `type` | "exec" | Yes |  |
+| `command` | string | Yes | At most 8,192 characters. |
+| `cwd` | string | No |  |
+| `env` | object | No |  |
+| `timeoutMs` | integer | No | 100 to 600,000. |
+
+Request body (`application/json`), with `type: "prompt"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `dispatchId` | string | No |  |
+| `bufferResults` | boolean | No |  |
+| `machines` | array of string | No | 1 to 1,000 items. |
+| `maxConcurrent` | integer | No | At most 64. |
+| `retry` | object | No |  |
+| `retry.attempts` | integer | No | 1 to 5. |
+| `type` | "prompt" | Yes |  |
+| `parts` | array of object | Yes | 1 to 64 items. |
+| `sessionId` | string | No | At most 128 characters. |
+| `backend` | object | No |  |
+| `backend.type` | "opencode" \| "claude-code" \| "kimi-code" \| "codex" \| "amp" \| "factory-droids" \| "pi" \| "prime" \| "hermes" \| "openclaw" \| "nanoclaw" \| "nanocode" \| "exo" \| "acp" \| "cursor" \| "grok" \| "gemini" \| "github-copilot" \| "qwen-code" \| "deepseek-harness" \| "goose" \| "cli-base" | No |  |
+| `backend.model` | object | No |  |
+| `backend.server` | object | No |  |
+| `backend.profile` | object | No |  |
+| `backend.runtimeAttachments` | object | No |  |
+| `backend.interactions` | object | No |  |
+| `backend.metadata` | object | No |  |
+| `backend.profileSha256` | string | No |  |
+| `context` | object | No |  |
+| `timeoutMs` | integer | No | 100 to 3,600,000. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Dispatch results. Fields: `fleetId`, `dispatchId`, `type`, `results`, `durationMs`, `trace`, `intelligence`. |
+| 400 | Bad request |
+| 403 | PROFILE_SECRET_ISOLATION_UNAVAILABLE: backend.metadata.profileSecretIsolation needs every selected machine's sandbox runtime to seal the secret launch |
+| 404 | Not found |
+| 409 | Dispatch conflict |
+| 500 | Internal error |
+| 503 | PROFILE_SECRET_ISOLATION_UNAVAILABLE with reason sidecar_unreachable: a selected machine's sandbox runtime could not be asked; retry after Retry-After |
+
+### Stream a command dispatch to fleet machines
+
+`POST /v1/fleets/{fleetId}/dispatch/stream`
+
+Takes the same body as POST /v1/fleets/&#123;fleetId&#125;/dispatch and answers as server-sent events while the machines run. Each machine emits fleet.dispatch.branch.started and fleet.dispatch.branch.finished. The stream ends with fleet.dispatch.finished or fleet.dispatch.error. A failure before the stream starts is a JSON error instead. A dropped connection cancels the machines that have not started.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+Request body (`application/json`), with `type: "exec"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `dispatchId` | string | No |  |
+| `bufferResults` | boolean | No |  |
+| `machines` | array of string | No | 1 to 1,000 items. |
+| `maxConcurrent` | integer | No | At most 64. |
+| `retry` | object | No |  |
+| `retry.attempts` | integer | No | 1 to 5. |
+| `type` | "exec" | Yes |  |
+| `command` | string | Yes | At most 8,192 characters. |
+| `cwd` | string | No |  |
+| `env` | object | No |  |
+| `timeoutMs` | integer | No | 100 to 600,000. |
+
+Request body (`application/json`), with `type: "prompt"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `dispatchId` | string | No |  |
+| `bufferResults` | boolean | No |  |
+| `machines` | array of string | No | 1 to 1,000 items. |
+| `maxConcurrent` | integer | No | At most 64. |
+| `retry` | object | No |  |
+| `retry.attempts` | integer | No | 1 to 5. |
+| `type` | "prompt" | Yes |  |
+| `parts` | array of object | Yes | 1 to 64 items. |
+| `sessionId` | string | No | At most 128 characters. |
+| `backend` | object | No |  |
+| `backend.type` | "opencode" \| "claude-code" \| "kimi-code" \| "codex" \| "amp" \| "factory-droids" \| "pi" \| "prime" \| "hermes" \| "openclaw" \| "nanoclaw" \| "nanocode" \| "exo" \| "acp" \| "cursor" \| "grok" \| "gemini" \| "github-copilot" \| "qwen-code" \| "deepseek-harness" \| "goose" \| "cli-base" | No |  |
+| `backend.model` | object | No |  |
+| `backend.server` | object | No |  |
+| `backend.profile` | object | No |  |
+| `backend.runtimeAttachments` | object | No |  |
+| `backend.interactions` | object | No |  |
+| `backend.metadata` | object | No |  |
+| `backend.profileSha256` | string | No |  |
+| `context` | object | No |  |
+| `timeoutMs` | integer | No | 100 to 3,600,000. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Server-sent events (text/event-stream). Each frame has an event name and a JSON data field, modeled by the schema. |
+| 400 | Invalid fleet ID or dispatch body (VALIDATION_ERROR) |
+| 402 | The account that pays for the fleet has recorded debt (INSUFFICIENT_BALANCE) |
+| 403 | The fleet token is not scoped to this fleet or lacks the exec or prompt action, or the backend's profile secret isolation is unavailable (FORBIDDEN, PROFILE_SECRET_ISOLATION_UNAVAILABLE) |
+| 404 | Fleet not found (NOT_FOUND) |
+| 409 | A dispatch with this dispatchId is already active (CONFLICT) |
+| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
+| 503 | A selected machine could not be asked to prove secret isolation; retry after Retry-After (PROFILE_SECRET_ISOLATION_UNAVAILABLE) |
+
+### Cancel queued fleet dispatch branches
+
+`POST /v1/fleets/{fleetId}/dispatch/{dispatchId}/cancel`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+| `dispatchId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 202 | Dispatch cancel requested. Fields: `fleetId`, `dispatchId`, `cancelled`. |
+| 403 | Forbidden |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Read buffered fleet dispatch results
+
+`GET /v1/fleets/{fleetId}/dispatch/{dispatchId}/results`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+| `dispatchId` | path | Yes | string |  |
+| `cursor` | query | No | string |  |
+| `limit` | query | No | string |  |
+| `machine` | query | No | string or array of string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Buffered dispatch results. Fields: `fleetId`, `dispatchId`, `results`, `cursor`, `nextCursor`, `done`, `truncated`, `trace`, `intelligence`. |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Add a machine to a sandbox fleet record
+
+`POST /v1/fleets/{fleetId}/machines`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `machineId` | string | Yes |  |
+| `sandboxId` | string | Yes | At most 128 characters. |
+| `status` | "creating" \| "running" \| "degraded" \| "deleting" \| "deleted" \| "failed" | No |  |
+| `role` | "coordinator" \| "worker" | No |  |
+| `driverType` | "docker" \| "firecracker" \| "host-agent" \| "tangle" | No |  |
+| `environment` | string | No | At most 512 characters. |
+| `templateId` | string | No | At most 256 characters. |
+| `publicTemplateId` | string | No | At most 256 characters. |
+| `acceleratorCount` | integer | No |  |
+| `driverTimings` | object | No |  |
+| `driverTimings.queueMs` | number | No |  |
+| `driverTimings.placementMs` | number | No |  |
+| `driverTimings.provisionMs` | number | No |  |
+| `driverTimings.startupMs` | number | No |  |
+| `driverTimings.cleanupMs` | number | No |  |
+
+| Status | Meaning |
+|---|---|
+| 201 | Machine added. Fields: `machine`. |
+| 400 | Validation error |
+| 403 | Forbidden |
+| 404 | Not found |
+| 409 | Conflict |
+| 500 | Internal error |
+| 502 | Orchestrator verification failed |
+
+### Remove a machine from a sandbox fleet record
+
+`DELETE /v1/fleets/{fleetId}/machines/{machineId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+| `machineId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Machine removed. Fields: `success`. |
+| 404 | Not found |
+| 500 | Internal error |
+| 502 | Fleet machine deprovision failed |
+
+### Get a fleet manifest for coordinator workflows
+
+`GET /v1/fleets/{fleetId}/manifest`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet manifest. Fields: `fleetId`, `metadata`, `policy`, `resources`, `workspace`, `machines`, `createdAt`, `updatedAt`. |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Mint a fleet-scoped agent token
+
+`POST /v1/fleets/{fleetId}/token`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `actions` | array of "list" \| "create" \| "delete" \| "exec" \| "prompt" \| "read" \| "write" | No | At least 1 items. |
+| `policy` | object | No |  |
+| `ttlMinutes` | integer | No | 1 to 720. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet-scoped token. Fields: `token`, `expiresAt`, `fleetId`, `actions`, `policy`. |
+| 403 | Forbidden |
+| 404 | Not found |
+| 409 | Fleet expired |
+| 500 | Internal error |
+
+### Export fleet trace and intelligence envelope
+
+`GET /v1/fleets/{fleetId}/trace`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+| `includeIntelligence` | query | No | "true" \| "false" |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet trace export. Fields: `trace`, `intelligence`. |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Get fleet usage and intelligence summary
+
+`GET /v1/fleets/{fleetId}/usage`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Fleet usage summary. Fields: `usage`, `insights`, `trace`, `intelligence`. |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Check fleet machines against the shared workspace mount
+
+`POST /v1/fleets/{fleetId}/workspace/reconcile`
+
+Compares each machine's recorded workspace mount path with the fleet's shared workspace mount path. It reads recorded state, contacts no machine and changes nothing. A fleet with no shared workspace mount path reports every machine as mounted. A fleet token needs the read action.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Mount check. Fields: `fleetId`, `workspaceId`, `checked`, `orphanedMounts`, `machines`. |
+| 400 | Invalid fleet ID (VALIDATION_ERROR) |
+| 403 | The fleet token is not scoped to this fleet or lacks the action (FORBIDDEN), or the credential is restricted to its sandbox |
+| 404 | Fleet not found (NOT_FOUND) |
+
+### Snapshot the fleet workspace
+
+`POST /v1/fleets/{fleetId}/workspace/snapshots`
+
+Acts on the workspace of the fleet's coordinator machine, or of its first machine when none is a coordinator. A fleet token needs the read action.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Snapshot captured. Fields: `success`, `snapshot`. |
+| 400 | Invalid fleet or snapshot ID, or the sandbox controller refused the request (VALIDATION_ERROR) |
+| 403 | The fleet token is not scoped to this fleet or lacks the action (FORBIDDEN), or the credential is restricted to its sandbox |
+| 404 | Fleet not found, the fleet has no machines, or the sandbox controller found no such sandbox or snapshot (NOT_FOUND) |
+| 409 | The sandbox controller reported a conflict (CONFLICT) |
+| 429 | The sandbox controller rate-limited or refused the request for quota (RATE_LIMITED, QUOTA_EXCEEDED) |
+| 502 | The sandbox controller failed (UPSTREAM_ERROR) |
+
+### Restore the fleet workspace from a snapshot
+
+`POST /v1/fleets/{fleetId}/workspace/snapshots/{snapshotId}/restore`
+
+Acts on the workspace of the fleet's coordinator machine, or of its first machine when none is a coordinator. A fleet token needs the write action.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `fleetId` | path | Yes | string |  |
+| `snapshotId` | path | Yes | string | At most 128 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Snapshot restored. Fields: `success`, `snapshot`. |
+| 202 | Restore accepted; it runs as a background job. Fields: `jobId`, `status`, `progress`, `result`, `createdAt`, `completedAt`, `sandbox`. |
+| 400 | Invalid fleet or snapshot ID, or the sandbox controller refused the request (VALIDATION_ERROR) |
+| 403 | The fleet token is not scoped to this fleet or lacks the action (FORBIDDEN), or the credential is restricted to its sandbox |
+| 404 | Fleet not found, the fleet has no machines, or the sandbox controller found no such sandbox or snapshot (NOT_FOUND) |
+| 409 | The sandbox controller reported a conflict (CONFLICT) |
+| 429 | The sandbox controller rate-limited or refused the request for quota (RATE_LIMITED, QUOTA_EXCEEDED) |
+| 502 | The sandbox controller failed (UPSTREAM_ERROR) |
+
+{/* /generated:rest */}
+
+## Next steps
+
+- [Fleets](/sandbox/agents-fleet): the same work from the SDKs and the CLI.
+- [Sandbox routes](/sandbox/api-reference/sandboxes): the routes for one sandbox.
