@@ -83,12 +83,12 @@ export function planValues(plans) {
   return values;
 }
 
-// 2 vCPU, 4 GiB of memory and 50 GiB of disk for one hour: the machine tangle.tools quotes.
+// The size named Small for one hour: 2 vCPU, 4 GiB of memory and 20 GiB of disk, as `GET /v1/shapes` and tangle.tools have it.
 export function machineValue(card) {
   const { cpuCoreHourUsd, memoryGBHourUsd, diskGBHourUsd, minChargeHourUsd } = card.pools.general;
-  const hour = Math.max(minChargeHourUsd, 2 * cpuCoreHourUsd + 4 * memoryGBHourUsd + 50 * diskGBHourUsd);
+  const hour = Math.max(minChargeHourUsd, 2 * cpuCoreHourUsd + 4 * memoryGBHourUsd + 20 * diskGBHourUsd);
   if (!Number.isFinite(hour)) throw new Error(`sandbox-limits: ${RATES} has no general pool price`);
-  return { MACHINE_2_VCPU_4_GIB_50_GIB_HOUR: { value: hour, text: `$${hour.toFixed(4)}` } };
+  return { MACHINE_2_VCPU_4_GIB_20_GIB_HOUR: { value: hour, text: `$${hour.toFixed(4)}` } };
 }
 
 async function main() {
