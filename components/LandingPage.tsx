@@ -22,7 +22,7 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-const box = await client.create();
+const box = await client.create({ maxSpendUsd: 0.1 }); // 10 cents at most
 try {
   const result = await box.exec("python3 -c 'print(sum(range(1_000_000)))'");
   console.log(result.exitCode, result.stdout);
@@ -36,7 +36,7 @@ try {
     code: `from tangle_sandbox import Sandbox
 
 with Sandbox() as client:  # reads TANGLE_API_KEY
-    box = client.create(name="hello")
+    box = client.create(name="hello", max_spend_usd=0.1)  # 10 cents at most
     try:
         result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
         print(result.exit_code, result.stdout)
