@@ -77,10 +77,10 @@ https://sandbox-a6c5874d874e-3000.tangle.sh
 <h1>Served from a sandbox</h1>
 ```
 
-`waitUntilReady` returns once the link reaches your server, so your first visitor never sees a startup error.
+`waitUntilReady` returns once the link reaches your server, so your first visitor never sees a startup error. The address is always the sandbox's id plus the port.
 
 <Callout type="warning">
-A preview link is public. Anyone with the URL can open it, with no login. Treat the URL as a credential, put your own authentication in the app if it serves private data, and remove the link when you are done.
+A preview link is public. Anyone with the address can open it, with no login, until you remove the link. A new link for the same port gets the same address, so an address that got out can't be replaced. Don't put anything private behind it unless your app has its own login. To look at a server yourself, [open the port only for yourself](#open-a-port-only-for-yourself).
 </Callout>
 
 If the link doesn't open, check three things:
@@ -88,6 +88,22 @@ If the link doesn't open, check three things:
 - **The address.** The server must listen on `0.0.0.0`. Vite and some other dev servers listen on `localhost` only, which a link can't reach. Start Vite with `vite --host 0.0.0.0`.
 - **The port.** 8080 belongs to the sandbox, so a server there fails with `Address already in use`. Use another one, such as 3000.
 - **The folder.** A file server publishes everything below its folder, so give it one of its own. `/home/agent`, where commands start, also holds the coding agent's settings and logins.
+
+## Open a port only for yourself
+
+You can see a server from your own computer without a public address. Forward its port over SSH, to a sandbox created with `--ssh`:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name dev --ssh
+tangle exec dev -- "mkdir -p site && echo '<h1>Only for me</h1>' > site/index.html"
+tangle process spawn dev "python3 -m http.server 3000 --directory site"
+tangle ssh dev -- -L 3000:localhost:3000
+```
+
+Open `http://localhost:3000` while the last command runs. It closes when you leave the shell.
+A server that listens only on `localhost` works too. If port 3000 is taken on your computer, change the first number: `-L 8080:localhost:3000`.
 
 ## Give a reviewer a link to a running branch
 
