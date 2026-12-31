@@ -12,9 +12,14 @@ account still has credit.
 
 ## Credits
 
-Read [`GET /v1/credits`](/gateway/api-credits) with the same key. Subtract
-`total_usage` from `total_credits` to get the remaining balance in US dollars.
-For example, 100 USD in lifetime credits and 4.50 USD in usage leave 95.50 USD.
+This prints the credit left on the account, in US dollars. It sends no model request.
+
+```bash
+curl -fsS https://router.tangle.tools/v1/credits -H "Authorization: Bearer $TANGLE_API_KEY" |
+  jq '.data | .total_credits - .total_usage'
+```
+
+`total_credits` is everything the account ever received, and `total_usage` everything it spent.
 
 If you see `402`, check the balance and the key limit separately. Adding
 credit leaves the limit on the key in place. For calls from a sandbox,
@@ -23,11 +28,11 @@ check its [compute and model cap](/sandbox/cost#cap-what-can-be-spent) too.
 ## Cost per request
 
 Read `usage.cost` for the charge in US dollars. When Router knows the exact
-charge, a non-streamed response also includes [`X-Tangle-Cost-USD`](/gateway/response-headers).
+charge, a non-streamed response also includes [`X-Tangle-Cost-USD`](/gateway/generation-lookup#response-headers).
 For a stream, read the final usage chunk before `[DONE]`.
 
 Save `X-Generation-Id`. If the charge is missing, look up
-[`total_cost` for that generation](/gateway/api-generation).
+[`total_cost` for that generation](/gateway/generation-lookup).
 [Send a request from TypeScript or Python](/gateway/getting-started) to see these fields.
 
 ## Pricing model

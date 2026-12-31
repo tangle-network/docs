@@ -1,0 +1,65 @@
+---
+title: Router errors and rate limits
+description: What each Router status code means, whether to try again, and the rate limit for each kind of sign-in.
+---
+
+# Router errors and rate limits
+
+An error has a status code and a JSON body. Your program should decide by `code`; `message` is for people.
+
+```json
+{
+  "error": {
+    "message": "Rate limit exceeded for this API key.",
+    "type": "rate_limit_error",
+    "code": "rate_limit_exceeded"
+  }
+}
+```
+
+| Status | What it means | What to do |
+| --- | --- | --- |
+| `400` | The request is wrong. `code` names the cause; the common ones are below. | Correct the request. The same request fails again. |
+| `401` | The key is missing, expired or revoked. | Check `TANGLE_API_KEY` in the environment that runs your program, or [create a new key](/platform/authentication). |
+| `402` | No credit, or the key reached its own limit. | Check [both](/gateway/pricing#credits). Adding credit does not raise the limit on a key. |
+| `413` `body_too_large` | The request body is over 4 MB. | Send less. |
+| `429` `rate_limit_exceeded` | Too many requests in this window. | Wait until the time in `X-RateLimit-Reset`, then try again. |
+| `503` `provider_quota_exhausted` | No provider can serve this model now. | Use another model, or [name a backup](/gateway/how-routing-works#name-backup-models). The message names one of the same family when there is one. |
+
+A stream can also end early with `stream_idle_timeout`. See [time limits](/gateway/how-routing-works#set-time-limits).
+
+## Codes for a 400
+
+| Code | Cause |
+| --- | --- |
+| `invalid_json` | The body is not valid JSON. |
+| `invalid_model`, `model_not_found` | Copy the full ID from the [catalog](https://router.tangle.tools/models), prefix included. |
+| `model_not_allowed` | The key is limited to other models. |
+| `invalid_message_role` | `role` must be `system`, `developer`, `user`, `assistant`, `tool` or `function`. |
+| `unsupported_parameters` | The model does not take one of your parameters. |
+| `max_price_exceeded` | No provider is within the highest price you set. |
+| `no_zdr_providers` | No provider with [zero data retention](/gateway/zdr) serves this model. |
+| `guardrail_blocked` | A [guardrail](/gateway/guardrails) set to block refused the request. |
+| `byok_credential_unavailable` | [Your own provider key](/gateway/byok) could not be used. |
+
+The [OpenAPI document](https://router.tangle.tools/openapi.json) lists the other codes for each endpoint.
+
+## Rate limits
+
+The limit depends on how the request signs in, not on your credit.
+
+| Sign-in          | Requests per minute |
+| ---------------- | ------------------- |
+| API key          | 60                  |
+| Browser session  | 30                  |
+| None             | 10                  |
+
+You can give one key its own limit when you [create it](/platform/authentication). Every response tells you where you stand:
+
+```
+X-RateLimit-Limit: 60
+X-RateLimit-Remaining: 42
+X-RateLimit-Reset: 1712793600
+```
+
+`X-RateLimit-Reset` is a Unix time in seconds.
