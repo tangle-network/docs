@@ -1,8 +1,18 @@
-# Authentication & API keys
+---
+title: Accounts and API keys
+description: Create one key per agent or app, choose what it can use and spend, and revoke it when it leaks.
+---
+
+# Accounts and API keys
 
 An API key lets a program use the Tangle products you select. A Sandbox key can start a machine. If the same agent needs to call a model, include Router when you approve the key.
 
-For [public prices and published research](https://docs.tangle.tools/agent-setup.md), skip sign-in.
+| What the agent needs to do | Access to give it |
+| --- | --- |
+| Look up prices and models, or read published Disco studies | None. [Public data](https://docs.tangle.tools/agent-setup.md) needs no key |
+| Run a command on a new machine | Sandbox |
+| Call a model | Router |
+| Run tests and ask a model to explain a failure | Sandbox and Router on one key with a shared spending limit |
 
 ## Sign in
 
@@ -46,8 +56,20 @@ curl -sS https://id.tangle.tools/v1/billing/balance \
 
 A `401` with `"code": "UNAUTHORIZED"` means the key is missing or wrong.
 
-## If a key leaks
+Router and Sandbox take the key the same way. To check it there without starting anything, list the models at `https://router.tangle.tools/v1/models` or your sandboxes at `https://sandbox.tangle.tools/v1/sandboxes`.
 
-Revoke it in [id.tangle.tools](https://id.tangle.tools) under **API keys**. A revoked key stops working. Use a separate key for each app or environment, so revoking one never breaks the others.
+## Add credit
 
-Add credit and manage your plan at [id.tangle.tools](https://id.tangle.tools).
+[Add credit](https://id.tangle.tools/app/billing) once for the account. All your keys draw on it. A limit on one key caps how much of it that key can use.
+
+![The Add credits panel on the id.tangle.tools Billing page, with $5 to $100 amounts and a custom amount](/images/docs/add-credits.png)
+
+## Keep a key safe
+
+Keep keys on a server, in a CI secret or in the CLI's keychain, never in a web page. For a browser, use a [short-lived sandbox token](/sandbox/authentication#give-a-browser-a-scoped-token).
+
+Use one key per app or environment. If one leaks, revoke it under [API keys](https://id.tangle.tools/app/keys): it stops working, and the others go on. To replace a key without a break, create the new one, deploy it, then revoke the old one.
+
+## Let an agent use a customer's account elsewhere
+
+To use files or mail in a customer's Gmail, GitHub or Slack, ask the customer to connect that account. They choose which actions the agent can take. See [Connections](/sandbox/connections).

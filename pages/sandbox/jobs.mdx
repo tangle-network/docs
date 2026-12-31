@@ -1,0 +1,349 @@
+---
+title: Run your tests on a clean machine
+description: Run a repository at one commit with one command in a fresh sandbox, see the output live, get the command's own exit code, and leave nothing behind.
+---
+
+import { Tabs } from "nextra/components";
+
+# Run your tests on a clean machine
+
+Your tests pass on your laptop. Do they pass on a machine that has nothing but your code?
+
+A **job** answers that. You name a repository, a commit and one command. Tangle starts a new Linux machine (a sandbox), puts the code on it, runs the command and shows you the output as it happens. Then it deletes the machine and gives you the command's exit code: `0` when the tests passed.
+
+Use a job for tests, builds and checks: one command whose output and exit code are all you need. If you want to run several commands on the same machine, or keep its files, [create a sandbox](/sandbox/lifecycle) instead.
+
+## Before you start
+
+- **Access:** a Tangle key with credit, in your terminal as `TANGLE_API_KEY`. [Get one](/sandbox/quickstart#get-an-api-key).
+- **Cost:** you pay for the machine while the job has it. [Pricing](/sandbox/cost) has the rates, and the job's receipt shows what that run cost. A job has no dollar limit of its own: its time limit caps the cost, 30 minutes unless you set one. For a second limit, use a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do).
+- **Side effects:** the machine is deleted when the command ends, with every file the command wrote. Print what you need, or upload it from the command.
+
+<Tabs items={["CLI", "TypeScript", "Python"]} storageKey="jobs-lang">
+<Tabs.Tab>
+{/* sandbox-proof: skip Local package installation prerequisite */}
+
+```bash
+npm install -g @tangle-network/sandbox-cli
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Local package installation prerequisite */}
+
+```bash
+npm install @tangle-network/sandbox tsx
+```
+
+Save each program below under the name shown and run it with `npx tsx <file>`.
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Local package installation prerequisite */}
+
+```bash
+pip install tangle-sandbox
+```
+</Tabs.Tab>
+</Tabs>
+
+## Test one commit
+
+This example uses [sandbox-demo](https://github.com/tangle-network/sandbox-demo), a small public Node project. It has nine tests, and three of them fail on purpose, so you can see what a failure looks like.
+
+<Tabs items={["CLI", "TypeScript", "Python"]} storageKey="jobs-lang">
+<Tabs.Tab>
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```bash
+tangle sandbox run \
+  --repo https://github.com/tangle-network/sandbox-demo \
+  --ref 22e8cadb5533d9567e051b3abaf866170c646dd2 \
+  -- 'npm ci && npm test'
+
+echo "exit code: $?"
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```ts filename="run-tests.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+
+const end = await client.jobs.run(
+  {
+    source: {
+      git: {
+        url: "https://github.com/tangle-network/sandbox-demo",
+        ref: "22e8cadb5533d9567e051b3abaf866170c646dd2",
+      },
+    },
+    command: "npm ci && npm test",
+  },
+  {
+    onCreated: (job) => console.log("job", job.id),
+    onEvent: (event) => {
+      if (event.type === "log") process.stdout.write(event.data.text);
+    },
+  },
+);
+
+console.log(end.status, "exit code:", end.exitCode);
+process.exitCode = end.status === "succeeded" ? 0 : 1;
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```python
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    job = client.jobs.create(
+        "npm ci && npm test",
+        source={
+            "git": {
+                "url": "https://github.com/tangle-network/sandbox-demo",
+                "ref": "22e8cadb5533d9567e051b3abaf866170c646dd2",
+            }
+        },
+    )
+    print("job", job.id, flush=True)
+    for line in client.jobs.logs(job.id):
+        print(line.text, end="")
+
+    end = client.jobs.wait(job.id)
+    print(end.status, "exit code:", end.exit_code)
+```
+</Tabs.Tab>
+</Tabs>
+
+The test output ends with something like this. Node prints `#` or `ℹ` before each count, depending on its version:
+
+{/* sandbox-proof: skip Shape of the output; the values differ on each run */}
+
+```text
+# tests 9
+# pass 6
+# fail 3
+```
+
+The job then ends with **`failed`** and exit code **`1`**. That is the right answer: the machine worked and the tests didn't pass. In TypeScript and Python a failed command is a result to check, not an exception. The job's `receipt` holds the commit that ran (`source.sha`), the cost and whether the machine was deleted (`boxDeleted`, in Python `box_deleted`).
+
+The CLI also prints a receipt. It looks something like this, with your own values where you see `…`:
+
+{/* sandbox-proof: skip Shape of the receipt; the values differ on each run */}
+
+```text
+job job_…: failed, exit 1 in … s
+  https://github.com/tangle-network/sandbox-demo @ 22e8cadb5533d9567e051b3abaf866170c646dd2
+  sandbox … (standard, …), deleted
+  stages: create … s, source … s, command … s, …
+  cache: miss (package-lock.json)
+  cost: $… (… s at $…/h)
+```
+
+`deleted` confirms the machine is gone. **Keep the job id** (`job_…`): it finds this run again from any terminal or program.
+
+## Test an edit before you push it
+
+Now fix one of the three. Get the project:
+
+{/* sandbox-proof: skip Local checkout of a public repository */}
+
+```bash
+git clone https://github.com/tangle-network/sandbox-demo
+cd sandbox-demo
+```
+
+In `packages/shared/src/format.js`, `displayName` crashes when there is no user. Change it to:
+
+{/* sandbox-proof: skip Edit to a file in the reader's checkout */}
+
+```js
+export function displayName(user) {
+  return user?.name?.trim() || "anonymous";
+}
+```
+
+Pack the files Git knows about, edits included. A new file must be added with `git add` first, or it is left out.
+
+{/* sandbox-proof: skip Local archive of the reader's checkout */}
+
+```bash
+git ls-files -z | tar --null -T - -czf /tmp/tree.tgz
+```
+
+Send that archive instead of a repository address, and run the test file that covers the fix:
+
+<Tabs items={["CLI", "TypeScript", "Python"]} storageKey="jobs-lang">
+<Tabs.Tab>
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```bash
+tangle sandbox run --archive /tmp/tree.tgz \
+  -- 'npm ci && node --test test/format.test.js'
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```ts filename="test-edit.mts"
+import { readFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox();
+const end = await client.jobs.run(
+  {
+    source: { archive: new Uint8Array(await readFile("/tmp/tree.tgz")) },
+    command: "npm ci && node --test test/format.test.js",
+  },
+  {
+    onEvent: (event) => {
+      if (event.type === "log") process.stdout.write(event.data.text);
+    },
+  },
+);
+console.log(end.status, "exit code:", end.exitCode);
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```python
+from pathlib import Path
+
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:
+    end = client.jobs.run(
+        "npm ci && node --test test/format.test.js",
+        source={"archive": Path("/tmp/tree.tgz")},
+    )  # returns when the job has ended; its output is saved
+    for line in client.jobs.logs(end.id):
+        print(line.text, end="")
+    print(end.status, "exit code:", end.exit_code)
+```
+</Tabs.Tab>
+</Tabs>
+
+The output now ends with something like this:
+
+{/* sandbox-proof: skip Shape of the output; the values differ on each run */}
+
+```text
+# tests 3
+# pass 3
+# fail 0
+```
+
+The job ends with `succeeded` and exit code `0`. Your fix works on a machine that never saw your laptop, and you haven't pushed anything.
+
+A private repository works this way too. A job can't sign in to Git, so `--repo` reaches public repositories only.
+
+## Run it from GitHub Actions
+
+`tangle sandbox run` exits with your tests' exit code, so the step passes or fails with them. There is no program to write.
+
+1. In your repository's settings, add a secret named `TANGLE_API_KEY`.
+2. Save this as `.github/workflows/clean-machine.yml` and change the last command to your own:
+
+{/* sandbox-proof: skip GitHub Actions workflow configuration; it runs the archive command above with a repository secret */}
+
+```yaml
+name: Tests on a clean machine
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install -g @tangle-network/sandbox-cli
+      - run: git archive --format=tar.gz -o /tmp/tree.tgz HEAD
+      - name: Run the tests
+        env:
+          TANGLE_API_KEY: ${{ secrets.TANGLE_API_KEY }}
+        run: tangle sandbox run --archive /tmp/tree.tgz --timeout 20m --receipt receipt.json -- 'npm ci && npm test'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: receipt
+          path: receipt.json
+```
+
+This sends the files of the checkout, so it works for private repositories too. The test output appears in the workflow log as it is written. The receipt is saved even when the tests fail, so you can see how long the run took and what it cost.
+
+GitHub doesn't give secrets to pull requests from forks. Run those after a maintainer has read the change.
+
+## If you don't get a clear pass or fail
+
+| What you see | What happened | What to do |
+|---|---|---|
+| Any other exit code | Your command ended with it. | Read the output above the receipt. |
+| Exit code `124`, status `timed_out` | The command ran past its limit, 30 minutes unless you set one. | Give it longer: `--timeout 1h`. |
+| Exit code `75` | The job couldn't run now, or its machine was lost. This says nothing about your tests. | Run it again. |
+| Exit code `130`, status `cancelled` | You pressed Ctrl-C. The job stopped and its machine is deleted. | Run it again when you're ready. |
+| Your connection dropped | The job goes on without you. | Follow it by its id, as shown below. |
+| The receipt says `NOT CONFIRMED DELETED` | The job ended, but the delete wasn't confirmed. | Look for it with `tangle sandbox list`, and delete it if it's there. |
+
+To return to a job from another terminal or program:
+
+<Tabs items={["CLI", "TypeScript", "Python"]} storageKey="jobs-lang">
+<Tabs.Tab>
+{/* sandbox-proof: skip Needs the job id from an earlier run */}
+
+```bash
+tangle sandbox job job_… --follow
+```
+
+It replays the saved output, waits for the end and exits with the same code. Here Ctrl-C only stops watching; the job goes on.
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Needs the job id from an earlier run */}
+
+```ts
+for await (const event of client.jobs.events("job_…")) {
+  if (event.type === "log") process.stdout.write(event.data.text);
+  if (event.type === "end") console.log(event.data.status, event.data.exitCode);
+}
+```
+
+`client.jobs.cancel(id)` stops the command and deletes the machine.
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Needs the job id from an earlier run */}
+
+```python
+end = client.jobs.wait("job_…")
+print(end.status, end.exit_code)
+```
+
+If `wait` itself times out, the job is still running. `client.jobs.cancel(id)` stops the command and deletes the machine.
+</Tabs.Tab>
+</Tabs>
+
+## Change the machine and the limits
+
+| You want | CLI | TypeScript | Python |
+|---|---|---|---|
+| A bigger machine | `--cpu 4 --memory 8192` | `resources: { cpuCores: 4, memoryMB: 8192 }` | `resources={"cpu_cores": 4, "memory_mb": 8192}` |
+| More time | `--timeout 1h` | `timeoutMs: 3_600_000` | `timeout_ms=3_600_000` |
+| A variable for the command | `-e NODE_ENV=test` | `env: { NODE_ENV: "test" }` | `env={"NODE_ENV": "test"}` |
+| Only package registries, code hosts and one site of yours | `--egress-strict --allow-domain api.example.com` | `egress: { mode: "strict", allowDomains: ["api.example.com"] }` | `egress={"mode": "strict", "allow_domains": ["api.example.com"]}` |
+| A start with no saved downloads | `--no-cache` | `cache: false` | `cache=False` |
+
+Without these, the machine has 2 CPU cores and 4096 MB of memory, and can reach any site.
+
+Jobs keep the folder `~/.cache` for the next run of the same repository, so packages don't have to download again. It is saved when the command succeeds, and a changed lockfile (such as `package-lock.json`) starts a new one.
+
+## Next
+
+- [Run an agent until your tests pass](/sandbox/loop): let it fix the tests that still fail.
+- [Create, stop and delete](/sandbox/lifecycle): keep a machine for more than one command.
+- [Pricing and spend](/sandbox/cost)
+- [Run code you don't trust](/sandbox/untrusted-code)

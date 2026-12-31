@@ -28,7 +28,8 @@ try {
 | `status` | `pending`, `provisioning`, `running`, `stopped`, `failed`, `expired` or `deleted`, as of the last read. |
 | `connection` | Runtime URLs and SSH details. Contains tokens: never log it. |
 | `createdAt`, `startedAt`, `lastActivityAt`, `suspendedAt` | Timestamps. |
-| `expiresAt` | Not reported yet: it stays `undefined`, even with `maxLifetimeSeconds`. See [Timers](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). |
+| `lifetime` | On a running sandbox, `{ maxSeconds, startedAt, endsAt, source }`: when `maxLifetimeSeconds` stops it. See [Timers](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). |
+| `expiresAt` | Can be `undefined`, even with `maxLifetimeSeconds`. Read `lifetime.endsAt`. |
 | `error` | Why the sandbox failed, when it did. |
 | `resources` | The granted size and billing shape. Absent means unknown. |
 | `gpuLease` | The create-time GPU lease, if any. |
@@ -131,7 +132,7 @@ See [Egress](/sandbox/egress).
 
 ## Images: `box.images`
 
-`images.publish({ repository, auth: { username, password }, contextPath?, dockerfilePath?, platform? }, { timeoutMs?, idempotencyKey? })` builds the workspace and pushes it to your registry. Returns `{ image, digest, imageId, sizeBytes, exposedPorts, ... }`. Route: `POST /v1/sandboxes/{id}/images`. See [Templates and images](/sandbox/templates-gallery#publish-an-image-from-a-running-sandbox).
+`images.publish({ repository, auth: { username, password }, contextPath?, dockerfilePath?, platform? }, { timeoutMs?, idempotencyKey? })` builds the workspace and pushes it to your registry. It needs a deployment with an image builder, and `sandbox.tangle.tools` has none, so the call fails there. Use [`Image`](/sandbox/templates-gallery#build-an-image-from-a-dockerfile) instead. Route: `POST /v1/sandboxes/{id}/images`.
 
 ## Access
 

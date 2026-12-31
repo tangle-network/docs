@@ -95,15 +95,15 @@ stateDiagram-v2
   stopped --> deleted: delete, or deleteAfterStoppedSeconds
 ```
 
-In TypeScript, `client.create()` returns once the sandbox is `running`.
-In Python, `create()` returns earlier, so call `wait_for(SandboxStatus.RUNNING)` before running anything.
+`client.create()` returns once the sandbox is `running`, in TypeScript and in Python.
+In Python, `resume()` can return earlier, so call `wait_for(SandboxStatus.RUNNING)` after it.
 
 ## Timers stop a sandbox; only delete removes it
 
 | Option | What happens |
 |---|---|
 | `idleTimeoutSeconds` | The sandbox stops after this long with no activity. |
-| `maxLifetimeSeconds` | The sandbox stops this long after create or resume. Activity does not extend it. Each resume starts a new interval. |
+| `maxLifetimeSeconds` | The sandbox stops this long after create or resume. A running agent turn can [get more time](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). Each resume starts a new interval. |
 | `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. Resume restarts the clock. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero while it is stopped. |
 
 Leave a timer out and the platform's policy applies.
@@ -133,7 +133,8 @@ List the coding agents your account can use with `client.listBackends()` or `GET
 
 ## Network access
 
-With no policy, a sandbox can reach package registries, git hosts, container registries, CDNs and Tangle's own services, and nothing else.
+With no policy, a sandbox with a coding agent can reach a built-in list of developer hosts, such as package registries and git hosts, and Tangle's own services.
+A sandbox without one (`agent: false` or `bare: true`) can reach any host. A team's default policy replaces both.
 An explicit `strict` policy reaches only the domains you list, unless you also set `includeImplicitDomains: true`.
 See [Network access](/sandbox/egress).
 
@@ -165,6 +166,13 @@ Use separate sandboxes for separate customers or for code that must not see each
 | Instance | One named sandbox per key, such as one per end user. | [One sandbox per user](/sandbox/instances) |
 | Line | An email, iMessage or voice number that reaches a coding agent. | [Email, iMessage and voice lines](/sandbox/lines) |
 | Scoped token | A short-lived token that lets a browser reach one sandbox. | [API keys and tokens](/sandbox/authentication) |
+| Supervisor, worker | A supervisor is an agent that hands out work. Each worker is a coding agent it started, in its own sandbox, under one shared budget. | [Supervise agents](/sandbox/agent-runtime) |
+| Connection | An account such as Gmail, GitHub or Slack that an agent may use. | [Connections](/sandbox/connections) |
+| Network policy (egress) | The rule for which hosts a sandbox can reach: `open`, `strict` or `blocked`. | [Network access](/sandbox/egress) |
+| Egress proxy | The program beside each sandbox that carries its outgoing traffic and applies the network policy. The agent cannot change it. | [Network access](/sandbox/egress) |
+| Box custody | A secret the sandbox holds as an environment variable. Code in the sandbox can read it. | [Secrets](/sandbox/secrets#choose-who-holds-the-value) |
+| Proxy custody | A secret the egress proxy holds. The sandbox gets a **placeholder**, and the proxy adds the real value only to the requests you allowed. | [Secrets](/sandbox/secrets#choose-who-holds-the-value) |
+| Provider | In the Router docs, a company that runs a model. In the runtime docs, a package that runs an agent on one sandbox cloud, such as E2B or Daytona. | [Routing](/gateway/how-routing-works), [other clouds](/sandbox/other-providers) |
 
 ## Next steps
 

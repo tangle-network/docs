@@ -8,7 +8,7 @@ description: REST reference for fleets, templates, public templates, images, ins
 Manage fleets of sandboxes and the resources sandboxes start from or share: templates, images, instances, secrets, SSH keys, startup scripts, lines and teams.
 
 Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
-This page is generated from the [OpenAPI document](/sandbox-openapi.json), which also has every response schema.
+The [OpenAPI document](/sandbox-openapi.json) lists every route with its response schemas. It is the current one when this page differs.
 
 ## Fleets
 
@@ -665,19 +665,37 @@ Request body (`application/json`):
 
 `POST /v1/images`
 
-Image builds are disabled. Every request is refused before its body is read.
+Builds a Dockerfile in a separate sandbox and pushes the image to `options.tag` in your own registry. The build is billed at the compute price. A build takes minutes: the answer streams, or with `stream: false` arrives when the build ends. [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile) has the TypeScript program.
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `spec` | object | Yes | `dockerfile` with the Dockerfile's text, or `baseImage` with fields such as `aptPackages`, `packages`, `commands` and `env`. |
+| `options.tag` | string | Yes | Where the build pushes: `registry-host/repository:tag` in a registry you own. |
+| `options.registry.auth` | object | No | `username` and `password` that can push the tag. Used once and never stored. |
+| `options.allowDomains` | array of string | No | Extra hosts the build may reach. |
+| `options.stream` | boolean | No | `false` returns one JSON result when the build ends. The default streams progress. |
+| `options.timeout` | number | No | Build time limit in milliseconds. |
+| `options.platform` | string | No | `linux/amd64`. |
+| `options.noCache` | boolean | No |  |
 
 | Status | Meaning |
 |---|---|
+| 200 | The pushed image, or the stream that ends with it. `id` is the image pinned by digest |
+| 400 | A field is invalid or not supported, such as `IMAGE_DESTINATION_INVALID`; the code names it |
 | 401 | Missing or invalid credential |
-| 403 | Image builds are disabled (IMAGE_BUILDS_DISABLED), or the credential is restricted to its own sandbox |
+| 403 | No `options.tag`, or a tag without a registry host (IMAGE_BUILDS_DISABLED), a repository of Tangle's own (IMAGE_NOT_PERMITTED), or a credential restricted to its own sandbox |
+| 422 | The build failed (IMAGE_BUILD_FAILED); the message quotes its last output lines |
+| 502 | The build ended before it pushed (IMAGE_BUILD_INCOMPLETE) |
 | 503 | The image catalog did not answer; retry shortly |
+| 504 | The build ran past its time limit (IMAGE_BUILD_TIMEOUT) |
 
 ### List images
 
 `GET /v1/images`
 
-Image builds are disabled, so the list is empty.
+A build pushes to your own registry and keeps no image here, so the list is empty.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -697,7 +715,7 @@ Image builds are disabled, so the list is empty.
 
 `GET /v1/images/{id}`
 
-Image builds are disabled, so no image exists to read, delete or tag: every id answers 404.
+A build pushes to your own registry and keeps no image here, so every id answers 404.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -714,7 +732,7 @@ Image builds are disabled, so no image exists to read, delete or tag: every id a
 
 `DELETE /v1/images/{id}`
 
-Image builds are disabled, so no image exists to read, delete or tag: every id answers 404.
+A build pushes to your own registry and keeps no image here, so every id answers 404.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -732,7 +750,7 @@ Image builds are disabled, so no image exists to read, delete or tag: every id a
 
 `POST /v1/images/{id}/tag`
 
-Image builds are disabled, so no image exists to read, delete or tag: every id answers 404.
+A build pushes to your own registry and keeps no image here, so every id answers 404.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|

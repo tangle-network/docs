@@ -86,8 +86,8 @@ with Sandbox(
         box.delete()
 ```
 
-Creates a sandbox and returns its instance with the status the API answered: `pending`, `provisioning` or `running`.
-Pass a `CreateSandboxOptions` or the same fields as keyword arguments. The status is `running` unless the sandbox restores a large snapshot, or the create repeats an `idempotency_key` whose first create has not finished. In those cases call `wait_for(SandboxStatus.RUNNING)` before runtime calls.
+Creates a sandbox, waits until it runs and returns its instance.
+Pass a `CreateSandboxOptions` or the same fields as keyword arguments. If the sandbox exists but does not become ready, `create()` raises `PartialFailureError`, whose `resource_id` is the sandbox to look at or delete.
 
 Request: `POST /v1/sandboxes`
 
@@ -114,7 +114,7 @@ with Sandbox(
 
 Every create sends an `Idempotency-Key`. Two creates with the same `idempotency_key` return the same sandbox.
 When the service is out of capacity, `create()` sends the request again after the server's `Retry-After`, for up to 150 s or `timeout_ms`; a 429 rate limit stops after 5 attempts with `QuotaError`.
-A create that runs out of time raises `TimeoutError` whose message names the key; create again with that key to pick up the same sandbox, then call `wait_for(SandboxStatus.RUNNING)`.
+A create that runs out of time raises `TimeoutError` whose message names the key; create again with that key to pick up the same sandbox.
 
 | Raises | When |
 | --- | --- |

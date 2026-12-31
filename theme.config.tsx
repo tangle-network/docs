@@ -78,6 +78,8 @@ function Head() {
       <title>{title}</title>
       <meta name="description" content={description} />
       <link rel="canonical" href={social.canonicalUrl} />
+      {/* scripts/build-llms.mjs writes this text copy of every page. */}
+      <link rel="alternate" type="text/markdown" href={`${pathname === "/" ? "/index" : pathname}.md`} />
       {social.tags.map((tag) => (
         <meta key={"property" in tag ? tag.property : tag.name} {...tag} />
       ))}
