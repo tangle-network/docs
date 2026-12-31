@@ -1,4 +1,4 @@
-import { Tabs, Callout } from "nextra/components";
+import { Tabs } from "nextra/components";
 
 # Clone repositories and use git
 
@@ -164,65 +164,11 @@ try {
 
 ### Save the agent's change as a patch
 
-{/* sandbox-proof: run */}
-
-```ts
-import { readFile, writeFile } from "node:fs/promises";
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, git: { url: "https://github.com/tangle-network/sandbox-demo" } });
-try {
-  const path = "README.md";
-  const before = await box.read(path);
-  await box.write(path, `${before}\nDocumentation export example.\n`);
-  const { raw } = await box.git.diff();
-  assert(raw.includes("Documentation export example."));
-  await writeFile("agent.patch", raw);
-  assert.equal(await readFile("agent.patch", "utf8"), raw);
-  console.log("Saved agent.patch");
-} finally {
-  await box.delete();
-}
-```
-
-Apply it locally with `git apply agent.patch`.
+Plain `git diff` leaves out new files and anything the agent committed itself. [Turn an agent's change into a pull request](/sandbox/pull-requests) has the complete program, which saves all of it.
 
 ### Let a coding agent fix a test, then commit
 
-{/* sandbox-proof: owed model The agent must fix the failing test before the program commits; the synthetic echo model cannot */}
-
-```ts
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({
-  git: { url: "https://github.com/tangle-network/sandbox-demo" },
-  backend: { type: "codex" },
-});
-try {
-  const run = await box.prompt("The test tagged null-guard fails. Fix the cause.");
-  if (!run.success) throw new Error(run.error);
-
-  console.log((await box.exec("git status --short")).stdout.trim());
-  const tests = await box.exec("npm test -- --test-name-pattern=null-guard");
-  if (tests.exitCode !== 0) throw new Error("The test still fails.");
-
-  await box.exec('git -c user.name=Codex -c user.email=codex@tangle.tools commit -am "fix: guard a null request body"');
-  console.log((await box.exec("git log --oneline -1")).stdout.trim());
-} finally {
-  await box.delete();
-}
-```
+See [Fix a bug and commit it](/sandbox/examples/coding-agents#fix-a-bug-and-commit-it). It saves the commit before the sandbox is deleted.
 
 ## From the CLI
 
