@@ -7,6 +7,7 @@ const meta: Meta = {
   },
   overview: "Overview",
   quickstart: "Quickstart",
+  jobs: "Run your tests on a clean machine",
   authentication: "API keys and tokens",
   teams: "Teams",
   concepts: "How sandboxes work",
@@ -102,7 +103,7 @@ const meta: Meta = {
   },
   "examples/github-actions": {
     title: "GitHub Actions",
-    href: "/sandbox/examples/github-actions",
+    href: "/sandbox/jobs#run-it-from-github-actions",
   },
   "-- reference": {
     type: "separator",
