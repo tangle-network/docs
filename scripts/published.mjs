@@ -34,6 +34,12 @@ export async function npmPackage(name) {
 
 export const readPage = (page) => readFileSync(join(ROOT, 'pages', page), 'utf8');
 
+export function writePage(page, next) {
+  if (next === readPage(page)) return false;
+  writeFileSync(join(ROOT, 'pages', page), next);
+  return true;
+}
+
 // Every page as { page: 'sandbox/errors.mdx', lines }.
 export function allPages(dir = join(ROOT, 'pages')) {
   return readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => {
@@ -47,12 +53,26 @@ export function allPages(dir = join(ROOT, 'pages')) {
 // markers is written by hand and never touched.
 export function writeRegion(page, region, body) {
   const src = readPage(page);
-  const re = new RegExp(`(\\{/\\* generated:${region}\\b[^\\n]*\\*/\\}\\n)[\\s\\S]*?(\\{/\\* /generated:${region} \\*/\\})`);
+  const re = new RegExp(`(\\{/\\* generated:${region} [^\\n]*\\*/\\}\\n)[\\s\\S]*?(\\{/\\* /generated:${region} \\*/\\})`);
   if (!re.test(src)) throw new Error(`pages/${page} has no generated:${region} markers`);
-  const next = src.replace(re, (_, open, close) => `${open}\n${body.trim()}\n\n${close}`);
-  if (next !== src) writeFileSync(join(ROOT, 'pages', page), next);
-  return next !== src;
+  return writePage(page, src.replace(re, (_, open, close) => `${open}\n${body.trim()}\n\n${close}`));
 }
 
-// Plain text as a table cell in MDX: code spans stay as they are; |, < and { would otherwise break the page.
-export const cell = (text) => text.replace(/\s+/g, ' ').trim().split(/(`[^`]*`)/).map((part, i) => (i % 2 ? part.replace(/\|/g, '\\|') : part.replace(/[|<{}]/g, (c) => ({ '|': '\\|', '<': '&lt;', '{': '&#123;', '}': '&#125;' })[c]))).join('');
+// The docs say "coding agent", "sandbox" and "Tangle" where the packages say "harness", "box" and "the operator".
+const SITE_WORDS = [
+  [/(?<![-./<"'\w])\b(H|h)arness(?:(es)|)\b(?![-./:>"=]\S)/g, (_, h, es) => `${h === 'H' ? 'Coding' : 'coding'} agent${es ? 's' : ''}`],
+  [/(?<![-./<"'\w])\bbox(?:(es)|)\b(?![-./:>"=]\S)/g, (_, es) => (es ? 'sandboxes' : 'sandbox')],
+  [/\b([Aa])sk the operator\b/g, '$1sk support'],
+  [/\b(?:[Tt]he|an) operator\b(?!')/g, 'Tangle'],
+  [/\b(this|the|The) deployment\b/g, '$1 service'],
+  [/\bthe cell's\b/g, "the region's"],
+];
+
+// Text from a package as one line of MDX, in a sentence or a table cell. Code spans stay as they are; elsewhere the
+// site's words replace the package's, --flags become code, and characters that would break the page are escaped.
+const ESCAPES = { '|': '\\|', '<': '&lt;', '{': '&#123;', '}': '&#125;', '*': '\\*' };
+export const cell = (text) => text.replace(/\s+/g, ' ').trim().split(/(`[^`]*`)/).map((part, i) => {
+  if (i % 2) return part.replace(/\|/g, '\\|');
+  return SITE_WORDS.reduce((t, [from, to]) => t.replace(from, to), part)
+    .split(/((?<![\w-])--?[a-z][\w-]*(?![\w-]))/).map((t, j) => (j % 2 ? `\`${t}\`` : t.replace(/[|<{}*]/g, (c) => ESCAPES[c]))).join('');
+}).join('');
