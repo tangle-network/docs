@@ -94,6 +94,18 @@ const meta: Meta = {
     title: "Browser automation",
     href: "/sandbox/examples/browser",
   },
+  "examples/race-two-agents": {
+    title: "Race two coding agents",
+    href: "/sandbox/examples/race-two-agents",
+  },
+  "examples/shard-a-test-suite": {
+    title: "Split a test suite",
+    href: "/sandbox/examples/shard-a-test-suite",
+  },
+  "examples/gate-a-prompt-in-ci": {
+    title: "Check a prompt in CI",
+    href: "/sandbox/examples/gate-a-prompt-in-ci",
+  },
   "examples/langgraph": {
     title: "LangGraph",
     href: "/sandbox/examples/langgraph",
