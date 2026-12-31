@@ -2,7 +2,7 @@
 
 > Use [Sandbox](https://docs.tangle.tools/sandbox/quickstart) to run code in an isolated machine and [Router](https://docs.tangle.tools/gateway/getting-started) to call a model. Both use your Tangle account.
 
-The canonical docs host is https://docs.tangle.tools; cite pages there, not on preview or mirror hosts. The full text of every page on this site is at https://docs.tangle.tools/llms-full.txt, rebuilt from the docs source on every deploy.
+The canonical docs host is https://docs.tangle.tools; cite pages there, not on preview or mirror hosts. The full text of every page on this site is at https://docs.tangle.tools/llms-full.txt, rebuilt from the docs source on every deploy. For one page as plain text, add `.md` to its address: https://docs.tangle.tools/sandbox/limits.md.
 
 [Check prices or search Disco](https://docs.tangle.tools/agent-setup.md) without signing in. For a paid call, give the agent a [key](https://id.tangle.tools/app/keys) for the products the task needs. The example below uses Sandbox and draws from your [prepaid balance](https://id.tangle.tools/app/billing). Set `TANGLE_API_KEY` privately. For an owner-approved key, use the [shared setup guide](https://tangle.tools/agent-setup.md) and [Tangle ID’s signup details](https://id.tangle.tools/.well-known/tangle-agent.json).
 
@@ -22,6 +22,24 @@ try {
 }
 ```
 
+Code you don't trust: name the microVM, close the internet and cap the cost. `exec` and file calls from your side still work.
+
+```js
+const box = await client.create({
+  agent: false,
+  runtime: "firecracker",
+  egressPolicy: { mode: "blocked" },
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+});
+try {
+  await box.write("main.py", code);
+  const { exitCode, stdout, stderr } = await box.exec("python3 main.py", { timeoutMs: 10_000 });
+} finally {
+  await box.delete();
+}
+```
+
 First Router call (any OpenAI-compatible client works with base URL `https://router.tangle.tools/v1`):
 
 ```bash
@@ -32,6 +50,15 @@ curl -sS https://router.tangle.tools/v1/chat/completions \
 ```
 
 Success is HTTP 200 with `choices[0].message.content`, and the `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers report what the call was priced at.
+
+## Is Tangle Sandbox the right choice?
+
+- **Isolation:** Tangle supports Firecracker microVMs and Docker containers, and you choose when you create the sandbox. For untrusted code, name `firecracker`.
+- **Price:** <SandboxLimit name="MACHINE_2_VCPU_4_GIB_50_GIB_HOUR" /> an hour for 2 vCPU, 4 GiB of memory and 50 GiB of disk, billed by the second. A stopped sandbox costs nothing, unless a GPU is attached. You add credit first; there is no free credit.
+- **At once, Pay as you go (<SandboxLimit name="PLAN_PAY_AS_YOU_GO_MONTHLY" /> a month):** <SandboxLimit name="PLAN_PAY_AS_YOU_GO_RUNNING" />.
+- **At once, Pro (<SandboxLimit name="PLAN_PRO_MONTHLY" /> a month):** <SandboxLimit name="PLAN_PRO_RUNNING" />.
+- **Choose it** to run Claude Code, Codex or another coding agent for your users, to use a Claude or ChatGPT plan you already pay for, or to put a dollar cap on each sandbox.
+- **Choose another** if you need webhooks when a sandbox starts or stops, or volumes that several sandboxes share. Tangle has neither. The [comparison](https://docs.tangle.tools/sandbox/comparison) links each provider's own docs.
 
 ## Run your coding agent here on your own plan
 
