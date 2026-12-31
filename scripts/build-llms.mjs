@@ -50,6 +50,7 @@ function inlineValues(line) {
       if (!limit) throw new Error(`unknown Sandbox limit ${name}`);
       return limit.text;
     })
+    .replace(/<span id="[^"]*" \/>/g, '')
     .replace(/<code>\{sandboxLimitsSource\}<\/code>/g, `\`${sandboxLimits.package}\` version ${sandboxLimits.version}`);
 }
 
