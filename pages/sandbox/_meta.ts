@@ -31,6 +31,7 @@ const meta: Meta = {
     type: "separator",
     title: "Network, secrets and security",
   },
+  "untrusted-code": "Run code you don't trust",
   egress: "Network access",
   secrets: "Secrets",
   security: "Isolation and compliance",

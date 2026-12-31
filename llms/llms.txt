@@ -22,15 +22,16 @@ try {
 }
 ```
 
-Code you don't trust: name the microVM, close the internet and cap the cost. `exec` and file calls from your side still work.
+[Code you don't trust](https://docs.tangle.tools/sandbox/untrusted-code): name the microVM, close the internet and cap the cost. `exec` and file calls from your side still work.
 
 ```js
-const box = await client.create({
+const box = await client.createIsolated({
   agent: false,
   runtime: "firecracker",
   egressPolicy: { mode: "blocked" },
   maxSpendUsd: 0.1,
   maxLifetimeSeconds: 300,
+  deleteAfterStoppedSeconds: 300,
 });
 try {
   await box.write("main.py", code);
@@ -134,6 +135,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 
 ## Sandbox: network, secrets and security
 
+- [Run code you don't trust](https://docs.tangle.tools/sandbox/untrusted-code): a stranger's script on its own virtual machine, with no network, none of your secrets and a spending cap.
 - [Network access](https://docs.tangle.tools/sandbox/egress): open, strict and blocked outbound network policies.
 - [Secrets](https://docs.tangle.tools/sandbox/secrets): store secrets once and inject them into sandboxes.
 - [Credentials and the egress proxy](https://docs.tangle.tools/sandbox/credentials-and-egress): proxy custody keeps a credential out of the agent; a threat model and a measured boundary test.
