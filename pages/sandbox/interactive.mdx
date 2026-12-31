@@ -59,8 +59,28 @@ and [Python SDK 0.1.14](https://pypi.org/project/tangle-sandbox/0.1.14/) include
 Start with a running [sandbox and reviewer profile](/sandbox/cloud-agents-profiles).
 Set the profile's `harness` to `claude-code` before you start the interactive session.
 
-- In **TypeScript**, use `box.session(id).interactive()`. Pass the profile, its digest, the run reference and `initialPrompt` to `start`. For a running result named `info`, call `await box.share({ ref: info.ref, agent: "Claude Code", prompt })`. Save `link.url` and call `await link.revoke()` when the review ends.
-- In **Python**, use `session = box.session()` and `handle = session.interactive()`. Call `info = handle.start(profile=profile, initial_prompt=prompt)`. For a running session, use `link = box.share(session.id, info.ref["incarnationId"], agent="Claude Code", prompt=prompt)`. Save `link.url` and revoke it with `box.revoke_share(link.id)`.
+In **TypeScript**, `startInteractive` starts the agent's own terminal app and shows it live:
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts
+const { session, started, stream } = await box.startInteractive(profile, {
+  prompt: "Review the last commit for bugs.",
+  cols: 120,
+  rows: 32,
+  handlers: { onData: (bytes) => process.stdout.write(bytes) },
+});
+stream.write("Look at the tests too.\r"); // types into the terminal
+
+const link = await box.share({ ref: started.ref, agent: "Claude Code" });
+console.log(link.url); // watch only; link.revoke() ends it
+
+await stream.close(); // you stop watching, the agent goes on
+```
+
+`session.attach()` returns to the terminal, and `session.stopLifecycle()` ends the agent.
+
+In **Python**, use `session = box.session()` and `handle = session.interactive()`. Call `info = handle.start(profile=profile, initial_prompt=prompt)`. For a running session, use `link = box.share(session.id, info.ref["incarnationId"], agent="Claude Code", prompt=prompt)`. Save `link.url` and revoke it with `box.revoke_share(link.id)`.
 
 Use the exact reference from `start`. Restarting an agent can reuse the
 session ID with a new process. Both SDKs offer `attach` to type, `observe`
