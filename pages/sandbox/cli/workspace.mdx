@@ -17,13 +17,15 @@ tangle fs download my-box /home/agent/report.txt ./report.txt
 ```
 
 Every command here resumes a stopped sandbox first and waits up to 120 s for it.
-`fs upload` and `fs download` move one file; to move a directory, use the TypeScript SDK's `uploadDirectory` or `fs.downloadDir`.
+`fs upload -r` moves a directory. `fs download` moves one file; for a directory, use `fs.downloadDir` in the TypeScript SDK.
 
 ## Commands on this page
 
+{/* generated:cli-index by scripts/reference-cli.mjs */}
+
 | Command | What it does |
-| --- | --- |
-| [`tangle fs upload`](#tangle-fs-upload) | Upload a file to a sandbox |
+|---|---|
+| [`tangle fs upload`](#tangle-fs-upload) | Upload a file, or a directory with `-r`. Parts go out on parallel connections; an interrupted run resumes when run again. |
 | [`tangle fs download`](#tangle-fs-download) | Download a file from a sandbox |
 | [`tangle fs ls`](#tangle-fs-ls) | List directory contents |
 | [`tangle fs stat`](#tangle-fs-stat) | Get file or directory information |
@@ -53,19 +55,30 @@ Every command here resumes a stopped sandbox first and waits up to 120 s for it.
 | [`tangle preview remove`](#tangle-preview-remove) | Remove a preview link |
 | [`tangle run`](#tangle-run) | Run code in a persistent kernel inside a sandbox. Variables persist across calls in the same `--session`. |
 
+{/* /generated:cli-index */}
+
 ## Files
 
 ### `tangle fs upload`
 
-Upload a file to a sandbox.
+{/* generated:cli */}
 
-Uploads one local file to a sandbox path.
+Upload a file, or a directory with `-r`. Parts go out on parallel connections; an interrupted run resumes when run again.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
-tangle fs upload <sandbox-id-or-name> <local-path> <remote-path>
+tangle fs upload <sandbox-id-or-name> <local-path> <remote-path> [options]
 ```
+
+| Option | Default | Description |
+|---|---|---|
+| `-r, --recursive` |  | Upload a directory into &lt;remote-path> |
+| `--concurrency <n>` |  | Parts in flight, each on its own connection (default 16, at most 32) |
+
+{/* /generated:cli */}
+
+Uploads one local file to a sandbox path.
 
 Request: `POST {runtimeUrl}/fs/upload-session`
 
@@ -82,15 +95,19 @@ tangle fs upload my-box ./data.csv /home/agent/data.csv
 
 ### `tangle fs download`
 
+{/* generated:cli */}
+
 Download a file from a sandbox.
 
-Downloads one sandbox file to a local path.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle fs download <sandbox-id-or-name> <remote-path> <local-path>
 ```
+
+{/* /generated:cli */}
+
+Downloads one sandbox file to a local path.
 
 Request: `GET {runtimeUrl}/fs/download/{path}`
 
@@ -105,20 +122,24 @@ tangle fs download my-box /home/agent/report.txt ./report.txt
 
 ### `tangle fs ls`
 
+{/* generated:cli */}
+
 List directory contents.
 
-Lists a directory (default '.'); `-l` adds mode, owner, group, size and date; `-a` includes hidden files.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle fs ls <sandbox-id-or-name> [path] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-l, --long` |  | Show detailed information |
 | `-a, --all` |  | Include hidden files |
+
+{/* /generated:cli */}
+
+Lists a directory (default '.'); `-l` adds mode, owner, group, size and date; `-a` includes hidden files.
 
 Request: `GET {runtimeUrl}/fs/list/{path}`
 
@@ -133,15 +154,19 @@ tangle fs ls my-box /
 
 ### `tangle fs stat`
 
+{/* generated:cli */}
+
 Get file or directory information.
 
-Shows a path's size, type, permissions, owner and times.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle fs stat <sandbox-id-or-name> <path>
 ```
+
+{/* /generated:cli */}
+
+Shows a path's size, type, permissions, owner and times.
 
 Request: `GET {runtimeUrl}/fs/stat/{path}`
 
@@ -155,15 +180,19 @@ tangle fs stat my-box /home/agent/f.ts
 
 ### `tangle fs cat`
 
+{/* generated:cli */}
+
 Print file contents.
 
-Prints a file's contents.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle fs cat <sandbox-id-or-name> <path>
 ```
+
+{/* /generated:cli */}
+
+Prints a file's contents.
 
 Request: `POST {runtimeUrl}/files/read`
 
@@ -178,19 +207,23 @@ tangle fs cat my-box /home/agent/README.md
 
 ### `tangle fs rm`
 
+{/* generated:cli */}
+
 Delete a file or directory.
 
-Deletes a file, or a directory with `-r`.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle fs rm <sandbox-id-or-name> <path> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-r, --recursive` |  | Delete directories recursively |
+
+{/* /generated:cli */}
+
+Deletes a file, or a directory with `-r`.
 
 Request: `DELETE {runtimeUrl}/fs/{path}`
 
@@ -205,19 +238,23 @@ tangle fs rm my-box /home/agent/old --recursive
 
 ### `tangle fs mkdir`
 
+{/* generated:cli */}
+
 Create a directory.
 
-Creates a directory; `-p` creates parents.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle fs mkdir <sandbox-id-or-name> <path> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-p, --parents` |  | Create parent directories as needed |
+
+{/* /generated:cli */}
+
+Creates a directory; `-p` creates parents.
 
 Request: `POST {runtimeUrl}/fs/mkdir/{path}`
 
@@ -232,15 +269,19 @@ tangle fs mkdir my-box /home/agent/new --parents
 
 ### `tangle fs exists`
 
+{/* generated:cli */}
+
 Check if a path exists.
 
-Prints 'exists' or 'not found'.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle fs exists <sandbox-id-or-name> <path>
 ```
+
+{/* /generated:cli */}
+
+Prints 'exists' or 'not found'.
 
 Request: `GET {runtimeUrl}/fs/exists/{path}`
 
@@ -257,21 +298,25 @@ tangle fs exists my-box /home/agent/present
 
 ### `tangle search`
 
+{/* generated:cli */}
+
 Search for text patterns in sandbox files (ripgrep).
 
-Searches sandbox files with ripgrep and prints path:line:column: text per match.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle search <id-or-name> <pattern> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `-g, --glob <pattern>` |  | File glob filter (e.g. '**/*.ts') |
+| Option | Default | Description |
+|---|---|---|
+| `-g, --glob <pattern>` |  | File glob filter (e.g. '\*\*/\*.ts') |
 | `-n, --max-results <count>` |  | Max results to return |
 | `-i, --ignore-case` |  | Case-insensitive search |
+
+{/* /generated:cli */}
+
+Searches sandbox files with ripgrep and prints path:line:column: text per match.
 
 Request: `POST {runtimeUrl}/search`
 
@@ -288,15 +333,23 @@ tangle search my-box TODO
 
 ### `tangle git status`
 
+{/* generated:cli */}
+
 Show git repository status.
 
-Shows branch, HEAD, dirty state, ahead/behind and staged, modified and untracked files.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
-tangle git status <id-or-name>
+tangle git status <id-or-name> [options]
 ```
+
+| Option | Default | Description |
+|---|---|---|
+| `--cwd <dir>` |  | Repository directory in the sandbox (default: the workspace repository) |
+
+{/* /generated:cli */}
+
+Shows branch, HEAD, dirty state, ahead/behind and staged, modified and untracked files.
 
 Request: `GET {runtimeUrl}/git/status`
 
@@ -310,19 +363,23 @@ tangle git status my-box
 
 ### `tangle git log`
 
+{/* generated:cli */}
+
 Show commit log.
 
-Shows recent commits (default 10).
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git log <id-or-name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-n, --limit <count>` | `10` | Max commits to show |
+
+{/* /generated:cli */}
+
+Shows recent commits (default 10).
 
 Request: `GET {runtimeUrl}/git/log`
 
@@ -330,19 +387,27 @@ Request: `GET {runtimeUrl}/git/log`
 
 ### `tangle git diff`
 
+{/* generated:cli */}
+
 Show diff.
 
-Shows the diff, optionally against `--ref`.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git diff <id-or-name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--ref <ref>` |  | Ref to diff against |
+| Option | Default | Description |
+|---|---|---|
+| `--ref <ref>` |  | Ref to diff against (same as `--base`) |
+| `--base <ref>` |  | Commit, branch or tag the diff is against |
+| `--cwd <dir>` |  | Repository directory in the sandbox (default: the workspace repository) |
+| `--untracked` |  | Include files the agent created: the workspace repository stages them, `--cwd` marks them intent-to-add |
+| `--patch-file <path>` |  | Write the unified diff to this local file (git apply reads it) |
+
+{/* /generated:cli */}
+
+Shows the diff, optionally against `--ref`.
 
 Request: `GET {runtimeUrl}/git/diff`
 
@@ -350,15 +415,19 @@ Request: `GET {runtimeUrl}/git/diff`
 
 ### `tangle git add`
 
+{/* generated:cli */}
+
 Stage files.
 
-Stages paths.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git add <id-or-name> <paths...>
 ```
+
+{/* /generated:cli */}
+
+Stages paths.
 
 Request: `POST {runtimeUrl}/git/add`
 
@@ -372,20 +441,24 @@ tangle git add my-box src/index.js
 
 ### `tangle git commit`
 
+{/* generated:cli */}
+
 Create a commit.
 
-Creates a commit; `-m` is required.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git commit <id-or-name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `-m, --message <msg>` |  | Commit message. Required. |
+| Option | Default | Description |
+|---|---|---|
+| `-m, --message <msg>` |  | Required. Commit message |
 | `--amend` |  | Amend the previous commit |
+
+{/* /generated:cli */}
+
+Creates a commit; `-m` is required.
 
 Request: `POST {runtimeUrl}/git/commit`
 
@@ -399,19 +472,23 @@ tangle git commit my-box -m "msg"
 
 ### `tangle git push`
 
+{/* generated:cli */}
+
 Push to remote.
 
-Pushes to the remote; `--force` force-pushes.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git push <id-or-name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--force` |  | Force push |
+
+{/* /generated:cli */}
+
+Pushes to the remote; `--force` force-pushes.
 
 Request: `POST {runtimeUrl}/git/push`
 
@@ -425,19 +502,23 @@ tangle git push my-box
 
 ### `tangle git pull`
 
+{/* generated:cli */}
+
 Pull from remote.
 
-Pulls from the remote; `--rebase` rebases.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git pull <id-or-name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--rebase` |  | Rebase instead of merge |
+
+{/* /generated:cli */}
+
+Pulls from the remote; `--rebase` rebases.
 
 Request: `POST {runtimeUrl}/git/pull`
 
@@ -445,15 +526,19 @@ Request: `POST {runtimeUrl}/git/pull`
 
 ### `tangle git branches`
 
+{/* generated:cli */}
+
 List branches.
 
-Lists branches.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git branches <id-or-name>
 ```
+
+{/* /generated:cli */}
+
+Lists branches.
 
 Request: `GET {runtimeUrl}/git/branches`
 
@@ -461,19 +546,23 @@ Request: `GET {runtimeUrl}/git/branches`
 
 ### `tangle git checkout`
 
+{/* generated:cli */}
+
 Checkout a branch or ref.
 
-Checks out a ref; `-b` creates the branch.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle git checkout <id-or-name> <ref> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-b, --create` |  | Create a new branch |
+
+{/* /generated:cli */}
+
+Checks out a ref; `-b` creates the branch.
 
 Request: `POST {runtimeUrl}/git/checkout`
 
@@ -483,22 +572,26 @@ Request: `POST {runtimeUrl}/git/checkout`
 
 ### `tangle process spawn`
 
+{/* generated:cli */}
+
 Spawn a process without blocking (returns PID).
 
-Starts a command in the background and prints its PID; `--blocking` waits like `tangle exec`.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle process spawn <id-or-name> <command> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--cwd <dir>` |  | Working directory |
 | `--env <vars...>` |  | Environment variables (KEY=VALUE) |
 | `-t, --timeout <ms>` |  | Timeout in milliseconds |
 | `--blocking` |  | Wait for completion (default: false) |
+
+{/* /generated:cli */}
+
+Starts a command in the background and prints its PID; `--blocking` waits like `tangle exec`.
 
 Request: `POST /v1/sandboxes/{id}/runtime/process/spawn`
 
@@ -508,21 +601,27 @@ Request: `POST /v1/sandboxes/{id}/runtime/process/spawn`
 
 ### `tangle process list`
 
+{/* generated:cli */}
+
 List all processes in a sandbox.
 
-Lists processes with PID, command, status, exit code and start time.
+Also: `tangle process ls`.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle process list <id-or-name> [options]
 ```
 
-Aliases: `ls`
-
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--running` |  | Show only running processes |
+
+{/* /generated:cli */}
+
+Lists processes with PID, command, status, exit code and start time.
+
+Aliases: `ls`
 
 Request: `GET {runtimeUrl}/process`
 
@@ -538,15 +637,19 @@ tangle process list my-box
 
 ### `tangle process get`
 
+{/* generated:cli */}
+
 Get detailed info about a process.
 
-Shows one process's command, working directory, status, exit code and times.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle process get <id-or-name> <pid>
 ```
+
+{/* /generated:cli */}
+
+Shows one process's command, working directory, status, exit code and times.
 
 Request: `GET {runtimeUrl}/process/{pid}`
 
@@ -555,20 +658,24 @@ Request: `GET {runtimeUrl}/process/{pid}`
 
 ### `tangle process kill`
 
+{/* generated:cli */}
+
 Kill a process.
 
-Sends a signal (default SIGTERM) to a process, or its whole tree with `--tree`.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle process kill <id-or-name> <pid> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-s, --signal <signal>` | `SIGTERM` | Signal to send (SIGTERM, SIGKILL, etc.) |
 | `--tree` |  | Also kill descendants of the tracked process |
+
+{/* /generated:cli */}
+
+Sends a signal (default SIGTERM) to a process, or its whole tree with `--tree`.
 
 Request: `DELETE {runtimeUrl}/process/{pid}`
 
@@ -577,20 +684,24 @@ Request: `DELETE {runtimeUrl}/process/{pid}`
 
 ### `tangle process logs`
 
+{/* generated:cli */}
+
 Stream buffered and live process logs until the process exits.
 
-Prints buffered and live logs of a process until it exits.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle process logs <id-or-name> <pid> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--stdout-only` |  | Only show stdout |
 | `--stderr-only` |  | Only show stderr |
+
+{/* /generated:cli */}
+
+Prints buffered and live logs of a process until it exits.
 
 Request: `GET {runtimeUrl}/process/{pid}/logs`
 
@@ -602,40 +713,50 @@ Request: `GET {runtimeUrl}/process/{pid}/logs`
 
 ### `tangle preview start`
 
+{/* generated:cli */}
+
 Start/reuse a managed development server and publish its ready preview.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle preview start [id-or-name] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--self` |  | Use only the sandbox bound to the runtime credential |
 | `--cwd <directory>` |  | Project directory in the selected workspace |
 | `--session <session-id>` |  | Select the agent's session workspace |
 | `--name <name>` |  | App/service label |
 
+{/* /generated:cli */}
+
 - `--self` targets the sandbox bound to the injected runtime credential (inside a sandbox) and never reads saved owner credentials.
 
 ### `tangle preview list`
 
+{/* generated:cli */}
+
 List active preview links for a sandbox.
 
-Lists a sandbox's preview links.
+Also: `tangle preview ls`.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle preview list [id-or-name] [options]
 ```
 
-Aliases: `ls`
-
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--self` |  | Use only the sandbox bound to the runtime credential |
+
+{/* /generated:cli */}
+
+Lists a sandbox's preview links.
+
+Aliases: `ls`
 
 Request: `GET /v1/sandboxes/{id}/runtime/preview-links`
 
@@ -650,29 +771,37 @@ tangle preview list my-box
 
 ### `tangle preview publish`
 
+{/* generated:cli */}
+
 Publish one existing HTTP service; never starts or replaces a process.
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle preview publish [id-or-name] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--self` |  | Use only the sandbox bound to the runtime credential |
-| `--port <port>` |  | Existing service port. Required. |
+| `--port <port>` |  | Required. Existing service port |
 | `--name <name>` |  | App/service label |
+
+{/* /generated:cli */}
 
 ### `tangle preview create`
 
+{/* generated:cli */}
+
 Create a preview link for a port.
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle preview create <id-or-name> <port>
 ```
+
+{/* /generated:cli */}
 
 Request: `POST /v1/sandboxes/{id}/runtime/preview-links`
 
@@ -684,15 +813,21 @@ tangle preview create my-box 3000
 
 ### `tangle preview remove`
 
+{/* generated:cli */}
+
 Remove a preview link.
 
-Removes a preview link.
+Also: `tangle preview rm`.
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle preview remove <id-or-name> <preview-id>
 ```
+
+{/* /generated:cli */}
+
+Removes a preview link.
 
 Aliases: `rm`
 
@@ -710,23 +845,27 @@ tangle preview rm my-box <preview-id>
 
 ### `tangle run`
 
+{/* generated:cli */}
+
 Run code in a persistent kernel inside a sandbox. Variables persist across calls in the same `--session`.
 
-Runs a source file, or stdin with '-', in a persistent language kernel (python, node, typescript, bash) inside a sandbox; variables persist across calls that share `--session`.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle run <id-or-name> [file] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-l, --lang <lang>` |  | Force language: python \| node \| typescript \| bash. Required for stdin. |
 | `-s, --session <id>` |  | Session id for kernel scoping |
 | `-t, --timeout <ms>` | `60000` | Per-call timeout in ms (0 disables) |
-| `--save-images <dir>` |  | Write image results into this directory (default: $TMPDIR/tangle-run-images/`<sandbox>`/). |
+| `--save-images <dir>` |  | Write image results into this directory (default: $TMPDIR/tangle-run-images/&lt;sandbox>/). |
 | `--no-save-images` |  | Don't write image results to disk; print summary only |
+
+{/* /generated:cli */}
+
+Runs a source file, or stdin with '-', in a persistent language kernel (python, node, typescript, bash) inside a sandbox; variables persist across calls that share `--session`.
 
 Request: `POST /v1/sandboxes/{id}/runtime/code/exec`
 

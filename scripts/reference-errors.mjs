@@ -5,7 +5,7 @@
 // data/error-help.json holds text written by hand; it replaces the catalog's `meaning` or `fix` for that code.
 import { STATUS_CODES } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { cell, readPage } from './published.mjs';
+import { cell, readPage, writeRegion } from './published.mjs';
 
 export const PACKAGE = '@tangle-network/sandbox';
 const PAGE = 'sandbox/errors.mdx';
@@ -27,24 +27,13 @@ export function readCatalog(files) {
   throw new Error('reference-errors: the SDK bundle has no ERROR_CATALOG; update scripts/reference-errors.mjs');
 }
 
-// The docs say "coding agent", "sandbox" and "Tangle" where the catalog says "harness", "box" and "the operator".
-const SITE_WORDS = [
-  [/\bharness\b/g, 'coding agent'],
-  [/(?<![-.])\bbox\b(?![.-])/g, 'sandbox'],
-  [/\b([Aa])sk the operator\b/g, '$1sk support'],
-  [/\b(?:the|an) operator\b/g, 'Tangle'],
-  [/\bThe operator\b/g, 'Tangle'],
-  [/\b(this|the|The) deployment\b/g, '$1 service'],
-];
-const siteWords = (s) => SITE_WORDS.reduce((text, [from, to]) => text.replace(from, to), s);
-
 export function render(codes, version) {
   const out = [`${codes.length} codes, as published in \`${PACKAGE}\` version ${version}.`];
   for (const status of [...new Set(codes.map((c) => c.status))].sort((a, b) => a - b)) {
     out.push('', `### ${status} ${STATUS_CODES[status]}`, '', '| Code | Retry | Meaning | What to do |', '|---|---|---|---|');
     const rows = codes.filter((c) => c.status === status).sort((a, b) => (a.code.toLowerCase() < b.code.toLowerCase() ? -1 : 1));
     for (const c of rows) {
-      const text = { meaning: siteWords(c.meaning), fix: siteWords(c.fix), ...help[c.code] };
+      const text = { ...c, ...help[c.code] };
       out.push(`| <span id="${c.code.toLowerCase()}" />\`${c.code}\` | ${c.retry ? 'Yes' : 'No'} | ${cell(text.meaning)} | ${cell(text.fix)} |`);
     }
   }
@@ -65,8 +54,8 @@ export function problems(codes) {
 
 export const reference = {
   name: 'error codes',
-  package: PACKAGE,
-  read: ({ files }) => readCatalog(files),
-  regions: (codes, version) => [{ page: PAGE, region: 'error-codes', body: render(codes, version) }],
+  packages: [PACKAGE],
+  read: ([{ files }]) => readCatalog(files),
+  write: (codes, version) => (writeRegion(PAGE, 'error-codes', render(codes, version)) ? [PAGE] : []),
   problems,
 };
