@@ -84,7 +84,7 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-const box = await client.create();
+const box = await client.create({ maxSpendUsd: 0.1 }); // 10 cents at most
 try {
   const result = await box.exec("python3 -c 'print(sum(range(1_000_000)))'");
   console.log(result.exitCode, result.stdout);
@@ -117,7 +117,7 @@ Save the program as `run_code.py` and run `python3 run_code.py`.
 from tangle_sandbox import Sandbox
 
 with Sandbox() as client:  # reads TANGLE_API_KEY
-    box = client.create(name="hello")
+    box = client.create(name="hello", max_spend_usd=0.1)  # 10 cents at most
     try:
         result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
         print(result.exit_code, result.stdout)
@@ -140,13 +140,14 @@ Next, [stream output](/sandbox/streaming#stream-a-processs-output), [move files]
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name hello --idle-timeout 900
+tangle sandbox create --name hello --idle-timeout 900 --max-spend-usd 1
 tangle exec hello -- python3 -c 'print(sum(range(1_000_000)))'
 ```
 
 Run `tangle sandbox delete hello --force` when you're done. To try the
 agent task below, keep `hello` until the end of that step.
 The idle timer stops the machine after 15 idle minutes and keeps its files.
+`--max-spend-usd 1` is the most it can cost, with the agent task below.
 
 </Tabs.Tab>
 </Tabs>
@@ -159,7 +160,8 @@ sandbox in `finally`. If you interrupted the program, check the
 
 This step is optional. The SDKs create a new sandbox. The CLI reuses
 `hello`. The coding agent calls [Tangle Router](/gateway/models), so
-[model charges](/gateway/pricing) apply in addition to compute.
+[model charges](/gateway/pricing) apply in addition to compute. Both together stop at $1,
+the [limit](/sandbox/cost#cap-what-can-be-spent) each program sets.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -174,7 +176,7 @@ const client = new Sandbox({
   baseUrl: "https://sandbox.tangle.tools",
 });
 
-const box = await client.create();
+const box = await client.create({ maxSpendUsd: 1 }); // machine and model calls together
 try {
   const run = await box.prompt(
     "Write fizzbuzz.py for 1 to 15, run it, and reply with its output.",
@@ -198,7 +200,7 @@ try {
 from tangle_sandbox import Sandbox
 
 with Sandbox() as client:
-    box = client.create(name="fizzbuzz")
+    box = client.create(name="fizzbuzz", max_spend_usd=1)  # machine and model calls together
     try:
         result = box.prompt("Write fizzbuzz.py for 1 to 15, run it, and reply with its output.")
         if not result.success:
