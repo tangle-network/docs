@@ -101,6 +101,10 @@ const meta: Meta = {
     title: "LangGraph",
     href: "/sandbox/examples/langgraph",
   },
+  "examples/cloudflare-worker-chat": {
+    title: "Chat from a Cloudflare Worker",
+    href: "/sandbox/examples/cloudflare-worker-chat",
+  },
   "examples/github-actions": {
     title: "GitHub Actions",
     href: "/sandbox/jobs#run-it-from-github-actions",
