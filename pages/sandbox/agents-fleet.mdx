@@ -113,7 +113,7 @@ identical agents.
 | `agentId` | The agent's id, also its session id. Defaults to `agent-<index>`. |
 | `task` | The agent's own task. `run()` sends it when called without a message. |
 | `harness` | The coding agent: Claude Code (`"claude-code"`), Codex (`"codex"`), OpenCode (`"opencode"`), Pi (`"pi"`) and others. Defaults to the profile's, then `defaults.backend.type`. |
-| `model` | A model id or a model config. Defaults to the profile's, then `defaults.backend.model`. |
+| `model` | A model id or a model config. Defaults to the profile's, then `defaults.backend.model`. A config that holds a key is refused: store the key as a [secret](/sandbox/secrets) and name it with `apiKeyEnv`. |
 | `profile` | An inline [AgentProfile](/sandbox/cloud-agents-profiles), or `{ profileId, revision }` from your profile catalog. A `revision` refuses the fleet unless the catalog still holds exactly that revision. |
 | `placement` | `"shared"` (default) or `"dedicated"`. |
 
@@ -312,9 +312,24 @@ quotas still apply; see [Limits](/sandbox/limits). With `cleanupOnFailure`
 
 ## Child fleets
 
-An agent can spawn its own fleet. Pass `parent: { fleetId, agentId }`: the
-child's cap is reserved from the parent's remaining budget when the child is
-created, and cancelling or deleting the parent reaches the child.
+An agent can spawn its own fleet, with its own share of the money:
+
+{/* sandbox-proof: skip Continues the fleet of the preceding examples */}
+
+```ts
+const child = await client.fleets.create({
+  agents: 3,
+  budgetUsd: 0.5,
+  parent: { fleetId: fleet.fleetId, agentId: "api" },
+});
+console.log((await fleet.children()).length);
+```
+
+- If the parent has a budget, the child needs one too, and only the program that
+  created the parent can create it.
+- The child's budget is set aside from what the parent has left. Deleting the
+  child gives back only what it didn't spend.
+- Cancelling or deleting the parent does the same to its children.
 
 ## Find a fleet later
 
