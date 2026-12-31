@@ -6,6 +6,7 @@ const meta: Meta = {
   runtime: "Commands, files and ports",
   agents: "Agents and sessions",
   resources: "Secrets, templates and fleets",
+  members: "All members",
 };
 
 export default meta;

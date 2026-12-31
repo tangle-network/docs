@@ -10,18 +10,21 @@
 // Each reference exports { name, packages, read(packages), write(model, version), problems(model), notes?(model) }: the
 // version is the first package's and write() returns the pages it changed. problems() returns lines that start with
 // file:line, each a thing that misleads a reader; any problem fails the build. notes() are for us and only get logged.
-import { npmPackage, publishedJson } from './published.mjs';
+import { npmPackage, publishedJson, pythonPackage } from './published.mjs';
 import { reference as cli } from './reference-cli.mjs';
 import { reference as errors } from './reference-errors.mjs';
 import { reference as rest } from './reference-rest.mjs';
+import { reference as sdk } from './reference-sdk.mjs';
 
-const REFERENCES = [errors, cli, rest];
+const REFERENCES = [errors, cli, rest, sdk];
+
+const load = (name) => (name.startsWith('https:') ? publishedJson(name) : name.startsWith('pypi:') ? pythonPackage(name.slice(5)) : npmPackage(name));
 
 async function main() {
   const packages = new Map();
   const found = [], versions = [];
   for (const ref of REFERENCES) {
-    for (const name of ref.packages) if (!packages.has(name)) packages.set(name, await (name.startsWith('https:') ? publishedJson : npmPackage)(name));
+    for (const name of ref.packages) if (!packages.has(name)) packages.set(name, await load(name));
     const read = ref.packages.map((name) => packages.get(name));
     if (read.includes(null)) {
       console.warn(`references: ${ref.packages[read.indexOf(null)]} unreachable; keeping the committed ${ref.name} and not checking them`);
