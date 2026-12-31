@@ -61,13 +61,9 @@ const meta: Meta = {
   "agents-graphs": "Agent graphs",
   "-- frameworks": {
     type: "separator",
-    title: "Agent frameworks",
+    title: "Your own agent",
   },
-  integrations: "Integrations",
-  "agents-anthropic": "Anthropic SDK",
-  "agents-openai": "OpenAI",
-  "agents-vercel-ai": "Vercel AI SDK",
-  "agents-mastra": "Mastra",
+  integrations: "Give your agent a sandbox",
   "agents-mcp": "MCP clients",
   "-- runtime": {
     type: "separator",
