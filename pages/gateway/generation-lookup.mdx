@@ -1,28 +1,86 @@
 ---
-title: Generation Lookup
-description: Retrieve detailed information about any request by its generation ID.
+title: See what a request did and what it cost
+description: Read the charge, the model that answered and each provider Router tried, from the response headers or later by generation ID.
 ---
 
-# Generation Lookup
+# See what a request did and what it cost
 
-Save `X-Generation-Id` from the [response headers](/gateway/response-headers).
-[Look up that generation](/gateway/api-generation) to see which model answered,
-how long it took and what it cost. The API returns only your own requests.
+Every Router response has an `X-Generation-Id` header. Save it with your result. It lets you look up the request later without paying for it again.
 
-## Fields
+## Look up a request
 
-| Field                                 | Description                                    |
-| ------------------------------------- | ---------------------------------------------- |
-| `id`                                  | Generation ID (`gen_<ulid>`)                   |
-| `total_cost`                          | Total cost in USD                              |
-| `model`                               | Model that served the request                  |
-| `is_byok`                             | Whether BYOK credentials were used             |
-| `provider_name`                       | Provider that served the request               |
-| `streamed`                            | Whether the request used streaming             |
-| `latency`                             | Time to first token (ms)                       |
-| `generation_time`                     | Total generation time (ms)                     |
-| `tokens_prompt` / `tokens_completion` | Token counts                                   |
-| `native_tokens_cached`                | Tokens served from provider cache              |
-| `native_tokens_reasoning`             | Reasoning tokens, for models that report them  |
-| `routing_trace`                       | Full routing attempt history                   |
-| `cache_hit`                           | Whether response was served from gateway cache |
+Set `TANGLE_GENERATION_ID` to the ID your program saved. This needs curl and jq, and the same [key](/platform/authentication) that sent the request.
+
+```bash
+curl -fsS "https://router.tangle.tools/v1/generation?id=$TANGLE_GENERATION_ID" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" |
+  jq '.data | {id, model, provider_name, total_cost}'
+```
+
+`id` is the `gen_...` ID from the header, not the chat completion ID in the response body. You can look up only your own requests.
+
+| Field                                 | Description                                      |
+| ------------------------------------- | ------------------------------------------------ |
+| `id`                                  | Generation ID (`gen_<ulid>`)                     |
+| `total_cost`                          | What it cost, in US dollars                      |
+| `model`                               | Model that answered                              |
+| `provider_name`                       | Provider that ran it                             |
+| `is_byok`                             | Whether it used [your own provider key](/gateway/byok) |
+| `streamed`                            | Whether the answer was streamed                  |
+| `latency`                             | Time to the first token (ms)                     |
+| `generation_time`                     | Total time (ms)                                  |
+| `tokens_prompt` / `tokens_completion` | Token counts                                     |
+| `native_tokens_cached`                | Tokens served from the provider's cache          |
+| `native_tokens_reasoning`             | Reasoning tokens, for models that report them    |
+| `routing_trace`                       | Every attempt, in order                          |
+| `cache_hit`                           | Whether Router answered from its [own cache](/gateway/caching#response-caching) |
+
+A missing or malformed ID answers `400`. A `404 not_found` means the ID does not exist or belongs to someone else.
+
+## Read the charge from the response
+
+Read `usage.cost` in the response body: the charge in US dollars. A non-streamed response also has it in `X-Tangle-Cost-USD` when the exact charge is known. A streamed response has no cost header. Its charge is in the last data frame before `data: [DONE]`.
+
+If the charge is missing, look the request up as above and read `total_cost`.
+
+## Response headers
+
+| Header                     | Meaning                                                      | Example                   |
+| -------------------------- | ------------------------------------------------------------ | ------------------------- |
+| `X-Generation-Id`          | ID of this request                                           | `gen_01J5K7ABCD...`       |
+| `X-Tangle-Price-Input`     | US dollars per input token                                   | `0.000003`                |
+| `X-Tangle-Price-Output`    | US dollars per output token                                  | `0.000015`                |
+| `X-Tangle-Cache`           | Whether Router answered from its own cache                   | `HIT` or `MISS`           |
+| `X-Tangle-Requested-Model` | The model you asked for                                      | `google/gemini-3.8-flash` |
+| `X-Tangle-Served-Model`    | The model that answered                                      | `google/gemini-3.8-flash` |
+| `X-RateLimit-Limit`        | Requests allowed in this window                              | `60`                      |
+| `X-RateLimit-Remaining`    | Requests left                                                | `42`                      |
+| `X-RateLimit-Reset`        | When the window starts again (Unix seconds)                  | `1712793600`              |
+
+These appear only in some cases:
+
+| Header                   | When                                          | Value                           |
+| ------------------------ | --------------------------------------------- | ------------------------------- |
+| `X-Tangle-Cost-USD`      | Not streamed, and the exact charge is known   | US dollars charged              |
+| `X-Tangle-Failover`      | Another model answered than you asked for     | `from=<model>; to=<model>; trigger=<reason>; degraded=<true\|false>` |
+| `X-Tangle-Routing-Trace` | Router recorded the attempts                  | See below                       |
+| `X-Tangle-BYOK`          | Your own provider key was used                | `true`                          |
+| `X-Tangle-Caching`       | [Prompt caching](/gateway/caching) was applied | `auto`                         |
+| `X-Tangle-Guardrails`    | [Guardrails](/gateway/guardrails) found something | `pii:low,prompt_injection:high` |
+| `X-Payment-Required`     | The answer is `402`                           | Amount needed, in millionths of a US dollar |
+
+## Routing trace
+
+`X-Tangle-Routing-Trace` lists the providers tried, in order, with the status of each attempt and how long it took:
+
+```
+X-Tangle-Routing-Trace: deepseek/deepseek-v4.1-flash[openrouter(err:5001ms) -> fireworks(200:340ms)]
+```
+
+Here OpenRouter failed after 5 seconds, and Fireworks answered in 340 ms. With [backup models](/gateway/how-routing-works#name-backup-models), the models are separated by commas:
+
+```
+X-Tangle-Routing-Trace: google/gemini-3.8-flash[google(500:2100ms)], deepseek/deepseek-v4.1-flash[fireworks(200:1847ms)]
+```
+
+The trace holds status codes, not error texts. If the header is missing, read `routing_trace` in the lookup above.

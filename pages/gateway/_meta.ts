@@ -1,56 +1,36 @@
 import type { Meta } from "nextra";
 
 const meta: Meta = {
-  index: "Introduction",
-  "getting-started": "Getting Started",
-  "-- models": {
+  index: "What Router does",
+  "getting-started": "Send your first request",
+  models: "Models",
+  "how-routing-works": "Providers, backups, time limits",
+  "generation-lookup": "What a request did and cost",
+  pricing: "Credits and pricing",
+  caching: "Caching",
+  byok: "Your own provider key",
+  "-- data": {
     type: "separator",
-    title: "Models & Providers",
+    title: "Where prompts go",
   },
-  models: "Supported Models",
-  "how-routing-works": "How Routing Works",
-  byok: "Bring Your Own Key",
-  fallbacks: "Model Fallbacks",
-  timeouts: "Provider Timeouts",
-  caching: "Automatic Caching",
-  "-- security": {
-    type: "separator",
-    title: "Security & Compliance",
-  },
-  authentication: "Authentication",
-  zdr: "Zero Data Retention",
-  "no-train": "Disallow Prompt Training",
-  hipaa: "HIPAA",
+  zdr: "Zero data retention",
+  "no-train": "No training on prompts",
+  "enterprise-zdr": "Zero retention for a team",
+  "api-compliance": "Which providers qualify",
   guardrails: "Guardrails",
-  "rate-limiting": "Rate Limiting",
-  "-- billing": {
-    type: "separator",
-    title: "Billing",
-  },
-  pricing: "Credits & Pricing",
-  "-- observability": {
-    type: "separator",
-    title: "Observability",
-  },
-  "generation-lookup": "Generation Lookup",
-  "routing-trace": "Routing Trace",
+  hipaa: "HIPAA",
   "-- reference": {
     type: "separator",
-    title: "API Reference",
+    title: "Reference",
   },
-  "api-chat": "POST /v1/chat/completions",
-  "api-generation": "GET /v1/generation",
-  "api-credits": "GET /v1/credits",
-  "api-compliance": "Provider Compliance API",
-  "provider-options": "providerOptions.gateway",
-  "response-headers": "Response Headers",
-  "-- guides": {
+  "api-chat": "API and request options",
+  errors: "Errors and rate limits",
+  "-- migrate": {
     type: "separator",
-    title: "Guides",
+    title: "Move to Router",
   },
-  "migrate-openai": "Migrate from OpenAI",
-  "migrate-vercel": "Migrate from Vercel AI Gateway",
-  "enterprise-zdr": "Enterprise ZDR Setup",
+  "migrate-openai": "From OpenAI",
+  "migrate-vercel": "From Vercel AI Gateway",
 };
 
 export default meta;

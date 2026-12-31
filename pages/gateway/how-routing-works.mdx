@@ -1,15 +1,30 @@
 ---
-title: How routing works
-description: Choose which provider can serve a model, when Router can try another one and how to tell what handled the request.
+title: Choose providers, backup models and time limits
+description: Pick which provider runs a model, name the models Router may use when the first one fails, and set how long it waits.
 ---
 
-# How routing works
+# Choose providers, backup models and time limits
 
-A **model** is what you ask to answer. A **provider** is a service that can run that model. Several providers can host the same model. Changing the provider and changing the model are separate decisions.
+A **model** writes the answer. A **provider** is a company that runs that model, and several can run the same one. Router picks a provider for you. This page shows how to choose one yourself, and what Router does when a provider or model fails.
+
+Every option here goes in `providerOptions.gateway` in the body of a [chat request](/gateway/api-chat):
+
+```json
+{
+  "model": "google/gemini-3.8-flash",
+  "messages": [{ "role": "user", "content": "Hello" }],
+  "providerOptions": {
+    "gateway": {
+      "models": ["deepseek/deepseek-v4.1-flash"],
+      "firstTokenTimeout": 8000
+    }
+  }
+}
+```
+
+This asks Gemini first. If every provider of that model fails, or a streamed answer has not started after 8 seconds, Router asks DeepSeek.
 
 ## Choose a provider
-
-For [chat completions](/gateway/api-chat), Router picks a provider for you. When the choice matters to your application, set it in `providerOptions.gateway`:
 
 ```json
 {
@@ -25,18 +40,52 @@ For [chat completions](/gateway/api-chat), Router picks a provider for you. When
 - `order` tries providers in this order. The first with valid credentials wins.
 - `only` restricts the request to these providers, even when others have credentials.
 
-To charge model use to your own provider account, [send your provider key](/gateway/byok).
+To charge the model to your own provider account, [send your provider key](/gateway/byok). [Zero data retention](/gateway/zdr) and [no training on prompts](/gateway/no-train) also limit which providers can answer.
 
-## Apply data restrictions
+## Name backup models
 
-[Zero data retention](/gateway/zdr), [no training on prompts](/gateway/no-train) and data residency rules limit which providers can answer. Router looks for a provider that meets the request’s restrictions. When you require zero data retention and no provider qualifies, the request fails with HTTP `400`.
+`models` is a list of models to try, in order, after the one in `model`. For each model, Router calls the providers that can serve it. When they all fail, it moves to the next model. The answer comes from the first that succeeds.
 
-## Decide whether another model can answer
+With `order`, the same provider preference applies to each model:
 
-If you are measuring a particular model, set `X-Tangle-Require-Model: true`. Router will refuse a substitution that changes the model. Use a specific model ID and record the served model with the result.
+```json
+{
+  "model": "google/gemini-3.8-flash",
+  "providerOptions": {
+    "gateway": {
+      "models": ["deepseek/deepseek-v4.1-flash"],
+      "order": ["fireworks", "openrouter"]
+    }
+  }
+}
+```
 
-If availability matters more, [configure backup models](/gateway/fallbacks). Decide up front which alternatives you can accept and what they cost.
+A backup model can cost more. Check its [price](https://router.tangle.tools/models) before you list it.
 
-## Check a request
+## Refuse a different model
 
-Save the [response headers](/gateway/response-headers). Compare `X-Tangle-Requested-Model` with `X-Tangle-Served-Model` when provided. Use `X-Generation-Id` to [look up the request](/gateway/api-generation), including the provider and the charge when known.
+If you are measuring one model, send the header `X-Tangle-Require-Model: true`. Router then refuses to answer with another one. Without it, compare `X-Tangle-Requested-Model` with `X-Tangle-Served-Model` on [the response](/gateway/generation-lookup#response-headers).
+
+## Set time limits
+
+All values are in milliseconds.
+
+| Option | Default | What happens |
+| --- | --- | --- |
+| `timeout` | none | How long to wait for a provider. A number applies to all of them; an object such as `{"openai": 5000, "groq": 3000}` sets each one. Without it, the request runs until the provider answers, the provider gives up or your program disconnects. |
+| `firstTokenTimeout` | `15000` | If a stream has sent nothing by then and another model is next in line, Router tries that one. |
+| `streamIdleTimeout` | `120000` | If a stream that has started goes silent for this long, Router ends it with a `stream_idle_timeout` error. |
+
+A value from 1 to 999 becomes 1,000 (1 second). `0` turns that limit off. There is no maximum, so a long answer can have a long limit.
+
+A provider that runs out of time counts as failed, and Router moves to the next provider or backup model.
+
+## See what Router tried
+
+The `X-Tangle-Routing-Trace` header lists each attempt with its status and time:
+
+```
+X-Tangle-Routing-Trace: google/gemini-3.8-flash[google(err:5001ms)], deepseek/deepseek-v4.1-flash[fireworks(200:1847ms)]
+```
+
+[See what a request did and what it cost](/gateway/generation-lookup) explains the format.
