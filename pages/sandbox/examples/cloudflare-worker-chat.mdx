@@ -34,12 +34,6 @@ const profile = {
   backend: { type: "opencode" as const },
 };
 
-// A key allows fewer characters than a login server's ids, such as "auth0|123".
-// Each other character becomes its code between two "_", and so does "_" itself,
-// so two users never get the same key.
-const customerKey = (userId: string) =>
-  "user:" + userId.replace(/[^A-Za-z0-9.:@-]/gu, (c) => `_${c.codePointAt(0)!.toString(16)}_`);
-
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method !== "POST" || new URL(req.url).pathname !== "/chat") {
@@ -52,7 +46,7 @@ export default {
     // One sandbox per user: another user's agent can't read these files.
     const client = new Sandbox({ apiKey: env.TANGLE_API_KEY });
     const instance = await client.instances.ensure({
-      key: customerKey(userId),
+      key: `user:${userId}`,
       profile,
       create: { maxSpendUsd: 5, idleTimeoutSeconds: 600 },
     });
@@ -173,7 +167,7 @@ function denied(message: string, status: number): WorkerChatAuthorization {
 }
 ```
 
-`customerKey` turns any user id into a [key](/sandbox/instances#choose-the-thread-the-turn-and-the-key), so `auth0|123` becomes `user:auth0_7c_123`. A key holds at most 200 characters. To find a user's sandbox elsewhere, such as when you [delete a customer](/sandbox/instances#delete-a-customer), use the same function.
+A user id becomes part of the sandbox's key, so it may hold only letters, digits and `. _ : @ -`, up to 195 of them.
 
 Deploy with `wrangler`. Set `TANGLE_API_KEY` and `AUTH_INTROSPECTION_TOKEN` as secrets and `AUTH_INTROSPECTION_URL` as a variable. The Tangle key stays in the Worker; never send it to the browser.
 
