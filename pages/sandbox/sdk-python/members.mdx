@@ -20,6 +20,10 @@ As published in version 0.2.1.
 | [`box`](#box) | 64 |
 | [`client.jobs`](#clientjobs) | 9 |
 | [`client.volumes`](#clientvolumes) | 4 |
+| [`client.secrets`](#clientsecrets) | 4 |
+| [`client.environments`](#clientenvironments) | 2 |
+| [`client.teams`](#clientteams) | 15 |
+| [`client.fleets`](#clientfleets) | 27 |
 | [`client.instances`](#clientinstances) | 3 |
 | [`box.fs`](#boxfs) | 18 |
 | [`box.git`](#boxgit) | 9 |
@@ -34,6 +38,7 @@ As published in version 0.2.1.
 | [`Session`](#session) | 4 |
 | [`BoxLoopStream`](#boxloopstream) | 3 |
 | [`NamedWorkspace`](#namedworkspace) | 7 |
+| [`SandboxFleet`](#sandboxfleet) | 30 |
 | [`HostedInstance`](#hostedinstance) | 12 |
 | [`Process`](#process) | 8 |
 | [`TerminalStream`](#terminalstream) | 5 |
@@ -51,10 +56,10 @@ Class `Sandbox`. Synchronous client for the Tangle Sandbox platform.
 | `workspace_principal()` | `WorkspacePrincipal \| None` | Return only the verified identity the owner can grant access to. |
 | `workspaces(sandbox_id: str)` | `SandboxWorkspaces` | Use a grant directly, without fetching the sandbox or starting a session. |
 | `fetch(method: str, path: str, *, json: Any \| None = None, params: dict[str, Any] \| None = None, headers: dict[str, str] \| None = None, timeout: float \| None = None)` | `Any` | Make an authenticated request against the Sandbox API. |
-| `secrets` | `Any` | Secrets manager: create/list/delete encrypted secrets (values never round-trip). |
-| `environments` | `Any` | Available development environments (universal, ethereum, etc.). |
-| `teams` | `Any` | Team management: groups, members, invitations. |
-| `fleets` | `Any` | Sandbox fleet management for parallel research workloads. |
+| `secrets` | `SecretsManager` | Secrets manager: create/list/delete encrypted secrets (values never round-trip). |
+| `environments` | `EnvironmentsClient` | Available development environments (universal, ethereum, etc.). |
+| `teams` | `TeamsClient` | Team management: groups, members, invitations. |
+| `fleets` | `SandboxFleetClient` | Sandbox fleet management for parallel research workloads. |
 | `instances` | `InstancesClient` | Named instances: one isolated sandbox per tenant key, kept by the platform. `ensure()` creates, resumes or replaces the key's sandbox and binds new sessions to a profile version. |
 | `create_intelligence_report(*, subject_type: str, subject_id: str, mode: str = "deterministic", acknowledge_cost: bool = False, budget: IntelligenceReportBudget \| None = None, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about a sandbox or fleet. |
 | `get_intelligence_report(job_id: str)` | `IntelligenceReport` | Read a report by its job id. |
@@ -174,6 +179,82 @@ Class `VolumesManager`. Persistent storage that belongs to this account.
 | `create(name: str \| CreateVolumeOptions, *, size_bytes: int \| None = None)` | `VolumeInfo` | Create a detached volume, optionally limiting how many bytes it can store. |
 | `get(id_or_name: str)` | `VolumeInfo \| None` | Return the volume or None if it does not exist. |
 | `delete(id_or_name: str)` | `None` | Erase the volume and its files. A missing volume succeeds, an attached one raises. |
+
+## `client.secrets`
+
+Class `SecretsManager`. Encrypted secrets stored server-side. Values never round-trip: create, list, and conditional update/delete only. `options` is the served CreateSecretBody surface (host, header, exposeInBox, proxySecrets, reason) plus expectedUpdatedAt on update; the server's strict schema validates it.
+
+| Member | Returns | Use |
+|---|---|---|
+| `create(name: str, value: str, options: dict[str, Any] \| None = None)` | `SecretInfo` | Store a secret. |
+| `list()` | `list[SecretInfo]` | List your secrets by name. Values are never returned. |
+| `update(name: str, value: str, options: dict[str, Any] \| None = None)` | `SecretInfo` | Replace the value in place (re-keys live sandboxes); guard with options=&#123;"expectedUpdatedAt": ...&#125; so an old owner cannot clobber a successor. |
+| `delete(name: str, expected_updated_at: str \| None = None)` | `None` | Delete a secret. |
+
+## `client.environments`
+
+Class `EnvironmentsClient`. Available development environments (pre-configured tool stacks).
+
+| Member | Returns | Use |
+|---|---|---|
+| `list()` | `list[SandboxEnvironment]` | List the environments and your templates. |
+| `get(env_id: str)` | `SandboxEnvironment \| None` | Load one environment, or nothing when there is none with that id. |
+
+## `client.teams`
+
+Class `TeamsClient`. Team management: groups, invitations, member roles.
+
+| Member | Returns | Use |
+|---|---|---|
+| `list()` | `list[Team]` | List the teams you belong to. |
+| `create(options: CreateTeamOptions)` | `Team` | Create a team you own. |
+| `get(team_id: str)` | `Team` | Load one team. |
+| `update(team_id: str, *, name: str \| None = None)` | `Team` | Rename a team. |
+| `get_sandbox_defaults(team_id: str)` | `TeamSandboxDefaults` | Any team member can read the runtime used when a new sandbox omits it. |
+| `set_sandbox_defaults(team_id: str, *, runtime: SandboxRuntime \| None)` | `TeamSandboxDefaults` | Set (or clear with None) the team's default runtime; owners and admins only. |
+| `delete(team_id: str)` | `None` | Delete a team. Only its owner can. |
+| `leave(team_id: str)` | `None` | Leave a team. The owner cannot. |
+| `list_members(team_id: str)` | `list[TeamMember]` | List the members. |
+| `update_member(team_id: str, member_id: str, *, role: str \| None = None, status: str \| None = None)` | `TeamMember` | Change a member's role or status. |
+| `remove_member(team_id: str, member_id: str)` | `None` | Remove a member. |
+| `list_invitations(team_id: str)` | `list[TeamInvitation]` | List open invitations. |
+| `invite(team_id: str, options: InviteTeamMemberOptions)` | `TeamInvitation` | Invite someone by email. |
+| `revoke_invitation(invitation_id: str)` | `None` | Withdraw an invitation. |
+| `accept_invitation(token: str)` | `TeamMember` | Join the team an invitation is for. |
+
+## `client.fleets`
+
+Class `SandboxFleetClient`. Synchronous sandbox fleet client.
+
+| Member | Returns | Use |
+|---|---|---|
+| `capabilities()` | `dict[str, Any]` | What each driver supports for fleets. |
+| `operations()` | `dict[str, Any]` | Summarize the state of your fleets and what needs attention. |
+| `reconcile(dry_run: bool \| None = None)` | `dict[str, Any]` | Find fleet records whose sandbox no longer exists. |
+| `estimate_cost(options: CreateSandboxFleetOptions)` | `dict[str, Any]` | Estimate what a fleet would cost, before you create it. |
+| `create(options: CreateSandboxFleetOptions)` | `SandboxFleet` | Create a fleet and its sandboxes. |
+| `create_with_coordinator(options: CreateSandboxFleetWithCoordinatorOptions)` | `SandboxFleet` | Create a fleet with one sandbox that coordinates the others. |
+| `list(options: ListSandboxFleetOptions)` | `SandboxFleet` | Load one fleet by `fleetId`. |
+| `delete(fleet_id: str)` | `None` | Delete the fleet and its sandboxes. |
+| `usage(fleet_id: str)` | `dict[str, Any]` | Read the fleet's usage. |
+| `trace(fleet_id: str, *, include_intelligence: bool = False)` | `SandboxFleetTraceBundle` | Export what happened in the fleet. |
+| `intelligence(fleet_id: str)` | `SandboxFleetIntelligenceEnvelope` | Read the analysis part of the fleet's trace. |
+| `create_intelligence_report(fleet_id: str, *, mode: str = "deterministic", acknowledge_cost: bool = False, budget: IntelligenceReportBudget \| None = None, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about the fleet. |
+| `create_agentic_intelligence_report(fleet_id: str, *, max_usd: float, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about the fleet written by an agent, capped at the given spend. |
+| `export_trace(fleet_id: str, url: str, *, headers: dict[str, str] \| None = None, format: str = "tangle", service_name: str = "tangle-sandbox", timeout: float = 30.0)` | `dict[str, Any]` | Send the fleet's trace to your trace store. |
+| `cost(fleet_id: str)` | `dict[str, Any]` | Estimate what the fleet costs now. |
+| `create_token(fleet_id: str, options: CreateSandboxFleetTokenOptions \| None = None)` | `dict[str, Any]` | Make a token that reaches only this fleet. |
+| `manifest(fleet_id: str)` | `dict[str, Any]` | Read the machine list a coordinator works from. |
+| `attach_machine(fleet_id: str, machine: dict[str, Any])` | `dict[str, Any]` | Add a sandbox to the fleet. |
+| `detach_machine(fleet_id: str, machine_id: str)` | `dict[str, Any]` | Remove a sandbox from the fleet. |
+| `dispatch_results(fleet_id: str, dispatch_id: str, options: FleetDispatchResultBufferOptions \| None = None)` | `FleetDispatchResultBuffer` | Read the stored results of a dispatch. |
+| `cancel_dispatch(fleet_id: str, dispatch_id: str, reason: str \| None = None)` | `dict[str, Any]` | Cancel the parts of a dispatch that have not started. |
+| `create_workspace_snapshot(fleet_id: str)` | `dict[str, Any]` | Save the shared workspace as a snapshot. |
+| `restore_workspace_snapshot(fleet_id: str, snapshot_id: str)` | `dict[str, Any]` | Restore the shared workspace from a snapshot. |
+| `reconcile_workspace(fleet_id: str)` | `dict[str, Any]` | Check that every machine mounts the shared workspace. |
+| `dispatch_exec_stream(fleet_id: str, command: str, options: FleetExecDispatchOptions \| None = None)` | `Any` | Run a command on the machines and receive events as it runs. |
+| `dispatch_prompt_stream(fleet_id: str, message: Message, options: FleetPromptDispatchOptions \| None = None)` | `Any` | Send a prompt to the agents and receive events as they work. |
+| `reap_expired(options: ReapExpiredSandboxFleetsOptions \| None = None)` | `dict[str, Any]` | Delete fleets that have expired. |
 
 ## `client.instances`
 
@@ -351,6 +432,43 @@ Returned by `sandboxWorkspaces.named()`.
 | `read_file(path: str)` | `bytes` | Read one file. |
 | `write_file(path: str, content: bytes \| str)` | `None` | Write one file. |
 
+## `SandboxFleet`
+
+Returned by `client.fleets.create()`. A server-backed sandbox fleet.
+
+| Member | Returns | Use |
+|---|---|---|
+| `ids` | `list[str]` | The machine ids. |
+| `get(machine_id: str)` | `SandboxInstance` | One machine of the fleet, by id. Makes no request. |
+| `sandbox(machine_id: str)` | `SandboxInstance` | Load the sandbox of one machine. |
+| `machines` | `dict[str, SandboxInstance]` | The machines, by machine id. |
+| `collect_artifacts(artifacts: list[dict[str, Any]])` | `list[dict[str, Any]]` | Read files from the machines, each named by machine id and path. |
+| `exec(machine_id: str, command: str, options: ExecOptions \| None = None)` | `ExecResult` | Run a command on one machine. |
+| `dispatch_exec(command: str, options: FleetExecDispatchOptions \| None = None)` | `list[dict[str, Any]]` | Run a command on the machines and wait for the results. |
+| `dispatch_exec_detailed(command: str, options: FleetExecDispatchOptions \| None = None)` | `SandboxFleetDispatchResponse` | The same as `dispatchExec`, but returns the whole response. |
+| `prompt(machine_id: str, message: Message, options: PromptOptions \| None = None)` | `PromptResult` | Send a prompt to the agent on one machine. |
+| `dispatch_prompt(message: Message, options: FleetPromptDispatchOptions \| None = None)` | `list[dict[str, Any]]` | Send a prompt to the agents and wait for the results. |
+| `dispatch_prompt_detailed(message: Message, options: FleetPromptDispatchOptions \| None = None)` | `SandboxFleetDispatchResponse` | The same as `dispatchPrompt`, but returns the whole response. |
+| `manifest()` | `dict[str, Any]` | Read the machine list a coordinator works from. |
+| `attach_machine(machine: dict[str, Any])` | `dict[str, Any]` | Add a sandbox to the fleet. |
+| `detach_machine(machine_id: str)` | `dict[str, Any]` | Remove a sandbox from the fleet. |
+| `dispatch_results(dispatch_id: str, options: FleetDispatchResultBufferOptions \| None = None)` | `FleetDispatchResultBuffer` | Read the stored results of a dispatch. |
+| `cancel_dispatch(dispatch_id: str, reason: str \| None = None)` | `dict[str, Any]` | Cancel the parts of a dispatch that have not started. |
+| `dispatch_exec_stream(command: str, options: FleetExecDispatchOptions \| None = None)` | `Any` | Run a command on the machines and receive events as it runs. |
+| `dispatch_prompt_stream(message: Message, options: FleetPromptDispatchOptions \| None = None)` | `Any` | Send a prompt to the agents and receive events as they work. |
+| `delete()` | `None` | Delete the fleet and its sandboxes. |
+| `usage()` | `dict[str, Any]` | Read the fleet's usage. |
+| `trace(*, include_intelligence: bool = False)` | `SandboxFleetTraceBundle` | Export what happened in the fleet. |
+| `intelligence()` | `SandboxFleetIntelligenceEnvelope` | Read the analysis part of the fleet's trace. |
+| `create_intelligence_report(*, mode: str = "deterministic", acknowledge_cost: bool = False, budget: IntelligenceReportBudget \| None = None, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about the fleet. |
+| `create_agentic_intelligence_report(*, max_usd: float, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about the fleet written by an agent, capped at the given spend. |
+| `export_trace(url: str, *, headers: dict[str, str] \| None = None, format: str = "tangle", service_name: str = "tangle-sandbox", timeout: float = 30.0)` | `dict[str, Any]` | Send the fleet's trace to your trace store. |
+| `cost()` | `dict[str, Any]` | Estimate what the fleet costs now. |
+| `create_token(options: CreateSandboxFleetTokenOptions \| None = None)` | `dict[str, Any]` | Make a token that reaches only this fleet. |
+| `create_workspace_snapshot()` | `dict[str, Any]` | Save the shared workspace as a snapshot. |
+| `restore_workspace_snapshot(snapshot_id: str)` | `dict[str, Any]` | Restore the shared workspace from a snapshot. |
+| `reconcile_workspace()` | `dict[str, Any]` | Check that every machine mounts the shared workspace. |
+
 ## `HostedInstance`
 
 Returned by `client.instances.ensure()`. One running instance: its sandbox and the profile version it binds.
@@ -376,8 +494,8 @@ Returned by `box.process.spawn()`. A handle scoped to the sandbox that created o
 
 | Member | Returns | Use |
 |---|---|---|
-| `pid` | `int` |  |
-| `command` | `str` |  |
+| `pid` | `int` | The process id. |
+| `command` | `str` | The command it runs. |
 | `status()` | `ProcessStatus` | Read whether the process runs, and its exit code. |
 | `wait()` | `int` | Wait until the process exits and return its exit code. |
 | `kill(signal: ProcessSignal = "SIGTERM", *, tree: bool = False)` | `None` | Signal the process, optionally including its descendants. |

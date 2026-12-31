@@ -68,7 +68,7 @@ export function pythonDeclarations(pkg) {
       if (!cls) return;
       if (cls.members.at(-1)?.body && l.indent > 4) {
         const own = cls.members.at(-1);
-        if (own.type === 'Any') own.type = /\b(?:return|=) ([A-Z]\w*(?:Client|Manager))\(/.exec(l.text)?.[1] ?? own.type;
+        if (own.type === 'Any') own.type = /(?:\breturn|=) ([A-Z]\w*(?:Client|Manager))\(/.exec(l.text)?.[1] ?? own.type;
         const assigned = own.name === '__init__' && /^self\.([a-z]\w*) = ([A-Z]\w*(?:Client|Manager))\(/.exec(l.text);
         if (assigned) cls.members.splice(-1, 0, { name: assigned[1], method: false, params: null, type: assigned[2], doc: { text: '' }, at: `${path}:${l.line}` });
         return;

@@ -16,7 +16,7 @@ As published in version 1.0.1140.
 | Object | Members |
 |---|---|
 | [`client`](#client) | 59 |
-| [`box`](#box) | 131 |
+| [`box`](#box) | 132 |
 | [`client.modelConnections`](#clientmodelconnections) | 8 |
 | [`client.instances`](#clientinstances) | 3 |
 | [`client.fleets`](#clientfleets) | 31 |
@@ -42,6 +42,7 @@ As published in version 1.0.1140.
 | [`box.backend`](#boxbackend) | 18 |
 | [`box.git`](#boxgit) | 9 |
 | [`box.images`](#boximages) | 1 |
+| [`box.agents`](#boxagents) | 6 |
 | [`box.process.jobs`](#boxprocessjobs) | 4 |
 | [`SandboxWorkspaces`](#sandboxworkspaces) | 2 |
 | [`SandboxSession`](#sandboxsession) | 28 |
@@ -260,6 +261,7 @@ Class `SandboxInstance`. A sandbox instance with methods for interaction.
 | `refresh(signal?: AbortSignal)` | `Promise<void>` | Refresh sandbox information from the server. To use a lifecycle acknowledgement without another request, read the updated fields on this handle (for example, `status` after `stop()`). |
 | `directReadStats()` | `DirectReadStats` | Direct regional read statistics: attempts, failures and fallbacks. |
 | `runtimeFetch(path: string, fullOptions?: RequestInit, fetchOptions?: { attempts?, timeoutMs?, skipProfileReference?, lane? })` | `Promise<Response>` | Authenticated runtime request relative to this sandbox; preserves the runtime error and request context. |
+| `agents` | `SandboxAgentManager` | Several agents in this sandbox. Exists after `import "@tangle-network/sandbox/agent"`. |
 
 ## `client.modelConnections`
 
@@ -292,37 +294,37 @@ Class `SandboxFleetClient`.
 
 | Member | Returns | Use |
 |---|---|---|
-| `create(input: CreateSandboxFleetOptions)` | `Promise<SandboxFleet>` |  |
-| `createWithCoordinator(options: CreateSandboxFleetWithCoordinatorOptions)` | `Promise<SandboxFleet>` |  |
-| `list(options: ListSandboxFleetOptions)` | `Promise<SandboxFleet>` |  |
-| `delete(fleetId: string, options?: Omit<ListSandboxFleetOptions, "fleetId"> & { continueOnError? })` | `Promise<void>` |  |
-| `fromInfo(info: SandboxFleetInfo)` | `SandboxFleet` |  |
+| `create(input: CreateSandboxFleetOptions)` | `Promise<SandboxFleet>` | Create a fleet and its sandboxes. |
+| `createWithCoordinator(options: CreateSandboxFleetWithCoordinatorOptions)` | `Promise<SandboxFleet>` | Create a fleet with one sandbox that coordinates the others. |
+| `list(options: ListSandboxFleetOptions)` | `Promise<SandboxFleet>` | Load one fleet by `fleetId`. |
+| `delete(fleetId: string, options?: Omit<ListSandboxFleetOptions, "fleetId"> & { continueOnError? })` | `Promise<void>` | Delete the fleet and its sandboxes. |
+| `fromInfo(info: SandboxFleetInfo)` | `SandboxFleet` | A handle from a fleet record you already have. Makes no request. |
 | `children(fleetId: string)` | `Promise<SandboxFleet[]>` | Fleets spawned by `fleetId`, from the API's `parent` lineage. |
 | `listBySandboxMetadata(options: ListSandboxFleetOptions)` | `Promise<SandboxFleet>` | List a fleet's machines by the sandbox metadata they carry (the server-side fleet record may be absent — warm-pool and cross-cell listings still resolve). Public since the fleet-harness: a caller that knows only a metadata tag can enumerate its fleet without a fleet id. |
-| `capabilities()` | `Promise<{ drivers }>` |  |
-| `operations()` | `Promise<SandboxFleetOperationsSummary>` |  |
-| `reconcile(options?: ReconcileSandboxFleetsOptions)` | `Promise<ReconcileSandboxFleetsResult>` |  |
-| `estimateCost(options: Pick<CreateSandboxFleetOptions, "defaults" \| "policy" \| "maxConcurrentCreates"> & { machines })` | `Promise<SandboxFleetCostEstimate>` |  |
-| `deleteRecord(fleetId: string)` | `Promise<void>` |  |
-| `usage(fleetId: string)` | `Promise<SandboxFleetUsage>` |  |
-| `trace(fleetId: string, options?: SandboxFleetTraceOptions)` | `Promise<SandboxFleetTraceBundle>` |  |
-| `intelligence(fleetId: string)` | `Promise<NonNullable<SandboxFleetTraceBundle["intelligence"]>>` |  |
-| `createIntelligenceReport(fleetId: string, options?: { mode?, acknowledgeCost?, budget?, metadata? })` | `Promise<IntelligenceReport>` |  |
-| `createAgenticIntelligenceReport(fleetId: string, options: { maxUsd, metadata? })` | `Promise<IntelligenceReport>` |  |
-| `exportTrace(fleetId: string, sink: TraceExportSink)` | `Promise<TraceExportResult>` |  |
-| `cost(fleetId: string)` | `Promise<SandboxFleetCostEstimate>` |  |
-| `createToken(fleetId: string, options?: CreateSandboxFleetTokenOptions)` | `Promise<SandboxFleetToken>` |  |
-| `manifest(fleetId: string)` | `Promise<SandboxFleetManifest>` |  |
-| `attachMachine(fleetId: string, machine: AttachSandboxFleetMachineOptions)` | `Promise<SandboxFleetMachineRecord>` |  |
-| `detachMachine(fleetId: string, machineId: FleetMachineId)` | `Promise<{ success }>` |  |
-| `dispatchResults(fleetId: string, dispatchId: string, options?: FleetDispatchResultBufferOptions)` | `Promise<FleetDispatchResultBuffer<T>>` |  |
-| `cancelDispatch(fleetId: string, dispatchId: string, reason?: string)` | `Promise<FleetDispatchCancelResult>` |  |
-| `createWorkspaceSnapshot(fleetId: string)` | `Promise<SandboxFleetWorkspaceSnapshotResult>` |  |
-| `restoreWorkspaceSnapshot(fleetId: string, snapshotId: string)` | `Promise<SandboxFleetWorkspaceRestoreResult>` |  |
-| `reconcileWorkspace(fleetId: string)` | `Promise<SandboxFleetWorkspaceReconcileResult>` |  |
-| `dispatchExecStream(fleetId: string, command: string, options?: FleetExecDispatchOptions & FleetDispatchStreamOptions)` | `AsyncGenerator<ParsedSSEEvent>` |  |
-| `dispatchPromptStream(fleetId: string, message: string \| PromptInputPart[], options?: FleetPromptDispatchOptions & FleetDispatchStreamOptions)` | `AsyncGenerator<ParsedSSEEvent>` |  |
-| `reapExpired(options?: ReapExpiredSandboxFleetsOptions)` | `Promise<ReapExpiredSandboxFleetsResult>` |  |
+| `capabilities()` | `Promise<{ drivers }>` | What each driver supports for fleets. |
+| `operations()` | `Promise<SandboxFleetOperationsSummary>` | Summarize the state of your fleets and what needs attention. |
+| `reconcile(options?: ReconcileSandboxFleetsOptions)` | `Promise<ReconcileSandboxFleetsResult>` | Find fleet records whose sandbox no longer exists. |
+| `estimateCost(options: Pick<CreateSandboxFleetOptions, "defaults" \| "policy" \| "maxConcurrentCreates"> & { machines })` | `Promise<SandboxFleetCostEstimate>` | Estimate what a fleet would cost, before you create it. |
+| `deleteRecord(fleetId: string)` | `Promise<void>` | Delete the fleet with its child fleets and machines. An unknown id is no error. |
+| `usage(fleetId: string)` | `Promise<SandboxFleetUsage>` | Read the fleet's usage. |
+| `trace(fleetId: string, options?: SandboxFleetTraceOptions)` | `Promise<SandboxFleetTraceBundle>` | Export what happened in the fleet. |
+| `intelligence(fleetId: string)` | `Promise<NonNullable<SandboxFleetTraceBundle["intelligence"]>>` | Read the analysis part of the fleet's trace. |
+| `createIntelligenceReport(fleetId: string, options?: { mode?, acknowledgeCost?, budget?, metadata? })` | `Promise<IntelligenceReport>` | Start a report about the fleet. |
+| `createAgenticIntelligenceReport(fleetId: string, options: { maxUsd, metadata? })` | `Promise<IntelligenceReport>` | Start a report about the fleet written by an agent, capped at the given spend. |
+| `exportTrace(fleetId: string, sink: TraceExportSink)` | `Promise<TraceExportResult>` | Send the fleet's trace to your trace store. |
+| `cost(fleetId: string)` | `Promise<SandboxFleetCostEstimate>` | Estimate what the fleet costs now. |
+| `createToken(fleetId: string, options?: CreateSandboxFleetTokenOptions)` | `Promise<SandboxFleetToken>` | Make a token that reaches only this fleet. |
+| `manifest(fleetId: string)` | `Promise<SandboxFleetManifest>` | Read the machine list a coordinator works from. |
+| `attachMachine(fleetId: string, machine: AttachSandboxFleetMachineOptions)` | `Promise<SandboxFleetMachineRecord>` | Add a sandbox to the fleet. |
+| `detachMachine(fleetId: string, machineId: FleetMachineId)` | `Promise<{ success }>` | Remove a sandbox from the fleet. |
+| `dispatchResults(fleetId: string, dispatchId: string, options?: FleetDispatchResultBufferOptions)` | `Promise<FleetDispatchResultBuffer<T>>` | Read the stored results of a dispatch. |
+| `cancelDispatch(fleetId: string, dispatchId: string, reason?: string)` | `Promise<FleetDispatchCancelResult>` | Cancel the parts of a dispatch that have not started. |
+| `createWorkspaceSnapshot(fleetId: string)` | `Promise<SandboxFleetWorkspaceSnapshotResult>` | Save the shared workspace as a snapshot. |
+| `restoreWorkspaceSnapshot(fleetId: string, snapshotId: string)` | `Promise<SandboxFleetWorkspaceRestoreResult>` | Restore the shared workspace from a snapshot. |
+| `reconcileWorkspace(fleetId: string)` | `Promise<SandboxFleetWorkspaceReconcileResult>` | Check that every machine mounts the shared workspace. |
+| `dispatchExecStream(fleetId: string, command: string, options?: FleetExecDispatchOptions & FleetDispatchStreamOptions)` | `AsyncGenerator<ParsedSSEEvent>` | Run a command on the machines and receive events as it runs. |
+| `dispatchPromptStream(fleetId: string, message: string \| PromptInputPart[], options?: FleetPromptDispatchOptions & FleetDispatchStreamOptions)` | `AsyncGenerator<ParsedSSEEvent>` | Send a prompt to the agents and receive events as they work. |
+| `reapExpired(options?: ReapExpiredSandboxFleetsOptions)` | `Promise<ReapExpiredSandboxFleetsResult>` | Delete fleets that have expired. |
 
 ## `client.lines`
 
@@ -654,6 +656,19 @@ Class `WorkspaceImages`. Builds and publishes the current sandbox workspace from
 | Member | Returns | Use |
 |---|---|---|
 | `publish(input: WorkspaceImagePublishInput, options?: WorkspaceImagePublishRequestOptions)` | `Promise<WorkspaceImagePublishResult>` | Build an image from the workspace and push it to your registry. |
+
+## `box.agents`
+
+Class `SandboxAgentManager`. A thin namespace over the Sandbox's durable session APIs.
+
+| Member | Returns | Use |
+|---|---|---|
+| `start(spec: Spec)` | `Promise<SandboxAgentForSpec<Spec>>` | Start one agent in its own session, or in its own git worktree with `workspace: { mode: "isolated" }`. |
+| `startMany(specs: Specs)` | `Promise<{ -readonly [Index in keyof Specs]: SandboxAgentForSpec<Specs[Index]> }>` | Start independent Agent sessions concurrently. |
+| `get(id: string)` | `Promise<SandboxSession \| null>` | Reattach to a durable Agent session from any SDK process. |
+| `task(id: string)` | `SandboxTaskSession` | Reattach to an isolated Agent when the caller knows it was created through the task-session path. The returned handle validates itself on first use. |
+| `list(options?: SessionListOptions)` | `Promise<Array<{ session, info }>>` | List the Sandbox's durable Agent sessions. |
+| `stop(id: string, options?: { force? })` | `Promise<SandboxAgentStopAcknowledgement>` | Stop one Agent without stopping its Sandbox or sibling sessions. |
 
 ## `box.process.jobs`
 
