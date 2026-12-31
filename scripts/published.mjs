@@ -20,12 +20,17 @@ function* untar(buf) {
   }
 }
 
-// The response body, or null after three attempts.
+// The response body, or null after three attempts; the build log then says why.
 async function read(url, how) {
+  let why = '';
   for (let i = 0; i < 3; i += 1) {
-    const body = await fetch(url, { signal: AbortSignal.timeout(60000) }).then((r) => (r.ok ? r[how]() : null)).catch(() => null);
-    if (body) return body;
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+      if (r.ok) return await r[how]();
+      why = `HTTP ${r.status}`;
+    } catch (error) { why = String(error.cause?.code ?? error.cause ?? error); }
   }
+  console.warn(`${url}: ${why}`);
   return null;
 }
 export const getJson = (url) => read(url, 'json');
