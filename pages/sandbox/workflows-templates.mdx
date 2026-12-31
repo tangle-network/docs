@@ -43,6 +43,14 @@ Review the trigger, connections and steps before you `enable` it. A manual `tang
 
 You can also create a workflow from a template in the [Platform app](https://id.tangle.tools/app/workflows), which shows the same parameters as a form.
 
+<span id="multi-agent" />
+
+<span id="reports" />
+
+<span id="code-review" />
+
+<span id="pr-review" />
+
 ## The templates
 
 | Template id | Name | Trigger | Needs |
@@ -57,6 +65,8 @@ You can also create a workflow from a template in the [Platform app](https://id.
 | `engineering-audit` | Senior engineering audit | Manual run or webhook | GitHub |
 | `design-audit` | Senior design audit | Manual run or webhook | Nothing; GitHub to file an issue |
 
+<span id="daily-digest" />
+
 ### Daily digest (`email-security-digest`)
 
 Every day an agent reads your recent email, writes one digest with a security or operations focus, and delivers it to a GitHub issue, a webhook, or both. With neither, the digest stays in the run's output.
@@ -69,6 +79,8 @@ Every day an agent reads your recent email, writes one digest with a security or
 | `owner`, `repo`, `issueNumber` | Optional. Set all three to post the digest as a comment on that issue |
 | `notifyUrl` | Optional. An HTTPS endpoint that receives the digest |
 
+<span id="open-prs-to-slack" />
+
 ### Open PRs to Slack (`open-prs-slack-digest`)
 
 Every weekday morning, it lists one repository's open pull requests and posts how many there are, with their titles, to a Slack channel. It reads up to 30 pull requests and uses no model.
@@ -80,13 +92,19 @@ Every weekday morning, it lists one repository's open pull requests and posts ho
 | `channel` | The Slack channel ID, such as `C0123456789` |
 | `schedule` | A cron expression in UTC; the default runs on weekdays at 08:00 |
 
+<span id="release-notes-to-x" />
+
 ### Release notes to X (`release-notes-to-x`)
 
 When a GitHub release is published, a model drafts one X post from its notes, and the run waits for you. The draft is posted only if you choose `post`. Without an answer it is discarded after two hours. One run may spend up to $0.50. It has no parameters.
 
+<span id="gtm-agent-on-release" />
+
 ### GTM agent on release (`gtm-on-release`)
 
 When a GitHub release is published, an agent reads its notes and says who the release matters to, the strongest launch angle, three one-line messages for developers and one metric to watch. It posts nothing; the answer is in the run's output. One run may spend up to $1.50. It has no parameters.
+
+<span id="ralph-loop" />
 
 ### Ralph loop (`ralph-loop`)
 
@@ -98,6 +116,8 @@ The loop repeats through a guarded back-edge until the reviewer approves, then p
 | `changes` | The changes the notes are written from, on one line, up to 2048 characters. The default is a sample to replace |
 | `notifyUrl` | Optional. An HTTPS endpoint the approved draft is posted to, such as a Slack or Discord incoming webhook |
 
+<span id="fanout-review" />
+
 ### Fanout review (`fanout-review`)
 
 One builder drafts a short report on a topic, accuracy, clarity and tone reviewers score it in parallel, and a final step returns the report with a `SHIP` or `REVISE` verdict. Every step is a single model call with no sandbox. It shows a graph that fans out with `needs` and joins again.
@@ -107,10 +127,14 @@ One builder drafts a short report on a topic, accuracy, clarity and tone reviewe
 | `topic` | What the report is about. A manual run uses it; a webhook call can pass its own `topic` in the body |
 | `model` | The Router model the builder, reviewers and final step use; the template sets a default |
 
+<span id="code-mode-supervisor" />
+
 ### Code-mode supervisor (`code-mode-supervisor`)
 
 Post a brief to the workflow's webhook URL. One `script.run` step sends it to three sandbox workers with the bundled sandbox SDK and agent-runtime loop functions, scores their answers and returns the best one.
 Use it when your orchestration is easier to write as code than as YAML. It has no parameters; the posted body's `brief` field is the input.
+
+<span id="senior-engineering-audit" />
 
 ### Senior engineering audit (`engineering-audit`)
 
@@ -124,6 +148,8 @@ Each is followed by a verifier that re-checks its findings against the code. A f
 | `model` | The Router model every reviewer, verifier and the final step use; the template sets a default |
 
 It starts several sandboxes at once, so your plan must allow that many. On a plan that allows fewer, the extra sandboxes are refused with `CONCURRENT_LIMIT` and those steps fail.
+
+<span id="senior-design-audit" />
 
 ### Senior design audit (`design-audit`)
 
@@ -143,6 +169,8 @@ It starts several sandboxes at once, so your plan must allow that many. On a pla
 <Callout type="info">
 Run a manual-run template with `tangle workflows run <id> --wait`, or with **Run now** on its page in the Platform app. A template with a webhook trigger also gets its own URL and token when it is created; see [Run, inspect and trace workflows](/sandbox/workflows-run).
 </Callout>
+
+<span id="beyond-the-catalog" />
 
 ## Next
 
