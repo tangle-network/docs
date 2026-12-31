@@ -1,7 +1,7 @@
 // What the reference scripts share: reading a published npm package without installing or running it, and
 // rewriting the generated part of a page.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { join, relative } from 'node:path';
 
 export const ROOT = new URL('..', import.meta.url).pathname;
@@ -17,6 +17,19 @@ function* untar(buf) {
     const type = str(156, 157);
     if (type === '0' || type === '') yield [name, buf.subarray(off + 512, off + 512 + size)];
     off += 512 + Math.ceil(size / 512) * 512;
+  }
+}
+
+// Minimal zip reader, for Python wheels: yields [path, Buffer] for each file in the central directory.
+function* unzip(buf) {
+  let end = buf.length - 22;
+  while (buf.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  for (let i = 0, off = buf.readUInt32LE(end + 16); i < buf.readUInt16LE(end + 10); i += 1) {
+    const [method, size, nameLength, extra, comment, at] = [buf.readUInt16LE(off + 10), buf.readUInt32LE(off + 20), buf.readUInt16LE(off + 28), buf.readUInt16LE(off + 30), buf.readUInt16LE(off + 32), buf.readUInt32LE(off + 42)];
+    const from = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
+    const body = buf.subarray(from, from + size);
+    yield [buf.toString('utf8', off + 46, off + 46 + nameLength), method === 8 ? inflateRawSync(body) : body];
+    off += 46 + nameLength + extra + comment;
   }
 }
 
@@ -43,6 +56,15 @@ export async function npmPackage(name) {
   if (!tarball) return null;
   const files = new Map([...untar(gunzipSync(Buffer.from(tarball)))].map(([path, b]) => [path.replace(/^package\//, ''), b.toString('utf8')]));
   return { name, version: meta.version, files };
+}
+
+// The newest version on PyPI, in the same form.
+export async function pythonPackage(name) {
+  const meta = await getJson(`https://pypi.org/pypi/${name}/json`);
+  const wheel = meta?.urls.find((u) => u.packagetype === 'bdist_wheel');
+  const body = wheel && await read(wheel.url, 'arrayBuffer');
+  if (!body) return null;
+  return { name, version: meta.info.version, files: new Map([...unzip(Buffer.from(body))].map(([path, b]) => [path, b.toString('utf8')])) };
 }
 
 // A JSON document the service publishes, in the same form. Its version is the document's own.

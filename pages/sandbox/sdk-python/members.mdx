@@ -1,0 +1,419 @@
+---
+title: All Python members
+description: Every member of the Python SDK with its signature and return type, from the published package.
+---
+
+# All Python members
+
+Look up any member of `tangle-sandbox`: its parameters, what it returns and what it is for.
+Here `client` is `Sandbox(...)` and `box` is a sandbox that `client.create()` or `client.get()` returned.
+`AsyncSandbox` has the same members: put `await` before a call, and use `async for` where a call returns an iterator. Its classes carry the same names with `Async` in front.
+The other pages of this reference explain the members with examples.
+
+{/* generated:python-members by scripts/reference-sdk.mjs from the published package */}
+
+As published in version 0.2.1.
+
+| Object | Members |
+|---|---|
+| [`client`](#client) | 31 |
+| [`box`](#box) | 64 |
+| [`client.jobs`](#clientjobs) | 9 |
+| [`client.volumes`](#clientvolumes) | 4 |
+| [`client.instances`](#clientinstances) | 3 |
+| [`box.fs`](#boxfs) | 18 |
+| [`box.git`](#boxgit) | 9 |
+| [`box.process`](#boxprocess) | 6 |
+| [`box.terminals`](#boxterminals) | 7 |
+| [`box.gpu`](#boxgpu) | 4 |
+| [`box.network`](#boxnetwork) | 4 |
+| [`box.preview_links`](#boxpreview_links) | 5 |
+| [`box.process.jobs`](#boxprocessjobs) | 4 |
+| [`SandboxWorkspaces`](#sandboxworkspaces) | 2 |
+| [`DirectoryWatch`](#directorywatch) | 2 |
+| [`Session`](#session) | 4 |
+| [`BoxLoopStream`](#boxloopstream) | 3 |
+| [`NamedWorkspace`](#namedworkspace) | 7 |
+| [`HostedInstance`](#hostedinstance) | 12 |
+| [`Process`](#process) | 8 |
+| [`TerminalStream`](#terminalstream) | 5 |
+| [`InteractiveSession`](#interactivesession) | 6 |
+
+## `client`
+
+Class `Sandbox`. Synchronous client for the Tangle Sandbox platform.
+
+| Member | Returns | Use |
+|---|---|---|
+| `jobs` | `JobsClient` | Run one command on a repository in a fresh sandbox that is deleted afterwards. |
+| `volumes` | `VolumesManager` | Storage that outlives the sandboxes that mount it. |
+| `close()` | `None` | Close the underlying HTTP client. |
+| `workspace_principal()` | `WorkspacePrincipal \| None` | Return only the verified identity the owner can grant access to. |
+| `workspaces(sandbox_id: str)` | `SandboxWorkspaces` | Use a grant directly, without fetching the sandbox or starting a session. |
+| `fetch(method: str, path: str, *, json: Any \| None = None, params: dict[str, Any] \| None = None, headers: dict[str, str] \| None = None, timeout: float \| None = None)` | `Any` | Make an authenticated request against the Sandbox API. |
+| `secrets` | `Any` | Secrets manager: create/list/delete encrypted secrets (values never round-trip). |
+| `environments` | `Any` | Available development environments (universal, ethereum, etc.). |
+| `teams` | `Any` | Team management: groups, members, invitations. |
+| `fleets` | `Any` | Sandbox fleet management for parallel research workloads. |
+| `instances` | `InstancesClient` | Named instances: one isolated sandbox per tenant key, kept by the platform. `ensure()` creates, resumes or replaces the key's sandbox and binds new sessions to a profile version. |
+| `create_intelligence_report(*, subject_type: str, subject_id: str, mode: str = "deterministic", acknowledge_cost: bool = False, budget: IntelligenceReportBudget \| None = None, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about a sandbox or fleet. |
+| `get_intelligence_report(job_id: str)` | `IntelligenceReport` | Read a report by its job id. |
+| `create_agentic_intelligence_report(*, subject_type: str, subject_id: str, max_usd: float, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report written by an agent, capped at the given spend. |
+| `list_intelligence_reports(*, subject_type: str \| None = None, subject_id: str \| None = None, limit: int \| None = None)` | `list[IntelligenceReport]` | List reports, optionally for one sandbox or fleet. |
+| `create(options: CreateSandboxOptions \| None = None, **kwargs: Any)` | `SandboxInstance` | Create a new sandbox. |
+| `created_ids` | `list[str]` | Ids of the sandboxes this client created and no delete has confirmed gone, oldest first: what `create()` and `create_isolated()` allocated, recorded the moment the API answers, and the children of every `branch()`/`fork()` through this client. An answer to an `idempotency_key` you passed counts only when the API says this call allocated it (`create_receipt.outcome == "created"`). |
+| `delete_created(until: Literal["removed"] \| None = None)` | `DeleteCreatedSandboxesResult` | Delete every sandbox this client created, each by its own id, newest first so branch children go before their parent. |
+| `create_isolated(options: CreateSandboxOptions \| None = None, **kwargs: Any)` | `SandboxInstance` | Create a sandbox with no ambient owner context: none of your account's implicit secrets, startup scripts or Hub authority, and no secrets or SSH unless named here. A host that cannot honour that refuses the create rather than downgrading it. |
+| `list(options: ListSandboxOptions \| None = None, **kwargs: Any)` | `list[SandboxInstance]` | List all sandboxes. |
+| `get(sandbox_id: str)` | `SandboxInstance \| None` | Get a sandbox by ID. |
+| `get_sandbox_defaults()` | `SandboxDefaults` | Read the privilege and runtime used when a new sandbox leaves them unspecified. |
+| `set_sandbox_defaults(*, privilege: str \| None = None, runtime: SandboxRuntime \| Literal["platform"] \| None = None)` | `SandboxDefaults` | Set the account's create defaults; every region applies them within 30 seconds. |
+| `usage(options: UsageOptions \| None = None, **kwargs: Any)` | `UsageInfo` | Today's usage totals and, given options, compute per hour or day, per sandbox or per tag value, to bill your own customers from. |
+| `set_usage_tags(sandbox_id: str, tags: dict[str, str])` | `dict[str, str]` | Replace a sandbox's usage tags, which `usage(group_by="tag:<key>")` groups and `usage(tags=...)` filters by. They cover the sandbox's whole run history and stay readable after it is deleted. |
+| `get_usage_tags(sandbox_id: str)` | `dict[str, str]` | A sandbox's usage tags; empty when none are set. |
+| `balance()` | `PrepaidBalance` | Read personal prepaid credit. A key's own spending limit still applies. |
+| `subscription()` | `SubscriptionInfo` | Get subscription and billing information. |
+| `health()` | `bool` | Check if the Sandbox API is available. |
+| `stream_batch(request: BatchRunRequest, *, idempotency_key: str \| None = None)` | `Generator[SandboxEvent, None, None]` | Yield batch events, optionally retaining the exact run for retry or replay. |
+| `run_batch(request: BatchRunRequest, *, idempotency_key: str \| None = None)` | `BatchResult` | Run multiple tasks in parallel across sandboxes. |
+
+## `box`
+
+Class `SandboxInstance`. A sandbox instance with methods for interaction (synchronous).
+
+| Member | Returns | Use |
+|---|---|---|
+| `run_code(language: CodeLanguage, source: str, options: CodeExecutionOptions \| None = None)` | `CodeExecutionResult` | Run a cell in the sandbox's persistent kernel for this session and language. |
+| `get_snapshot_operation(idempotency_key: str, options: SnapshotOptions \| None = None)` | `dict[str, Any]` | Read the checkpoint by key, optionally verifying the original request tags. |
+| `revert_to_snapshot(snapshot_id: str)` | `SnapshotResult` | Restore the whole workspace and wait for the named restore job. |
+| `restore_from_storage(storage: StorageConfig, *, destination_path: str \| None = None, snapshot_id: str \| None = None)` | `SnapshotResult \| None` | Restore a customer-storage revision or the latest when no ID is supplied. |
+| `delete_snapshot(snapshot_id: str, *, timeout_ms: int \| None = None, on_retained: Literal["return"] \| None = None)` | `SnapshotDeleteAcknowledgement` | Wait out typed retention holds, or raise the first with on_retained='return'. |
+| `workspace` | `ProvisionedWorkspace \| None` | Workspace confirmed at launch, if one was requested on this handle. |
+| `id` | `str` | Unique sandbox identifier. |
+| `name` | `str \| None` | Human-readable name. |
+| `status` | `SandboxStatus` | Current status. |
+| `connection` | `SandboxConnection \| None` | Connection information. |
+| `metadata` | `dict[str, Any] \| None` | Custom metadata. |
+| `created_at` | `datetime \| None` | When the sandbox was created. |
+| `started_at` | `datetime \| None` | When the sandbox started running. |
+| `last_activity_at` | `datetime \| None` | Last activity timestamp. |
+| `expires_at` | `datetime \| None` | When the sandbox will expire. |
+| `error` | `str \| None` | Error message if status is 'failed'. |
+| `resources` | `SandboxShape \| None` | Granted size and billing shape; `None` when unknown, never the requested or default. |
+| `create_receipt` | `SandboxCreateReceipt \| None` | What the `create()` call did: delete the sandbox only on a `created` outcome. |
+| `runtime` | `SandboxRuntime \| None` | Where the sandbox landed: "docker" (a container) or "firecracker" (a microVM). |
+| `fs` | `SandboxFilesystem` | Files and directories: read, write, list, upload, download and watch. |
+| `watch_dir(path: str, *, recursive: bool = False, include_entry: bool = False, max_events: int = 1024)` | `DirectoryWatch` | Subscribe to directory changes and return once the runtime is watching. |
+| `workspaces` | `SandboxWorkspaces` | Named workspaces of this sandbox, and who may read or write them. |
+| `git` | `GitCapability` | Git capability object for repository operations. |
+| `process` | `ProcessManager` | Launch and inspect background processes in this sandbox. |
+| `terminals` | `TerminalManager` | Create and control interactive terminal sessions. |
+| `session(session_id: str \| None = None)` | `Session` | An agent session by id (a new id when omitted). |
+| `gpu` | `GpuManager` | Attach a temporary GPU worker, run commands on it and detach it. |
+| `network` | `NetworkManager` | Inspect listeners, published URLs and current runtime counters. |
+| `preview_links` | `PreviewLinkManager` | Create, inspect or remove public links to this sandbox's ports. |
+| `share(session_id: str, incarnation_id: str, *, agent: str \| None = None, prompt: str \| None = None, expires_in_seconds: int \| None = None)` | `ShareLinkInfo` | Make a watch-only link to an agent's terminal in this sandbox. |
+| `list_shares()` | `list[ShareLinkInfo]` | This sandbox's share links, newest first. URLs are not kept, only records. |
+| `revoke_share(link_id: str)` | `ShareLinkInfo` | Stop a share link; a viewer's page closes on its next check. |
+| `refresh()` | `None` | Refresh sandbox information from the server. |
+| `egress_get()` | `tuple[EgressPolicy, ops.EgressSource]` | Get the sandbox's current egress policy and its source. |
+| `egress_update(policy: EgressPolicy)` | `tuple[EgressPolicy, ops.EgressSource]` | Update the sandbox's egress policy at runtime. |
+| `egress_denials(limit: int \| None = None)` | `list[EgressDenial]` | Destinations this sandbox tried to reach that its policy refused. |
+| `stop(options: StopOptions \| None = None)` | `None` | Stop the sandbox (preserves state). |
+| `get_spend_cap()` | `SandboxSpendCap` | The sandbox's dollar cap and what it has spent against it, compute and Router calls. |
+| `resume(options: ResumeOptions \| None = None)` | `None` | Resume a stopped sandbox. |
+| `branch(count: int, options: BranchOptions \| None = None)` | `list[SandboxInstance]` | Branch into children. Firecracker inherits memory; Docker is disk-only. |
+| `fork(count: int, options: BranchOptions \| None = None)` | `ForkAcknowledgement` | Branch and report fan-out plus host-sourced memory fields. |
+| `delete(until: SandboxDeleteUntil \| None = None)` | `SandboxDeleteAcknowledgement` | Delete the sandbox permanently. |
+| `wait_for(status: SandboxStatus \| list[SandboxStatus], options: WaitForOptions \| None = None)` | `None` | Wait for the sandbox to reach a specific status. |
+| `exec(command: str, options: ExecOptions \| None = None, *, cwd: str \| None = None, env: dict[str, str] \| None = None, timeout_ms: int \| None = None, session_id: str \| None = None)` | `ExecResult` | Run a shell command and wait for it. Pass its settings as keywords or `ExecOptions`. |
+| `read(path: str)` | `str` | Read a text file in the workspace or an allowed absolute root; other paths raise 403. |
+| `write(path: str, content: str)` | `None` | Write content to a file in the sandbox. |
+| `search(pattern: str, options: SearchOptions \| None = None)` | `list[SearchMatch]` | Search for a regular expression in files using ripgrep. |
+| `prompt(message: str, options: PromptOptions \| None = None)` | `PromptResult` | Send a prompt to the AI agent running in the sandbox. |
+| `stream_prompt(message: str, options: PromptOptions \| None = None)` | `Iterator[SandboxEvent]` | Stream SandboxEvent objects in real time as the agent processes a prompt. |
+| `loop(prompt: str \| None = None, check: str \| None = None, *, resume: str \| None = None, max_passes: int \| None = None, max_spend_usd: float \| None = None, cwd: str \| None = None, check_timeout_ms: int \| None = None, prompt_options: PromptOptions \| None = None, on_pass: Callable[[BoxLoopPass], None] \| None = None)` | `BoxLoopResult` | Run a prompt and a check on this sandbox, pass after pass, until the check passes. |
+| `stream_loop(prompt: str \| None = None, check: str \| None = None, *, resume: str \| None = None, max_passes: int \| None = None, max_spend_usd: float \| None = None, cwd: str \| None = None, check_timeout_ms: int \| None = None, prompt_options: PromptOptions \| None = None)` | `BoxLoopStream` | The loop's passes as they end, for `for`; `.result` holds the same result `loop()` returns once every pass has been read. See `loop()`. |
+| `trace(*, include_intelligence: bool = False)` | `SandboxTraceBundle` | Export what happened in this sandbox: lifecycle, runtime and usage. |
+| `intelligence()` | `dict[str, Any]` | Read the analysis part of this sandbox's trace. |
+| `create_intelligence_report(*, mode: str = "deterministic", acknowledge_cost: bool = False, budget: IntelligenceReportBudget \| None = None, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about this sandbox. |
+| `create_agentic_intelligence_report(*, max_usd: float, metadata: dict[str, Any] \| None = None)` | `IntelligenceReport` | Start a report about this sandbox written by an agent, capped at the given spend. |
+| `export_trace(url: str, *, headers: dict[str, str] \| None = None, format: TraceExportFormat = "tangle", service_name: str = "tangle-sandbox", timeout: float = 30.0)` | `dict[str, Any]` | Send this sandbox's trace to your trace store. |
+| `snapshot(options: SnapshotOptions \| None = None)` | `SnapshotResult` | Create a snapshot of the sandbox state (tags, storage via options). |
+| `restore_paths(snapshot_id: str, paths: list[str])` | `SnapshotResult` | Restore selected workspace-relative paths from a whole snapshot. |
+| `list_snapshots()` | `list[SnapshotInfo]` | List all snapshots for this sandbox. |
+| `ssh()` | `SSHCredentials` | SSH credentials; raises StateError if SSH is off or the sandbox is not running. |
+| `collaborate(path: str, *, access: str = "write")` | `dict[str, Any]` | Bootstrap a real-time collaboration session for a file. |
+| `refresh_collaboration_token(document_id: str, current_token: str)` | `dict[str, Any]` | Refresh a collaboration token. |
+| `direct()` | `SandboxInstance` | Return a SandboxInstance that targets the runtime URL directly. |
+| `fetch(method: str, path: str, *, json: Any \| None = None, params: dict[str, Any] \| None = None, headers: dict[str, str] \| None = None, timeout: float \| None = None)` | `Any` | Raw authenticated request. See `Sandbox.fetch` — same contract. |
+
+## `client.jobs`
+
+Class `JobsClient`. Run and supervise repository jobs with a Sandbox client.
+
+| Member | Returns | Use |
+|---|---|---|
+| `create(command: _Command, *, source: _Source, **options: Unpack[_Options])` | `JobRecord` | Start a Git job, or reserve an archive job for send_source. |
+| `get(job_id: str)` | `JobRecord` | Load one job. |
+| `start(job_id: str)` | `JobRecord` | Retry a refused start using the existing job ID. |
+| `cancel(job_id: str)` | `JobRecord` | Stop the command and have the platform retire its sandbox. |
+| `send_source(job_id: str, archive: _Archive)` | `JobRecord` | Send a gzip tar in numbered parts, then start the command. |
+| `wait(job_id: str, *, timeout_ms: int = _WAIT_MS, poll_interval_ms: int = 1000)` | `JobRecord` | Wait for the receipt. A local timeout does not cancel the job. |
+| `run(command: _Command, *, source: _Source, wait_timeout_ms: int = _WAIT_MS, poll_interval_ms: int = 1000, **options: Unpack[_Options])` | `JobRecord` | Run a command and return its receipt, including unsuccessful outcomes. |
+| `events(job_id: str, *, after: int = 0, timeout_ms: int = _WAIT_MS)` | `Iterator[JobEvent]` | Follow recorded and live events. Resume after the last event ID on disconnect. |
+| `logs(job_id: str, *, after: int = 0, timeout_ms: int = _WAIT_MS)` | `Iterator[JobEvent]` | Yield stdout and stderr in order, preserving each event ID. |
+
+## `client.volumes`
+
+Class `VolumesManager`. Persistent storage that belongs to this account.
+
+| Member | Returns | Use |
+|---|---|---|
+| `list()` | `list[VolumeInfo]` | List attached and detached volumes. |
+| `create(name: str \| CreateVolumeOptions, *, size_bytes: int \| None = None)` | `VolumeInfo` | Create a detached volume, optionally limiting how many bytes it can store. |
+| `get(id_or_name: str)` | `VolumeInfo \| None` | Return the volume or None if it does not exist. |
+| `delete(id_or_name: str)` | `None` | Erase the volume and its files. A missing volume succeeds, an attached one raises. |
+
+## `client.instances`
+
+Class `InstancesClient`. `client.instances`: one isolated sandbox per tenant key.
+
+| Member | Returns | Use |
+|---|---|---|
+| `get(key: str)` | `InstanceRecord \| None` | The platform's record for `key`, or None when it has none. |
+| `release(key: str)` | `bool` | Forget `key`. Its sandbox is left as it is. |
+| `ensure(options: EnsureInstanceOptions \| None = None, **kwargs: Any)` | `HostedInstance[SandboxInstance]` | The key's sandbox, running. Creates the first sandbox, resumes a stopped one, replaces one that was deleted or has kept failing to start, and moves the key to `profile.version` without replacing the sandbox. |
+
+## `box.fs`
+
+Class `SandboxFilesystem`.
+
+| Member | Returns | Use |
+|---|---|---|
+| `read(path: str)` | `str` | Read a text file. |
+| `write(path: str, content: str)` | `None` | Write a text file. |
+| `search(pattern: str, options: SearchOptions \| None = None)` | `list[SearchMatch]` | Search file contents with a regular expression. |
+| `list(path: str = ".", *, all: bool = False, long: bool = False, session_id: str \| None = None)` | `list[FileInfo]` | Return directory entries. Pass all=True to include hidden names. |
+| `stat(path: str)` | `FileInfo` | Read size, type and times of a path. |
+| `exists(path: str)` | `bool` | Whether a path exists. |
+| `mkdir(path: str, *, recursive: bool = False, session_id: str \| None = None)` | `None` | Create a directory. |
+| `rename(source_path: str, destination_path: str, *, session_id: str \| None = None)` | `FileRenameResult` | Move or rename a path. |
+| `delete(path: str, *, recursive: bool = False, session_id: str \| None = None)` | `None` | Delete a file or empty directory. Recursive removal requires an explicit opt-in. |
+| `read_batch(paths: Sequence[str], *, encoding: Encoding = "utf8", session_id: str \| None = None)` | `FileReadBatchResult` | Read files in batches and retain each file's success or failure. |
+| `tree(path: str, *, max_depth: int \| None = None, session_id: str \| None = None)` | `FileTreeResult` | Get the runtime tree and its truncation flag. |
+| `usage(path: str, *, session_id: str \| None = None)` | `FileUsageResult` | Wait for workspace usage, including coverage and observation metadata. |
+| `upload_data(remote_path: str, data: Payload, *, mode: int \| None = None)` | `UploadResult` | Upload binary data or UTF-8 text and verify the runtime's receipt. |
+| `download(remote_path: str, local_path: str \| Path \| None = None, *, overwrite: bool = True)` | `bytes \| DownloadResult` | Return bytes, or save a complete file and return its size and SHA-256. |
+| `open_archive(remote_dir: str, *, max_bytes: int = _MAX_BYTES)` | `Iterator[Iterator[bytes]]` | Yield compressed chunks. Exhaust the iterator to verify completion. |
+| `download_archive(remote_dir: str, local_path: str \| Path, *, overwrite: bool = True, max_bytes: int = _MAX_BYTES, expected_size: int \| None = None, expected_sha256: str \| None = None)` | `DownloadResult` | Save a complete tar.gz atomically and return its compressed size and SHA-256. |
+| `write_many(files: Iterable[WriteManyFile], *, pace_ms: int = 0, max_retries: int \| None = None, deadline_at_ms: int \| None = None)` | `None` | Write project inputs in order. A repeated path uses individual writes. |
+| `watch_dir(path: str, *, recursive: bool = False, include_entry: bool = False, max_events: int = 1024)` | `DirectoryWatch` | Report changes in a directory as they happen. |
+
+## `box.git`
+
+Class `GitCapability`.
+
+| Member | Returns | Use |
+|---|---|---|
+| `status()` | `GitStatus` | Git status. |
+| `log(limit: int = 10)` | `list[GitCommit]` | Git log. |
+| `diff(ref: str \| None = None)` | `GitDiff` | Git diff. |
+| `add(paths: list[str])` | `None` | Git add. |
+| `commit(message: str, *, amend: bool = False)` | `GitCommit` | Git commit. |
+| `push(*, force: bool = False)` | `None` | Git push. |
+| `pull(*, rebase: bool = False)` | `None` | Git pull. |
+| `branches()` | `list[GitBranch]` | Git branches. |
+| `checkout(ref: str, *, create: bool = False)` | `None` | Git checkout. |
+
+## `box.process`
+
+Class `ProcessManager`. Launch, find and monitor background work without blocking the sandbox.
+
+| Member | Returns | Use |
+|---|---|---|
+| `jobs` | `ManagedProcessJobs` | Processes the platform restarts by a policy. |
+| `spawn(command: str, *, cwd: str \| None = None, env: Mapping[str, str] \| None = None, timeout_ms: int \| None = None, session_id: str \| None = None)` | `Process` | Run a POSIX shell command and return a handle immediately. |
+| `spawn_exact(executable: str, args: Sequence[str], *, cwd: str \| None = None, env: Mapping[str, str] \| None = None, timeout_ms: int \| None = None, session_id: str \| None = None, stdin: str \| None = None, inherit_env: bool \| None = None, idempotency_key: str \| None = None, retention_ms: int \| None = None)` | `Process` | Keep argument boundaries intact. A repeatable launch needs inherit_env=False. |
+| `ensure_dev_server(*, cwd: str \| None = None, session_id: str \| None = None)` | `DevServerInfo` | Detect the project, install dependencies if needed and start or reuse its server. |
+| `list(*, idempotency_key: str \| None = None)` | `list[ProcessStatus]` | List processes. |
+| `get(pid: int)` | `Process \| None` | Return a handle or None if the runtime has no record for this PID. |
+
+## `box.terminals`
+
+Class `TerminalManager`. Create, inspect and control terminals on one running sandbox.
+
+| Member | Returns | Use |
+|---|---|---|
+| `create(*, name: str \| None = None, description: str \| None = None, shell: str \| None = None, cwd: str \| None = None, cols: int \| None = None, rows: int \| None = None, session_id: str \| None = None)` | `TerminalInfo` | Start a shell. Optional session_id attributes this request to an agent session. |
+| `list()` | `list[TerminalInfo]` | List open terminals. |
+| `get(terminal_id: str)` | `TerminalInfo \| None` | Return a terminal and its retained history, or None for a 404. |
+| `input(terminal_id: str, data: str, *, session_id: str \| None = None)` | `None` | Send a single HTTP input to an existing terminal. |
+| `resize(terminal_id: str, cols: int, rows: int)` | `None` | Change the size of a terminal. |
+| `close(terminal_id: str)` | `None` | Delete the terminal. Use stream.disconnect() to leave the PTY available. |
+| `attach(connection_id: str, *, cols: int = 80, rows: int = 24, command: str \| None = None, cwd: str \| None = None, env: Mapping[str, str] \| None = None, timeout_ms: int = 10_000)` | `TerminalStream` | Attach by connection ID or start a PTY. Requires the gateway extra. |
+
+## `box.gpu`
+
+Class `GpuManager`. The GPU workers attached to one sandbox.
+
+| Member | Returns | Use |
+|---|---|---|
+| `attach(request: dict[str, Any], *, idempotency_key: str \| None = None)` | `GpuLease` | Attach a GPU worker. `request` is the served AttachGpuLeaseRequest: `accelerator`, `maxSpendUsd` and `maxLifetimeSeconds`, and optional fields such as `provider`, `image` and `idleTimeoutSeconds`. |
+| `list()` | `list[GpuLease]` | List this sandbox's leases. |
+| `exec(lease_id: str, command: str, timeout_ms: int \| None = None)` | `GpuCommandResult` | Run a shell command on the worker; a nonzero exit is a result. |
+| `detach(lease_id: str)` | `GpuLease` | Destroy the worker and return the lease with its final charge. |
+
+## `box.network`
+
+Class `NetworkManager`. Read the current state of one sandbox.
+
+| Member | Returns | Use |
+|---|---|---|
+| `ports()` | `list[SandboxPortBinding]` | Return observed listeners. A disabled port watcher raises a SandboxError. |
+| `resource_usage()` | `SandboxResourceUsage \| None` | Read one live cgroup sample. Unavailable counters on healthy requests yield None. |
+| `get_config()` | `NetworkConfig` | Read the ports configured for exposure. |
+| `list_urls()` | `dict[int, str]` | Return exposed URLs keyed by integer port. |
+
+## `box.preview_links`
+
+Class `PreviewLinkManager`. Manage public routes for one running sandbox.
+
+| Member | Returns | Use |
+|---|---|---|
+| `create(port: int, *, protocol: Protocol = "tcp", metadata: dict[str, Any] \| None = None)` | `PreviewLinkInfo` | Publish a port or reuse its public link. Check created before removing it. |
+| `get(preview_id: str)` | `PreviewLinkInfo` | Refresh public delivery status through the API. |
+| `list()` | `list[PreviewLinkInfo]` | List preview links. |
+| `remove(preview_id: str)` | `None` | Stop publishing this link. |
+| `wait_until_ready(preview_id: str, *, timeout_ms: int = _READY_MS, poll_interval_ms: int = _POLL_MS)` | `PreviewLinkInfo` | Wait until the public route reaches the app. A timeout leaves the link intact. |
+
+## `box.process.jobs`
+
+Class `ManagedProcessJobs`. Jobs may rerun after interruption. Submit only repeatable commands.
+
+| Member | Returns | Use |
+|---|---|---|
+| `submit(spec: ManagedProcessSpec, *, session_id: str \| None = None)` | `ManagedProcessRecord` | Start a job the platform keeps running by its restart policy. |
+| `get(job_id: str, *, session_id: str \| None = None)` | `ManagedProcessRecord \| None` | Load one job, or nothing when it is unknown. |
+| `resume(job_id: str, *, expected_attempt: int, expected_digest: str, session_id: str \| None = None)` | `ManagedProcessRecord \| None` | Retry a failed job. |
+| `cancel(job_id: str, *, session_id: str \| None = None)` | `ManagedProcessRecord \| None` | Stop a job. |
+
+## `SandboxWorkspaces`
+
+Returned by `client.workspaces()`.
+
+| Member | Returns | Use |
+|---|---|---|
+| `list()` | `list[NamedWorkspaceInfo]` | List the workspaces this key can open. |
+| `named(name: str)` | `NamedWorkspace` | A handle for one workspace, by name. Makes no request. |
+
+## `DirectoryWatch`
+
+Returned by `box.watch_dir()`. A synchronous handle backed by a cancellable HTTP reader on its own loop.
+
+| Member | Returns | Use |
+|---|---|---|
+| `get_new_events()` | `list[DirectoryChange]` | Drain available events in arrival order. |
+| `stop()` | `None` | Stop watching. |
+
+## `Session`
+
+Returned by `box.session()`. An agent session in one sandbox: `box.session(id)`, or `box.session()` for a new id.
+
+| Member | Returns | Use |
+|---|---|---|
+| `interactive(*, ref: Mapping[str, Any] \| None = None)` | `InteractiveSession` | The agent's own terminal app. Pass a saved `ref` to pick a session up again. |
+| `compact(*, api_key: str \| None = None, timeout: float = 600)` | `None` | Compact the session's context now. A session whose turns run on your own model key needs it here as `api_key`: the sandbox keeps it only while the compaction runs. |
+| `set_control(name: session_controls.SessionControlName, value: str)` | `None` | Change the `model`, `effort` or permission `mode` of the running session. |
+| `commands()` | `list[session_controls.SessionCommand]` | The commands the session's agent serves. |
+
+## `BoxLoopStream`
+
+Returned by `box.stream_loop()`. A loop's passes as they end. `result` is there once they are all read.
+
+| Member | Returns | Use |
+|---|---|---|
+| `loop_id` | `str \| None` | The loop's id; None until its first step has run. |
+| `result` | `BoxLoopResult` | The loop's result; raises `StateError` until every pass has been read. |
+| `close()` | `None` | Stop reading: the loop stays where it is, resumable. |
+
+## `NamedWorkspace`
+
+Returned by `sandboxWorkspaces.named()`.
+
+| Member | Returns | Use |
+|---|---|---|
+| `create()` | `NamedWorkspaceInfo` | Create the workspace, or keep it when it exists. |
+| `info()` | `NamedWorkspaceInfo` | Read the workspace and your access to it. |
+| `grants()` | `list[WorkspaceGrant]` | List who has access. |
+| `grant(principal: WorkspacePrincipal, access: WorkspaceGrantAccess)` | `None` | Give a person or key read or write access. |
+| `revoke(principal: WorkspacePrincipal)` | `None` | Remove access. |
+| `read_file(path: str)` | `bytes` | Read one file. |
+| `write_file(path: str, content: bytes \| str)` | `None` | Write one file. |
+
+## `HostedInstance`
+
+Returned by `client.instances.ensure()`. One running instance: its sandbox and the profile version it binds.
+
+| Member | Returns | Use |
+|---|---|---|
+| `record` | `InstanceRecord` | The instance's stored record. |
+| `box` | `Box` | The sandbox. |
+| `profile` | `InstanceProfile \| None` | The profile version new sessions bind to. |
+| `started` | `InstanceStart` | What `ensure` did: the sandbox was running, was resumed or was created. |
+| `key` | `str` | The instance's key. |
+| `generation` | `int` | Counts the sandboxes this key has had. |
+| `sandbox_id` | `str` | The sandbox's id. |
+| `profile_version` | `str \| None` | The profile version, if one is set. |
+| `session_id(thread: str)` | `str` | The session a thread runs in on the current profile version: `<thread>-<version>`, or the thread itself without a profile version. |
+| `prompt_options(thread: str, options: PromptOptions \| None = None)` | `PromptOptions` | `options` aimed at the thread's session, with the profile version's backend. |
+| `prompt(message: str, *, thread: str, options: PromptOptions \| None = None)` | `Any` | Send one prompt in the thread's session, created from the profile version's backend the first time. Returns a `PromptResult` (awaitable on an async instance). |
+| `stream_prompt(message: str, *, thread: str, options: PromptOptions \| None = None)` | `Any` | Stream the thread's prompt events (an async iterator on an async instance). |
+
+## `Process`
+
+Returned by `box.process.spawn()`. A handle scoped to the sandbox that created or found this process.
+
+| Member | Returns | Use |
+|---|---|---|
+| `pid` | `int` |  |
+| `command` | `str` |  |
+| `status()` | `ProcessStatus` | Read whether the process runs, and its exit code. |
+| `wait()` | `int` | Wait until the process exits and return its exit code. |
+| `kill(signal: ProcessSignal = "SIGTERM", *, tree: bool = False)` | `None` | Signal the process, optionally including its descendants. |
+| `logs()` | `Iterator[ProcessLogEntry]` | Read retained output, then follow new chunks until the exit event. |
+| `stdout()` | `Iterator[str]` | Its standard output, as it is written. |
+| `stderr()` | `Iterator[str]` | Its error output, as it is written. |
+
+## `TerminalStream`
+
+Returned by `box.terminals.attach()`. Consume one PTY stream. Use as a context manager to detach on early return.
+
+| Member | Returns | Use |
+|---|---|---|
+| `read()` | `TerminalOutput \| TerminalExit` | Wait up to timeout_ms for output. An exit, timeout or protocol error detaches. |
+| `write(data: str \| bytes)` | `None` | Send keystrokes. Large inputs are split into ordered text frames. |
+| `resize(cols: int, rows: int)` | `None` | Change the size of the terminal. |
+| `wait(timeout: float \| None = None)` | `TerminalExit \| None` | Block until the PTY exits or `timeout` seconds pass; returns the exit, if any. |
+| `disconnect()` | `None` | Detach this socket without deleting the remote terminal. |
+
+## `InteractiveSession`
+
+Returned by `session.interactive()`. One coding agent's terminal app in a sandbox: `box.session(id).interactive()`.
+
+| Member | Returns | Use |
+|---|---|---|
+| `start(*, profile: Mapping[str, Any], initial_prompt: str \| None = None, cwd: str \| None = None, cols: int \| None = None, rows: int \| None = None, auth_mode: Literal["oauth"] \| None = None)` | `InteractiveSessionStart` | Launch `profile.harness`'s terminal app with the profile and an opening prompt. |
+| `status()` | `dict[str, Any] \| None` | The runtime's status record for this session, or None once it is forgotten. |
+| `attach(*, cols: int = 120, rows: int = 32, on_output: Callable[[TerminalOutput], Any] \| None = None, on_close: Callable[[Exception \| None], Any] \| None = None, timeout_ms: int = 10_000, control: Mapping[str, Any] \| None = None)` | `TerminalStream` | Take the keyboard: write() sends keys, resize() changes the size. |
+| `observe(*, on_output: Callable[[TerminalOutput], Any] \| None = None, on_close: Callable[[Exception \| None], Any] \| None = None, timeout_ms: int = 10_000)` | `TerminalStream` | Watch read-only: the current screen, then live output. Never displaces the holder. |
+| `send_prompt(prompt: str, *, operation_id: str \| None = None)` | `dict[str, Any]` | Type `prompt` into the running agent and submit it, without attaching. |
+| `stop(*, operation_id: str \| None = None)` | `dict[str, Any]` | Stop the agent's terminal app. The acknowledgement's `effect` says what happened: `stop_requested`, `stopped`, `not_live` (it had already ended) or `unknown`. |
+
+{/* /generated:python-members */}
+
+## Next
+
+- [Sandbox and AsyncSandbox](/sandbox/sdk-python/client)
+- [SandboxInstance](/sandbox/sdk-python/instance)
+- [All TypeScript members](/sandbox/sdk-typescript/members)
