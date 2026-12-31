@@ -187,6 +187,43 @@ if (tick.state === "completed") console.log(tick.text);
 A `failed` result is final: calling again with the same ids returns the same
 outcome, never a second run.
 
+## Change a running session
+
+Between two prompts you can shorten a long conversation, or change the model or
+effort, without starting again:
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the sandbox and session of the preceding examples */}
+
+```ts
+const session = box.session("oauth");
+await session.compact(); // the agent sums up the conversation so far
+await session.setControl("effort", "low"); // or "model", or the permission "mode"
+for (const command of await session.commands()) console.log(command.name);
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the sandbox and session of the preceding examples */}
+
+```python
+session = box.session("oauth")
+session.compact()  # the agent sums up the conversation so far
+session.set_control("effort", "low")  # or "model", or the permission "mode"
+for command in session.commands():
+    print(command.name)
+```
+
+</Tabs.Tab>
+</Tabs>
+
+Not every agent can do each of these. In TypeScript, one that can't throws
+`SessionControlUnsupportedError`, and the message says why. If the session runs on
+your own model key, pass it: `compact({ apiKey })`, in Python `compact(api_key=key)`.
+
 ## When the agent waits for a person
 
 A coding agent can stop mid-turn to ask a question, request a permission or
