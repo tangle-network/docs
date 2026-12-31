@@ -1,0 +1,273 @@
+---
+title: Run an agent until your tests pass
+description: Give a coding agent a task and a command that proves it is done. It keeps trying until the command passes or a limit you set is reached.
+---
+
+import { Callout, Tabs } from "nextra/components";
+
+# Run an agent until your tests pass
+
+A coding agent can say it is finished while the tests still fail. A loop doesn't take its word for it.
+You give a task and a command, such as `npm test`. After each try, Tangle runs the command. If it fails, the agent gets the output and tries again. The loop ends when the command passes, or when it reaches a limit you set.
+
+Use a loop when a command can prove the work is done: tests, a type check, a build. When only a person can judge the result, [send one task at a time](/sandbox/cloud-agents) and look at it.
+
+On this page an agent fixes a small Node project with three failing tests. You end with passing tests and the fix as a file on your computer, under a $1 limit.
+
+## Before you start
+
+- **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`, and the SDK or CLI. The [quickstart](/sandbox/quickstart) covers both.
+- **Cost:** the machine and the agent's model calls are paid from your credit. When both together reach $1, the sandbox stops. [Pricing](/sandbox/cost) has the rates.
+- **What it touches:** nothing of yours. The agent works on a copy of the repository in a sandbox, a Linux machine that is deleted at the end. Nothing is pushed.
+- **Where to run it:** on your computer or your server. Inside a sandbox, a loop can't read what it has spent.
+
+## Fix the failing tests
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+Save as `fix-tests.mts` and run `npx tsx fix-tests.mts`.
+
+{/* sandbox-proof: owed model The agent must repair the repository so its tests pass; the synthetic echo model cannot */}
+
+```ts filename="fix-tests.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1, // the hard limit: machine and model calls together
+  idleTimeoutSeconds: 600,
+  deleteAfterStoppedSeconds: 3600,
+});
+
+try {
+  const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
+
+  const run = await box.loop({
+    prompt: "npm test fails. Find the cause and fix it. Do not change the tests.",
+    check: "npm test",
+    maxPasses: 5,
+    maxSpendUsd: 0.8, // stop here, with enough left to copy the fix out
+    onPass: ({ pass, check, cost }) =>
+      console.log(`try ${pass}: check exited ${check.exitCode}, $${cost.usd ?? "unknown"}`),
+  });
+  console.log(`${run.stopReason}, $${run.cost.usd} in total`);
+
+  // Everything since the start, new files included. .tangle holds the loop's own record.
+  const patch = await box.exec(
+    `git add --intent-to-add --all -- . ':!.tangle' && git diff --binary ${start}`,
+  );
+  if (patch.exitCode !== 0) throw new Error(patch.stderr);
+  await writeFile("fix.patch", patch.stdout);
+  if (!run.passed) process.exitCode = 1;
+} finally {
+  await box.delete();
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `fix_tests.py` and run `python3 fix_tests.py`.
+
+{/* sandbox-proof: owed model The agent must repair the repository so its tests pass; the synthetic echo model cannot */}
+
+```python filename="fix_tests.py"
+import sys
+from pathlib import Path
+
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,  # the hard limit: machine and model calls together
+        idle_timeout_seconds=600,
+        delete_after_stopped_seconds=3600,
+    )
+    try:
+        start = box.exec("git rev-parse HEAD").stdout.strip()
+
+        run = box.loop(
+            prompt="npm test fails. Find the cause and fix it. Do not change the tests.",
+            check="npm test",
+            max_passes=5,
+            max_spend_usd=0.8,  # stop here, with enough left to copy the fix out
+            on_pass=lambda p: print(f"try {p.number}: check exited {p.check.exit_code}, ${p.cost.usd}"),
+        )
+        print(f"{run.stop_reason}, ${run.cost.usd} in total")
+
+        # Everything since the start, new files included. .tangle holds the loop's own record.
+        patch = box.exec(
+            f"git add --intent-to-add --all -- . ':!.tangle' && git diff --binary {start}"
+        )
+        if patch.exit_code != 0:
+            raise RuntimeError(patch.stderr or patch.stdout)
+        Path("fix.patch").write_text(patch.stdout)
+    finally:
+        box.delete()
+
+sys.exit(0 if run.passed else 1)
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name fix-tests --backend claude-code \
+  --git-url https://github.com/tangle-network/sandbox-demo \
+  --max-spend-usd 1 --idle-timeout 600
+start=$(tangle exec fix-tests -- git rev-parse HEAD)
+
+tangle loop fix-tests --check "npm test" --max-passes 5 --max-spend-usd 0.8 \
+  --prompt "npm test fails. Find the cause and fix it. Do not change the tests."
+
+tangle exec fix-tests -- git add --intent-to-add --all -- . ':!.tangle'
+tangle git diff fix-tests --base "$start" --patch-file fix.patch
+tangle sandbox delete fix-tests --force
+```
+
+The exit code of `tangle loop` says how it ended; see the table below.
+
+</Tabs.Tab>
+</Tabs>
+
+You see one line per try, then the reason it stopped. If the first try leaves a test failing and the second fixes it, the SDK programs print something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+try 1: check exited 1, $<cost>
+try 2: check exited 0, $<cost>
+check_passed, $<cost> in total
+```
+
+Your number of tries and costs will differ. `fix.patch` holds the whole change, with the files the agent created and anything it committed. Read it, then apply it in your own checkout with `git apply fix.patch`.
+
+## When it stops without passing
+
+Stopping early is not an error. The loop returns a result, and the agent's work so far is still in the sandbox.
+
+| It says | CLI exit code | What happened | What to do |
+|---|---|---|---|
+| `check_passed` | 0 | The command passed. | Read the patch. |
+| `max_passes` | 2 | It used every try. | Look at the last try's `check.output`. If each try got closer, continue. If it repeats itself, give a more exact prompt. |
+| `max_spend` | 3 | It reached the loop's dollar limit. | The same. To continue, raise the limits as shown below. |
+| `agent_error` | 4 | The agent couldn't run or finish a try, and the command still fails. | Read the last try's `agent.error`, fix the cause, then continue. |
+
+A cost of `unknown` (`None` in Python) means part of that try's cost couldn't be read. The total is then the least it can have cost. The sandbox's own $1 limit holds either way.
+
+### Continue where it stopped
+
+A stopped loop can go on with its history, as long as its sandbox exists. Leave out the delete step in the program above and keep two values: the sandbox's id (`box.id`) and the loop's id (`run.loopId`, in Python `run.loop_id`). If the sandbox has stopped, call `box.resume()` first; the CLI does that for you. Limits count from the loop's first try, so give new totals:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Continues a stopped loop from the preceding example */}
+
+```ts
+const run = await box.loop({ resume: loopId, maxPasses: 10 });
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Continues a stopped loop from the preceding example */}
+
+```python
+run = box.loop(resume=loop_id, max_passes=10)
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle loop fix-tests --resume "$LOOP_ID" --max-passes 10
+```
+
+</Tabs.Tab>
+</Tabs>
+
+After `max_spend`, also pass a higher dollar limit. If that is more than the sandbox's own limit, raise that one first, while the sandbox is stopped:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox stop fix-tests
+tangle sandbox spend-cap fix-tests --set 2
+tangle loop fix-tests --resume "$LOOP_ID" --max-spend-usd 1.8
+```
+
+If your program was interrupted before it returned, the loop can still go on. To have its id in hand, save it at the start: TypeScript passes it to `onStart` before the first try, and `tangle loop` prints it first.
+
+You can start a loop in one language and continue it in another. The loop's record is a file in the sandbox.
+
+## Write a check the agent can't get around
+
+The loop trusts the command completely, so the command has to be right.
+
+- **Protect the tests.** An agent can make a test pass by changing the test. The prompt asks it not to; the check can refuse. If your tests are in `test/`:
+
+  {/* sandbox-proof: skip Shows one option of the preceding example */}
+
+  ```ts
+  check: `git diff --exit-code ${start} -- test && npm test`,
+  ```
+
+  Now a changed test file fails the check too, and the agent is shown the change it has to undo.
+- **Print what failed at the end.** The agent gets the last 16 KB of the output.
+- **Keep it under ten minutes,** or raise `checkTimeoutMs` (`check_timeout_ms` in Python). A check that runs out of time counts as failed.
+- **Don't let it pass on the first try by accident.** Run the command yourself first. If it passes before the agent starts, it proves nothing.
+
+## Show each try as it ends
+
+`streamLoop` (`stream_loop` in Python) gives you the tries one by one, for a progress display or a rule of your own. Stop reading and no further try starts.
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+
+```ts
+for await (const pass of box.streamLoop({ prompt, check: "npm test", maxPasses: 5 })) {
+  console.log(pass.pass, pass.check.exitCode, pass.check.output.slice(-300));
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+
+```python
+passes = box.stream_loop(prompt=prompt, check="npm test", max_passes=5)
+for step in passes:
+    print(step.number, step.check.exit_code, step.check.output[-300:])
+print(passes.result.stop_reason)
+```
+
+</Tabs.Tab>
+</Tabs>
+
+## Use it on your own repository
+
+Change three things: the git address, the prompt and the check. For a private repository, add a token as shown in [Git](/sandbox/git). If the project needs setup, such as `npm ci`, run it with `box.exec` before the loop, so that it isn't repeated on each try.
+
+<Callout type="warning">
+Two limits do different jobs. The loop's limit is read between tries, so one long try can pass it. The sandbox's limit (`maxSpendUsd` on create) works during a try: the sandbox stops, with its files kept. In the programs above the delete step then removes it, and that try is lost. If the work matters more than the cleanup, leave out the delete step. The sandbox is deleted one hour after it stops.
+</Callout>
+
+## Next
+
+- [Start a long task and come back later](/sandbox/examples/coding-agents#start-a-long-task-and-collect-it-later)
+- [Run several agents under one budget](/sandbox/agents-fleet)
+- [Run a coding agent](/sandbox/cloud-agents) one task at a time, or on your own plan

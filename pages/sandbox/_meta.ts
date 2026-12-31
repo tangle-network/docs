@@ -37,6 +37,7 @@ const meta: Meta = {
     type: "separator",
     title: "Coding agents",
   },
+  loop: "Run an agent until your tests pass",
   "cloud-agents": "Run a coding agent",
   "own-plan": "Use your own plan or key",
   interactive: "Interactive mode",
