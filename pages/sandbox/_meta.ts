@@ -41,6 +41,7 @@ const meta: Meta = {
   },
   loop: "Run an agent until your tests pass",
   "cloud-agents": "Run a coding agent",
+  "pull-requests": "From change to pull request",
   "own-plan": "Use your own plan or key",
   interactive: "Interactive mode",
   sessions: "Sessions",

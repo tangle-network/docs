@@ -32,13 +32,17 @@ const box = await client.create({
   backend: { type: "claude-code" },
 });
 try {
+  const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
   const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
   if (!run.success) throw new Error(run.error);
 
   const tests = await box.exec("npm test");
   if (tests.exitCode !== 0) throw new Error("The tests still fail.");
 
-  await writeFile("fix.patch", (await box.exec("git diff")).stdout);
+  // The whole change, with new files and anything the agent committed.
+  const patch = await box.exec(`git add --intent-to-add --all && git diff --binary ${start}`);
+  if (patch.exitCode !== 0) throw new Error(patch.stderr);
+  await writeFile("fix.patch", patch.stdout);
   console.log(run.usage, run.costUsd);
 } finally {
   await box.delete();
@@ -50,6 +54,7 @@ try {
 
 ```python
 import os
+from pathlib import Path
 
 from tangle_sandbox import SandboxStatus, BackendConfig, CreateSandboxOptions, GitConfig, Sandbox
 
@@ -62,12 +67,17 @@ box = client.create(
 )
 try:
     box.wait_for(SandboxStatus.RUNNING)
+    start = box.exec("git rev-parse HEAD").stdout.strip()
     run = box.prompt("`npm test` fails. Find the cause and fix it.")
     if not run.success:
         raise RuntimeError(run.error)
     tests = box.exec("npm test")
     print("pass" if tests.exit_code == 0 else "still failing")
-    print(box.exec("git diff").stdout)
+    # The whole change, with new files and anything the agent committed.
+    patch = box.exec(f"git add --intent-to-add --all && git diff --binary {start}")
+    if patch.exit_code != 0:
+        raise RuntimeError(patch.stderr)
+    Path("fix.patch").write_text(patch.stdout)
 finally:
     box.delete()
     client.close()
@@ -79,8 +89,11 @@ finally:
 ```bash
 tangle sandbox create --name fix-tests --backend claude-code \
   --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt <sandbox-id> "\`npm test\` fails. Find the cause and fix it." --stream
-tangle sandbox delete <sandbox-id> --force
+start=$(tangle exec fix-tests -- git rev-parse HEAD)
+tangle agent prompt fix-tests '`npm test` fails. Find the cause and fix it.' --stream
+tangle exec fix-tests -- npm test
+tangle git diff fix-tests --base "$start" --untracked --patch-file fix.patch
+tangle sandbox delete fix-tests --force
 ```
 </Tabs.Tab>
 </Tabs>
@@ -89,6 +102,9 @@ A finished turn is not a finished task. `run.success` says the agent stopped
 without an error; run the tests yourself to know the fix works. To have the agent
 keep trying until they pass, under a dollar limit, use
 [a loop](/sandbox/loop).
+
+`fix.patch` holds everything the agent changed. To bring it into your repository, see
+[Turn an agent's change into a pull request](/sandbox/pull-requests).
 
 `box.prompt()` never throws when the agent fails. In TypeScript it returns `success`,
 `status`, `response`, `error`, `errorCode`, `toolInvocations`, `usage`,
@@ -204,18 +220,28 @@ arrive as `message.part.updated` events whose part has `type: "tool"`.
 
 ## Pick it up later
 
-The sandbox and its conversation outlive your process. Keep the sandbox id and
-the session id, then continue from anywhere:
+The sandbox and its conversation outlive your process, as long as you don't delete the
+sandbox. Name the session in the first prompt and save the sandbox's id:
+
+{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+
+```ts
+const run = await box.prompt("`npm test` fails. Find the cause and fix it.", { sessionId: "fix-tests" });
+console.log(box.id); // save this, and leave out box.delete()
+```
+
+Then continue from another program:
 
 {/* sandbox-proof: skip Uses the client initialized in the preceding example */}
 
 ```ts
 const again = await client.get(sandboxId);
 if (!again) throw new Error("The sandbox was deleted.");
-await again.session("fix-tests").prompt("Open a pull request with the fix.");
+if (again.status === "stopped") await again.resume();
+await again.session("fix-tests").prompt("Now add a test for that bug.");
 ```
 
-A stopped sandbox must be resumed first. [Sessions](/sandbox/sessions) covers
+[Sessions](/sandbox/sessions) covers
 resuming, detached turns and safe retries.
 
 From a terminal, `tangle agent prompt <sandbox-id> "..." --session fix-tests`
