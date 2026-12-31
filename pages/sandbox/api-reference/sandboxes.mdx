@@ -1,29 +1,33 @@
 ---
-title: Sandboxes and GPU routes
-description: REST reference for creating, listing, stopping, resuming, snapshotting, branching and deleting sandboxes, and for GPU leases.
+title: Sandbox routes
+description: REST reference for creating, listing, stopping, resuming, snapshotting, branching and deleting sandboxes.
 ---
 
-# Sandboxes and GPU routes
+# Sandbox routes
 
-Create and manage sandboxes, their snapshots, branches and egress rules, and attach GPU leases.
+Create and manage sandboxes, their snapshots, branches, egress rules, workspaces and share links.
 
 Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
-The [OpenAPI document](/sandbox-openapi.json) lists every route with its response schemas. It is the current one when this page differs.
+The [OpenAPI document](/sandbox-openapi.json) has the full request and response schemas of every route.
+
+{/* generated:rest by scripts/reference-rest.mjs from the OpenAPI document */}
 
 ## Sandboxes
 
 | Route | Does |
 |---|---|
-| `POST /v1/sandboxes` | Create a new sandbox |
 | `GET /v1/sandboxes` | List sandboxes |
-| `GET /v1/sandboxes/admission` | Check whether the default placement pool can admit a new sandbox |
+| `POST /v1/sandboxes` | Create a new sandbox |
+| `GET /v1/sandboxes/admission` | Check whether the default region can admit a new sandbox |
 | `POST /v1/sandboxes/batch/run` | Run multiple tasks in parallel |
 | `POST /v1/sandboxes/delete-matching` | Delete every sandbox whose metadata matches |
+| `GET /v1/sandboxes/failed-starts` | Read your newest sandboxes of the last 24 hours that never started |
+| `GET /v1/sandboxes/fleet-activity` | Read terminal output and command activity for up to 32 sandboxes |
 | `GET /v1/sandboxes/runs/{run}` | List the sandbox compute generations created for a caller run |
 | `GET /v1/sandboxes/self/identity` | Get the ID of the calling sandbox |
 | `GET /v1/sandboxes/{id}` | Get sandbox details |
 | `DELETE /v1/sandboxes/{id}` | Delete a sandbox |
-| `POST /v1/sandboxes/{id}/branch` | Branch a running sandbox into copy-on-write children |
+| `POST /v1/sandboxes/{id}/branch` | Branch a running sandbox into children |
 | `GET /v1/sandboxes/{id}/driver` | Get sandbox driver info |
 | `PATCH /v1/sandboxes/{id}/egress` | Update sandbox egress policy |
 | `GET /v1/sandboxes/{id}/egress/activity` | List the hosts a sandbox reached |
@@ -34,6 +38,8 @@ The [OpenAPI document](/sandbox-openapi.json) lists every route with its respons
 | `GET /v1/sandboxes/{id}/events` | Subscribe to sandbox events (SSE) |
 | `POST /v1/sandboxes/{id}/images` | Publish the sandbox workspace as an image |
 | `GET /v1/sandboxes/{id}/mcp` | Get an MCP endpoint for this sandbox |
+| `GET /v1/sandboxes/{id}/model-send-budget` | Read a sandbox's model send budget |
+| `POST /v1/sandboxes/{id}/model-send-budget/close` | Close a sandbox's model send budget |
 | `POST /v1/sandboxes/{id}/native-credentials` | Install a native CLI credential in a sandbox |
 | `GET /v1/sandboxes/{id}/operations/{operationId}` | Get an accepted stop, snapshot or delete |
 | `GET /v1/sandboxes/{id}/placement-attestation` | Read verified HIPAA placement evidence |
@@ -49,15 +55,54 @@ The [OpenAPI document](/sandbox-openapi.json) lists every route with its respons
 | `DELETE /v1/sandboxes/{id}/runtime/{path}` | Send a DELETE request to the sandbox runtime |
 | `POST /v1/sandboxes/{id}/scoped-token` | Mint a scoped consumer-side token for direct sandbox access |
 | `POST /v1/sandboxes/{id}/snapshot` | Create a snapshot of sandbox state |
-| `POST /v1/sandboxes/{id}/snapshots` | Create a snapshot of sandbox state |
 | `GET /v1/sandboxes/{id}/snapshots` | List snapshots for a sandbox |
+| `POST /v1/sandboxes/{id}/snapshots` | Create a snapshot of sandbox state |
 | `GET /v1/sandboxes/{id}/snapshots/jobs/{jobId}` | Get sandbox snapshot restore job status |
 | `DELETE /v1/sandboxes/{id}/snapshots/{snapshotId}` | Delete a sandbox snapshot |
 | `POST /v1/sandboxes/{id}/snapshots/{snapshotId}/restore` | Restore a sandbox from a snapshot |
+| `GET /v1/sandboxes/{id}/spend-cap` | Read a sandbox's spend cap |
+| `PUT /v1/sandboxes/{id}/spend-cap` | Set a stopped sandbox's spend cap |
 | `POST /v1/sandboxes/{id}/stop` | Stop a sandbox (keeps state) |
 | `GET /v1/sandboxes/{id}/trace` | Export sandbox trace and intelligence envelope |
 | `POST /v1/sandboxes/{id}/workspace-operations/lookup` | Look up an idempotent workspace operation |
+| `GET /v1/sandboxes/{id}/workspaces` | List the named workspaces available to this caller |
+| `GET /v1/sandboxes/{id}/workspaces/{name}` | Read a workspace and the caller’s current access |
+| `PUT /v1/sandboxes/{id}/workspaces/{name}` | Ensure a named workspace exists |
+| `GET /v1/sandboxes/{id}/workspaces/{name}/file` | Download one file from a named workspace |
+| `PUT /v1/sandboxes/{id}/workspaces/{name}/file` | Write one file in a named workspace |
+| `GET /v1/sandboxes/{id}/workspaces/{name}/grants` | List owner-managed workspace grants |
+| `PUT /v1/sandboxes/{id}/workspaces/{name}/grants/{kind}/{principalId}` | Grant a principal read or write access to a workspace |
+| `DELETE /v1/sandboxes/{id}/workspaces/{name}/grants/{kind}/{principalId}` | Revoke a principal’s workspace grant |
 | `GET /v1/shapes` | List sandbox shape presets and the caller's ceiling |
+| `GET /v1/snapshots` | List the snapshots you own |
+| `GET /v1/watch-links` | List your share links |
+| `POST /v1/watch-links` | Create a watch-only share link for an agent's terminal |
+| `DELETE /v1/watch-links/{id}` | Revoke a share link |
+| `GET /v1/watch/{secret}` | Read a share link (public) |
+| `POST /v1/watch/{secret}/grant` | Mint a short watch grant from a share link (public) |
+
+### List sandboxes
+
+`GET /v1/sandboxes`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `resolveCreate` | query | No | "true" \| "false" |  |
+| `expectedCellId` | query | No | string | At most 64 characters. |
+| `billingOwnerId` | query | No | string | At most 200 characters. |
+| `status` | query | No | "pending" \| "provisioning" \| "running" \| "stopped" \| "failed" \| "expired" \| "deleted" or array of "pending" \| "provisioning" \| "running" \| "stopped" \| "failed" \| "expired" \| "deleted" |  |
+| `limit` | query | No | integer or null | 0 to 1,000. |
+| `offset` | query | No | integer or null |  |
+| `scope` | query | No | string |  |
+| `run` | query | No | string |  |
+| `createdByKey` | query | No | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | List of sandboxes. Fields: `sandboxes`, `listingComplete`, `createResolution`. |
+| 400 | Invalid create-resolution identity or scope, or createdByKey=self from a caller with no API key |
+| 403 | Sandbox credential cannot list account-wide sandboxes |
+| 503 | A sandbox backend or create-resolution billing authority did not answer; retry |
 
 ### Create a new sandbox
 
@@ -67,57 +112,109 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `name` | string | No |  |
-| `ownerContext` | "inherit" \| "isolated" | No |  |
-| `funding` | "wallet" \| "referral_credit" | No |  |
-| `driver` | object | No | Deprecated. Send `runtime` and omit `driver`. |
-| `runtime` | "docker" \| "firecracker" | No | Isolation on the platform's hosts: `docker` runs a container on the host kernel, `firecracker` a microVM with its own kernel. Omit for the platform default. Every sandbox read returns the `runtime` it landed on. |
-| `environment` | string | No | A catalog environment, a container image reference, or a built image ID. Firecracker runs only images pinned by `repository@sha256` that the cell's Firecracker hosts carry. |
-| `git` | object | No |  |
-| `cwd` | object | No |  |
-| `bare` | boolean | No |  |
-| `agent` | boolean | No |  |
-| `requireNativeSessionCapture` | boolean | No |  |
-| `sessionCapture` | "discard" | No |  |
+| `name` | string | No | At most 256 characters. |
+| `ownerContext` | "inherit" \| "isolated" | No | Suppress implicit owner secrets, startup scripts, and Hub authority. |
+| `funding` | "wallet" \| "referral_credit" | No | Lifetime-fixed compute funding, default wallet. referral_credit is personal-only spare capacity, never wallet fallback; exhaustion stops with scoped_credit_exhausted and campaign hold with scoped_credit_held. |
+| `maxSpendUsd` | number | No | Most this sandbox may spend in USD over its life, compute and its Router calls together. A Router call whose maximum cost no longer fits is refused; compute past the cap is not billed, and the sandbox is stopped with its workspace kept. Change it with PUT /v1/sandboxes/&#123;id&#125;/spend-cap. At most 1,000,000. |
+| `driver` | object | No | Tangle network operators instead of the platform's hosts; see DriverConfig. |
+| `runtime` | "docker" \| "firecracker" | No | Isolation on the platform's hosts: `docker` runs a container on the host kernel, `firecracker` a microVM with its own kernel. Omit for the platform default. |
+| `environment` | string | No | A catalog environment, a container image reference, or a built image ID. Firecracker runs only images pinned by `repository@sha256` that the region's Firecracker hosts carry; `environments list` shows each image's runtimes. |
+| `imagePullCredential` | object | No | Write-only credential for pulling `environment` from your own private registry: a username and a password or access token. It is used for this create's pull of that one image alone, never stored or returned, and a restart or move asks for it again. Docker runtime only. |
+| `imagePullCredential.username` | string | Yes | At most 256 characters. |
+| `imagePullCredential.password` | string | Yes | At most 16,384 characters. |
+| `git` | object | No | Clone during provisioning before readiness; see GitConfig. |
+| `git.url` | string | Yes |  |
+| `git.ref` | string | No |  |
+| `git.depth` | integer | No |  |
+| `git.sparse` | array of string | No |  |
+| `git.auth` | object | No |  |
+| `workspace` | object | No | Launch in an owner-managed durable workspace. Defaults to backend.profile.workspace when provided. Both names must agree. Optional cwd resolves below it. |
+| `workspace.name` | string | Yes | At most 63 characters. |
+| `cwd` | string | No | Relative POSIX path below the realized workspace; . selects the cloned repo root, or workspace root without git. At most 4,096 characters. |
+| `bare` | boolean | No | Bare exec/stop/resume/delete without the managed runtime. Default false. |
+| `agent` | boolean | No | Default true. False keeps files, exact process execution, lifecycle and telemetry but provisions no model credentials, backend or startup scripts: `startupScriptIds`, or an enabled account script that applies to the create, is a 400. |
+| `cpuFeatures` | array of string | No | Require every Linux CPU flag on the selected runtime; missing inventory refuses placement. |
+| `privilege` | "user" \| "rootless" \| "root" | No | Who commands run as: `user` (uid 1000, the default), `rootless` (root in the sandbox's own user namespace, Firecracker only) or `root`. Unset, the account's default applies, then `user`. A value the platform cannot run is refused with its code (PRIVILEGE_\*), never run as `user` instead. |
+| `requireNativeSessionCapture` | boolean | No | Require proven native session capture on the selected host. |
+| `sessionCapture` | "discard" | No | Internal-owned ephemeral workspaces only; incompatible with capture or retained paths. |
 | `skipWarmPool` | boolean | No |  |
-| `capacityClass` | "spare_only" | No |  |
-| `confidential` | object | No |  |
+| `capacityClass` | "spare_only" | No | Lifetime-fixed spare placement, retained on resume, without warm-pool use or priority promotion. Requires an allowlisted delegated billingOwnerId create or an internal account's own create; others fail CAPACITY_CLASS_FORBIDDEN (403). A customer create that needs the room stops a spare sandbox, keeping its workspace; its read then says stopReason `capacity_reclaimed`. Runs on the region's spare pool, or, where it has none, on paid hosts' idle room outside the room kept for paid creates; none admitted fails SPARE_CAPACITY_UNAVAILABLE (503). |
+| `guestKernel` | "ci-kvm" | No |  |
+| `guestMemory` | "4k" \| "4k-untracked" \| "2m" \| "4k-thp" \| "2m-thp" | No |  |
+| `confidential` | object | No | Equivalent to inline backend.profile.confidential. Tangle maps requirements to blueprint TEE fields; an unsatisfied requirement fails closed. |
+| `confidential.tee` | string | No | At most 64 characters. |
+| `confidential.sealed` | boolean | No |  |
+| `confidential.attestationNonce` | string | No |  |
+| `confidential.attestationRefresh` | boolean | No |  |
 | `env` | object | No |  |
-| `envRecovery` | object | No |  |
+| `envRecovery` | object | No | Permit cold reclamation for named withheld env keys after the platform idle bound and uploaded snapshot. Keep a separate credential source and supply values to resume(&#123;env&#125;); Hub/model recovery remains separate. Omitted retains conservative policy. |
+| `envRecovery.callerResupplies` | array of string | Yes | At most 128 items. |
 | `resources` | object | No |  |
-| `gpuLease` | object | No |  |
-| `backend` | object | No |  |
-| `sshEnabled` | boolean | No |  |
-| `sshPublicKeys` | array of object | No |  |
-| `sshKeyIds` | array of object | No |  |
-| `webTerminalEnabled` | boolean | No |  |
-| `proxySecrets` | object | No |  |
-| `secrets` | "all" or array of object or null | No |  |
-| `maxLifetimeSeconds` | number | No |  |
-| `idleTimeoutSeconds` | number | No |  |
-| `coldTimeoutSeconds` | integer | No |  |
-| `deleteAfterStoppedSeconds` | integer | No |  |
-| `retain` | object | No |  |
+| `resources.cpuCores` | number | No |  |
+| `resources.cpu` | "shared" \| "dedicated" | No |  |
+| `resources.memoryMB` | integer | No |  |
+| `resources.diskGB` | integer | No |  |
+| `resources.pids` | integer | No | At least 64. |
+| `resources.accelerator` | object | No |  |
+| `resources.advisory` | boolean | No |  |
+| `resources.advisoryFields` | array of "cpuCores" \| "memoryMB" \| "diskGB" | No |  |
+| `gpuLease` | object | No | Temporary external GPU worker, independent of Docker/Firecracker placement. Requires resources.accelerator and explicit lease spend caps. |
+| `backend` | object | No | Coding agent and profile configuration; see BackendConfig. |
+| `backend.type` | "opencode" \| "claude-code" \| "kimi-code" \| "codex" \| "amp" \| "factory-droids" \| "pi" \| "prime" \| "hermes" \| "openclaw" \| "nanoclaw" \| "nanocode" \| "exo" \| "acp" \| "cursor" \| "grok" \| "gemini" \| "github-copilot" \| "qwen-code" \| "deepseek-harness" \| "goose" \| "cli-base" | No |  |
+| `backend.model` | object | No |  |
+| `backend.server` | object | No |  |
+| `backend.profile` | object | No |  |
+| `backend.runtimeAttachments` | object | No |  |
+| `backend.interactions` | object | No |  |
+| `backend.metadata` | object | No |  |
+| `sshEnabled` | boolean | No | Enable SSH; obtain credentials with sandbox.ssh(). Default false. |
+| `sshPublicKeys` | array of string | No | At most 20 items. |
+| `sshKeyIds` | array of string | No | Stored SSH key IDs or names to authorize at creation time. At most 20 items. |
+| `webTerminalEnabled` | boolean | No | Enable the browser WebSocket terminal. Default false. |
+| `inBoxPreviewPublishing` | boolean | No | Whether the sandbox's own credential (TANGLE_API_KEY inside the sandbox) may create and remove its preview links, as `tangle preview --self` does. Default true; false leaves preview-link writes to the owner's key. Preview links are public: anyone with the URL reaches the port. |
+| `proxySecrets` | array of object | No | Canonical profile declaration, forwarded unchanged to the trusted lifecycle owner. At most 1,024 items. |
+| `modelSendBudget` | object | No | Authorize a coding plan's metered sends. Monetary terms price the response and can cross `limitMicros` by up to `maxInFlight` sends. Set `unknownSendMicros` high enough to cover a full send. Alternatively, `tokens.limit` reserves the plan's maximum charge before every send. Creation fails if the plan lacks a verified maximum or one send cannot fit. For token grants use the authorization as the idempotency key of one sandbox under one billing owner. Read the receipt with `box.modelSendBudget.get()`. |
+| `secrets` | "all" or array of string or null | No | Stored names or all: bare names deliver sandbox env unless saved policy selects proxy custody; author proxy declarations with proxySecrets. |
+| `maxLifetimeSeconds` | number | No | Runtime interval in seconds; create/resume starts a new interval, activity does not extend it. Expiry suspends and preserves the workspace, with a best-effort snapshot when enabled. After the platform cold window, resume re-provisions the same ref. Create/delete-only Tangle drivers keep running. Omitted sends no value: Platform lifecycle policy owns the fallback; CLI/fleet defaults are independent. |
+| `idleTimeoutSeconds` | number | No | Inactivity before suspension, with maxLifetimeSeconds semantics and driver caveat. Omitted sends no value: Platform owns the fallback; CLI defaults are independent. |
+| `coldTimeoutSeconds` | integer | No | Positive integer seconds, representable as milliseconds, before cold compute reclamation. Platform owns the default window. Reclamation requires an uploaded snapshot; record/snapshot remain resumable. Withheld credentials still need envRecovery or a separate recovery source. Independent of idle suspension and parked deletion retention. 1 to 9,007,199,254,740. |
+| `deleteAfterStoppedSeconds` | integer | No | See [Lifecycle](/sandbox/lifecycle). 300 to 9,007,199,254,740. |
+| `retain` | object | No | Relative workspace paths retained by the platform with the run sessions. |
+| `retain.publication` | true | No |  |
+| `retain.paths` | array of string | Yes | At most 64 items. |
 | `metadata` | object | No |  |
-| `storage` | object | No |  |
-| `ephemeral` | boolean | No |  |
-| `fromSnapshot` | string | No |  |
-| `fromSandboxId` | string | No |  |
-| `startupScriptIds` | array of object | No |  |
-| `teamId` | string | No |  |
-| `capabilities` | array of object | No |  |
-| `privacy` | object | No |  |
-| `compliance` | object or array of object | No |  |
-| `egressPolicy` | object | No |  |
-| `templateId` | string | No |  |
-| `publicTemplateId` | string | No |  |
-| `publicTemplateVersionId` | string | No |  |
-| `idempotencyKey` | string | No |  |
-| `billingOwnerId` | string | No |  |
+| `storage` | object | No | Customer snapshot bucket instead of managed storage; see StorageConfig. |
+| `storage.type` | "s3" \| "gcs" \| "r2" | Yes |  |
+| `storage.bucket` | string | Yes |  |
+| `storage.endpoint` | string | No |  |
+| `storage.region` | string | No |  |
+| `storage.credentials` | object | Yes |  |
+| `storage.prefix` | string | No |  |
+| `ephemeral` | boolean | No | Scratch home instead of the persistent egress home volume: not guaranteed across restarts (Firecracker's guest disk keeps it). Egress still works. Independent of storage/snapshots. |
+| `fromSnapshot` | string | No | Snapshot ID to restore from when creating the sandbox |
+| `fromSandboxId` | string | No | Source sandbox ID that owns the snapshot (required when fromSnapshot is set) |
+| `volumes` | array of object | No | Account volumes to mount, each by id or name at a path under /mnt or /data. The sandbox holds each volume's writer slot until it is deleted; the delete saves the volume first, and the next sandbox that mounts it reads those bytes on any host. Docker runtime only. See VolumesManager. 1 to 5 items. |
+| `startupScriptIds` | array of string | No | At most 50 items. |
+| `teamId` | string | No | Require active team membership, checked before provisioning; omitted creates a personal sandbox. |
+| `capabilities` | array of "computer_use" | No | Boot selected subsystems; omitted capabilities incur no startup cost. computer_use requires its installed Xvfb/dbus/AT-SPI/MCP binaries and a matching getMcpAccessToken capability; both sandbox runtime startup and token mint fail closed otherwise. Desktop services share reserved sandbox memory; size resources.memoryMB for the workload. See SDK README computer-use example. At most 8 items. |
+| `privacy` | object | No | See [Security](/sandbox/security). |
+| `privacy.egress` | "redact" \| "block" \| "off" | No |  |
+| `privacy.logs` | "on" \| "off" | No |  |
+| `compliance` | object or array | No | See [Security](/sandbox/security). |
+| `egressPolicy` | object | No | Outbound policy; omitted inherits the team policy for team sandboxes, otherwise the platform default. See EgressPolicy. |
+| `egressPolicy.mode` | "open" \| "strict" \| "blocked" | Yes |  |
+| `egressPolicy.allowDomains` | array of string or object | No | At most 100 items. |
+| `egressPolicy.includeImplicitDomains` | boolean | No |  |
+| `egressPolicy.allowControlPlane` | boolean | No |  |
+| `templateId` | string | No | Personal or active-team template seeds snapshot, image and config; explicit call fields override defaults. Explicit templateId/teamId select the saved template and sharing scope. |
+| `publicTemplateId` | string | No | Published template ID/slug; latest version unless publicTemplateVersionId pins one. |
+| `publicTemplateVersionId` | string | No | Pin sandbox creation to a specific published public-template version. |
+| `idempotencyKey` | string | No | Owner/key identifies one create, joins in-flight provisioning and replays the same sandbox. Omitted generates one key per create call, reused across its timeout retries. At most 255 characters. |
+| `billingOwnerId` | string | No | Managed-model payer for trusted first-party delegation only. API requires the exact verified key ID allowlist; strict deployments reject other callers. Grants no arbitrary-user billing authority. HTTP client only; direct Tangle jobs do not delegate billing. At most 264 characters. |
 
 | Status | Meaning |
 |---|---|
-| 201 | Sandbox created |
+| 201 | Sandbox created. Fields: `proxySecretReceipt`, `credentialRenewalRefused`, `retainedPublication`, `id`, `name`, `workspace`, `filesystemIncarnationId`, `filesystemIncarnationProvenance`, `filesystemIncarnationReadiness`, `status`, `connection`, `metadata`, `captureProof`, `createdAt`, `region`, `startedAt`, `currentRunStartedAt`, `lastActivityAt`, `expiresAt`, `idleTimeoutSeconds`, `lifetime`, `ownerWork`, `stoppedRuntime`, `lifecycleState`, `generation`, `suspendedAt`, `error`, `capabilities`, `compliance`, `teamId`, `teamRole`, `egressPolicy`, `egressPolicySource`, `egressPolicyUpdatedAt`, `egressRefusedProxySecretHosts`, `egressScopedAllowDomains`, `funding`, `stopReason`, `spendCapReachedUsd`, `stoppedMidWork`, `gpuLease`, `directRead`, `resources`, `cpuModel`, `backend`, `runtime`, `end`, `createReceipt`, `warning`. |
 | 400 | Invalid request |
 | 401 | Platform refused the caller's credential |
 | 402 | Subscription inactive |
@@ -125,36 +222,14 @@ Request body (`application/json`):
 | 404 | Template not found |
 | 409 | Template artifact not ready |
 | 413 | Request payload too large or restore snapshot exceeds its quota |
-| 422 | GIT_CLONE_REFUSED: the repository refused the clone's credentials. Terminal: a retry with the same Idempotency-Key answers the same refusal. PROFILE_FILE_MOUNT_OUTSIDE_ROOTS: a backend.profile.resources.files path is outside the sandbox's writable roots; `path` names it. Terminal, answered before provisioning |
+| 422 | GIT_CLONE_REFUSED: the repository refused the clone's credentials. Terminal: a retry with the same Idempotency-Key answers the same refusal. STARTUP_SCRIPT_FAILED: a startup script failed, so the sandbox was not kept; `startupScript` holds its name, its exit code or time limit, and the last lines it printed. Terminal in the same way. PROFILE_FILE_MOUNT_OUTSIDE_ROOTS: a backend.profile.resources.files path is outside the sandbox's writable roots; `path` names it. Terminal, answered before provisioning |
 | 429 | Quota exceeded |
 | 500 | Internal error |
 | 501 | Templates not configured |
 | 502 | Upstream service failed |
-| 503 | Dependent service unavailable, or COMPLIANCE_CELL_UNAVAILABLE: the selected, source or recorded placement pool does not admit the caller's current compliance entitlement, or no enabled HIPAA-designated placement pool can take the create now (none configured, disabled, down or full); it was not placed in any other placement pool. Retry-After is set |
+| 503 | Dependent service unavailable, or COMPLIANCE_CELL_UNAVAILABLE: the selected, source or recorded region does not admit the caller's current compliance entitlement, or no enabled HIPAA-designated region can take the create now (none configured, disabled, down or full); it was not placed in any other region. Retry-After is set |
 
-### List sandboxes
-
-`GET /v1/sandboxes`
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `resolveCreate` | query | No | "true" \| "false" |  |
-| `expectedCellId` | query | No | string |  |
-| `billingOwnerId` | query | No | string |  |
-| `status` | query | No | "pending" \| "provisioning" \| "running" \| "stopped" \| "failed" \| "expired" \| "deleted" or array of "pending" \| "provisioning" \| "running" \| "stopped" \| "failed" \| "expired" \| "deleted" |  |
-| `limit` | query | No | integer or null |  |
-| `offset` | query | No | integer or null |  |
-| `scope` | query | No | string |  |
-| `run` | query | No | string |  |
-
-| Status | Meaning |
-|---|---|
-| 200 | List of sandboxes |
-| 400 | Invalid create-resolution identity or scope |
-| 403 | Sandbox credential cannot list account-wide sandboxes |
-| 503 | A sandbox backend or create-resolution billing authority did not answer; retry |
-
-### Check whether the default placement pool can admit a new sandbox
+### Check whether the default region can admit a new sandbox
 
 `GET /v1/sandboxes/admission`
 
@@ -170,7 +245,7 @@ Request body (`application/json`):
 | Status | Meaning |
 |---|---|
 | 200 | Read-only admission snapshot; a ready result does not reserve a host |
-| 403 | Sandbox-bound credentials cannot inspect placement pool admission, or the caller may not bill the named billingOwnerId |
+| 403 | Sandbox-bound credentials cannot inspect region admission, or the caller may not bill the named billingOwnerId |
 | 503 | Admission state could not be checked |
 
 ### Run multiple tasks in parallel
@@ -181,9 +256,40 @@ Without Idempotency-Key, disconnecting stops the batch. With a key, the exact-bo
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `Idempotency-Key` | header | No | string | Opt-in retry identity. The keyed batch continues after disconnect; matching retries join or replay it. |
+| `Idempotency-Key` | header | No | string | Opt-in retry identity. The keyed batch continues after disconnect; matching retries join or replay it. At most 128 characters. |
 
-Request body (`application/json`): one of 2 shapes; see the [OpenAPI document](/sandbox-openapi.json).
+Request body (`application/json`), with `persistent: false`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tasks` | array of object | Yes | 1 to 1,000 items. |
+| `backends` | array of object | Yes | 1 to 20 items. |
+| `runtime` | "docker" \| "firecracker" | No |  |
+| `timeoutMs` | integer | No | At most 86,400,000. |
+| `executionClass` | "project" \| "simulation" \| "background" | No | Default `"simulation"`. |
+| `persistent` | false | No | Default `false`. |
+| `graceMs` | integer | No | 0 to 300,000. |
+
+Request body (`application/json`), with `persistent: true`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tasks` | array of object | Yes | 1 to 1,000 items. |
+| `backends` | array of object | Yes | 1 to 20 items. |
+| `runtime` | "docker" \| "firecracker" | No |  |
+| `timeoutMs` | integer | No | At most 86,400,000. |
+| `executionClass` | "project" \| "simulation" \| "background" | No | Default `"simulation"`. |
+| `persistent` | true | Yes |  |
+| `reuseKey` | string | Yes | At most 128 characters. |
+| `lifecycle` | object | No |  |
+| `lifecycle.idleTimeoutMs` | integer | No | At most 2,592,000,000. Default `300000`. |
+| `lifecycle.coldTimeoutMs` | integer | No | At most 2,592,000,000. Default `3600000`. |
+| `git` | object | No |  |
+| `git.url` | string | Yes | At most 2,048 characters. |
+| `git.ref` | string | No | At most 1,024 characters. |
+| `git.depth` | integer | No | At most 1,000. |
+| `git.sparse` | array of string | No | At most 256 items. |
+| `git.auth` | object | No |  |
 
 | Status | Meaning |
 |---|---|
@@ -195,9 +301,9 @@ Request body (`application/json`): one of 2 shapes; see the [OpenAPI document](/
 | 413 | Batch request payload is too large |
 | 429 | Batch rate, concurrency, or capacity limit exceeded |
 | 500 | Batch execution failed |
-| 502 | Sandbox service request failed |
+| 502 | Orchestrator request failed |
 | 503 | Batch service or compute capacity is unavailable |
-| 504 | Sandbox service request timed out |
+| 504 | Orchestrator request timed out |
 
 ### Delete every sandbox whose metadata matches
 
@@ -212,13 +318,36 @@ Request body (`application/json`):
 | `metadataPrefix` | object | Yes | Metadata key to required value prefix. A sandbox matches when every named key holds a string value that starts with its prefix. |
 | `cascade` | boolean | No |  |
 | `until` | "removed" | No |  |
-| `after` | string | No |  |
+| `after` | string | No | At most 256 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Per-sandbox delete results |
+| 200 | Per-sandbox delete results. Fields: `matched`, `remaining`, `next`, `listingComplete`, `complete`, `sandboxes`. |
 | 400 | Invalid request |
 | 403 | Sandbox credential cannot select account-wide deletes |
+
+### Read your newest sandboxes of the last 24 hours that never started
+
+`GET /v1/sandboxes/failed-starts`
+
+| Status | Meaning |
+|---|---|
+| 200 | Newest first. Fields: `sandboxes`. |
+| 403 | Sandbox-restricted credential |
+
+### Read terminal output and command activity for up to 32 sandboxes
+
+`GET /v1/sandboxes/fleet-activity`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `ids` | query | Yes | string | At most 4,128 characters. |
+| `pictures` | query | No | "true" |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Activity in request order. Fields: `activity`. |
+| 403 | Sandbox-restricted credential |
 
 ### List the sandbox compute generations created for a caller run
 
@@ -227,12 +356,12 @@ Request body (`application/json`):
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `run` | path | Yes | string |  |
-| `limit` | query | No | integer | Generations per page (default 1000). |
-| `cursor` | query | No | string | The `nextCursor` of the previous page. |
+| `limit` | query | No | integer | Generations per page (default 1000). 1 to 1,000. |
+| `cursor` | query | No | string | The `nextCursor` of the previous page. At most 1,024 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Generations created for the run, oldest first |
+| 200 | Generations created for the run, oldest first. Fields: `run`, `generations`, `nextCursor`. |
 | 400 | The cursor is malformed |
 | 403 | Sandbox credential cannot read account-wide sandboxes |
 | 501 | This runtime does not index generations by caller run |
@@ -245,7 +374,7 @@ Needs a credential bound to one sandbox. An account API key gets 403: select the
 
 | Status | Meaning |
 |---|---|
-| 200 | ID of the sandbox the credential is bound to |
+| 200 | ID of the sandbox the credential is bound to. Fields: `sandboxId`. |
 | 401 | No authenticated caller (UNAUTHORIZED) |
 | 403 | The credential is not bound to a sandbox (SANDBOX_SELF_UNBOUND) |
 
@@ -259,7 +388,7 @@ Needs a credential bound to one sandbox. An account API key gets 403: select the
 
 | Status | Meaning |
 |---|---|
-| 200 | Sandbox details |
+| 200 | Sandbox details. Fields: `proxySecretReceipt`, `credentialRenewalRefused`, `retainedPublication`, `id`, `name`, `workspace`, `filesystemIncarnationId`, `filesystemIncarnationProvenance`, `filesystemIncarnationReadiness`, `status`, `connection`, `metadata`, `captureProof`, `createdAt`, `region`, `startedAt`, `currentRunStartedAt`, `lastActivityAt`, `expiresAt`, `idleTimeoutSeconds`, `lifetime`, `ownerWork`, `stoppedRuntime`, `lifecycleState`, `generation`, `suspendedAt`, `error`, `capabilities`, `compliance`, `teamId`, `teamRole`, `egressPolicy`, `egressPolicySource`, `egressPolicyUpdatedAt`, `egressRefusedProxySecretHosts`, `egressScopedAllowDomains`, `funding`, `stopReason`, `spendCapReachedUsd`, `stoppedMidWork`, `gpuLease`, `directRead`, `resources`, `cpuModel`, `backend`, `runtime`, `end`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -269,15 +398,15 @@ Needs a credential bound to one sandbox. An account API key gets 403: select the
 
 `DELETE /v1/sandboxes/{id}`
 
-Deletes the sandbox. A sandbox with live branch children is refused (409 CHILDREN_EXIST) unless `cascade=true`, which deletes the whole lineage children-first. Platform-managed snapshot repositories, for internal and customer accounts alike, are reclaimed after the deleted-retention window (about 30 days); until then the account owner can list and restore the sandbox's kept snapshots. Preservation holds and active exports/restores are honored. With `wait=false` it may instead answer 202 as soon as the delete is durably accepted: poll `operation.statusUrl` (or `Location`) until the operation is `succeeded` (with `result.deleted`) or `failed`. The runtime runs and bills until the delete kills it. An `Idempotency-Key` names the delete for a retry whose 202 was lost. With `until=removed`, that status URL keeps polling through physical reclaim. Cascades keep the synchronous answer; a 200 means the delete finished.
+Deletes the sandbox. A sandbox with live branch children is refused (409 CHILDREN_EXIST) unless `cascade=true`, which deletes the whole lineage children-first. Snapshots the platform keeps for the sandbox are removed 30 days after the delete completes; restore one into a new sandbox before then to keep its files. `GET /v1/snapshots` gives the date as `removeAfter`. A preservation hold or an active export or restore keeps them longer. Snapshots written to your own storage stay in your bucket. With `wait=false` it may instead answer 202 as soon as the delete is durably accepted: poll `operation.statusUrl` (or `Location`) until the operation is `succeeded` (with `result.deleted`) or `failed`. On some regions a `wait=false` delete with `Prefer: wait=<seconds>` can return 200 with `deletion: "accepted"` and the `operation` as soon as the region admits the delete. With `Prefer: respond-async, wait=<seconds>` the delete of a sandbox created moments ago can return the same earlier, as a 202 with `deletion: "accepted"`, once it is durably accepted. The sandbox is not deleted until that operation succeeds; until then it can still hold its concurrency slot. An accepted delete that fails leaves the sandbox in place, and compute from the acceptance to the failure is not charged. An `Idempotency-Key` names the delete for a retry whose 202 was lost. With `until=removed`, that status URL keeps polling through physical reclaim. Cascades keep the synchronous answer.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `retireCreate` | query | No | "true" \| "false" |  |
-| `run` | query | No | string |  |
-| `expectedCellId` | query | No | string |  |
-| `billingOwnerId` | query | No | string |  |
+| `run` | query | No | string | At most 200 characters. |
+| `expectedCellId` | query | No | string | At most 64 characters. |
+| `billingOwnerId` | query | No | string | At most 200 characters. |
 | `cascade` | query | No | "true" \| "false" |  |
 | `until` | query | No | "removed" |  |
 | `wait` | query | No | "true" \| "false" |  |
@@ -289,33 +418,33 @@ Deletes the sandbox. A sandbox with live branch children is refused (409 CHILDRE
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
-| 409 | Sandbox has live branch children, lacks a confirmed final snapshot, could not prove absence, is under an operator retention hold, or its Idempotency-Key names a different delete |
+| 409 | Sandbox has live branch children, lacks a confirmed final snapshot, could not prove absence, is under Tangle retention hold, is a named instance's current sandbox (release the instance first), or its Idempotency-Key names a different delete |
 | 500 | Delete failed |
 | 503 | Sandbox billing state is temporarily unavailable |
 
-### Branch a running sandbox into copy-on-write children
+### Branch a running sandbox into children
 
 `POST /v1/sandboxes/{id}/branch`
 
-Forks a RUNNING sandbox's live memory into `count` copy-on-write children that share the parent's pages at branch time (Firecracker UFFD copy-on-write). The parent stays running. Fails loud when the active driver cannot branch live memory; it never degrades to fresh, empty sandboxes.
+Branches a RUNNING sandbox into `count` children. On Firecracker, children restore the parent's memory through UFFD copy-on-write and inherit its processes; the parent pauses for about 0.6–0.7 s while memory is captured (reported as parentPausedMs when the host records it). On Docker, branch is a disk-only thin clone: filesystem state is shared and processes are not. Fails loud when the runtime cannot branch — it never degrades to fresh, empty sandboxes.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
-| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
+| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
 
 Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `count` | integer | No |  |
+| `count` | integer | No | 1 to 16. Default `1`. |
 | `env` | object | No |  |
 | `metadata` | object | No |  |
-| `idempotencyKey` | string | No | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
+| `idempotencyKey` | string | No | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Children materialized, or the stored result of an earlier branch |
+| 200 | Children materialized, or the stored result of an earlier branch. Fields: `children`, `materializeTimeMs`, `processes`, `parentPausedMs`, `fork`, `idempotency`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -334,7 +463,7 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | Driver info |
+| 200 | Driver info. Fields: `type`, `available`, `version`, `capabilities`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -344,7 +473,7 @@ Request body (`application/json`):
 
 `PATCH /v1/sandboxes/{id}/egress`
 
-Update the egress (outbound network) policy for a running sandbox. The proxy is restarted with the new policy (~2-5s downtime).
+Update the egress (outbound network) policy for a running sandbox. The proxy is restarted with the new policy (~2-5s downtime). With `expectedUpdatedAt` (the read's `egressPolicyUpdatedAt`; null for a policy never written) the write happens only if the policy is unchanged, otherwise 409 with the current policy. Without it the write is unconditional.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -355,17 +484,20 @@ Request body (`application/json`):
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `mode` | "open" \| "strict" \| "blocked" | No |  |
-| `allowDomains` | array of string or object | No |  |
+| `allowDomains` | array of string or object | No | At most 100 items. |
 | `includeImplicitDomains` | boolean | No |  |
+| `allowControlPlane` | boolean | No |  |
+| `expectedUpdatedAt` | string or null | No |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Policy updated |
+| 200 | Policy updated. Fields: `egressPolicy`, `source`, `egressScopedAllowDomains`, `egressRefusedProxySecretHosts`. |
 | 400 | Invalid request |
 | 403 | Forbidden |
 | 404 | Sandbox not found |
-| 409 | Driver does not support runtime policy updates |
+| 409 | The policy changed since expectedUpdatedAt (the current one is returned), the driver does not support runtime policy updates, or the sandbox sets BRIDGE_JAIL_HOST_EGRESS_ENFORCED=1 and the policy is open (EGRESS_JAIL_ASSERTED, policy unchanged), or the sandbox sits on its host's shared network and the policy is strict or blocked (EGRESS_SHARED_NETWORK, policy unchanged; create a sandbox with that policy) |
 | 500 | Internal error |
+| 503 | The policy is saved, but the sandbox's host is restarting past the request's wait (RUNTIME_RELOAD_FAILED); send it again after Retry-After |
 
 ### List the hosts a sandbox reached
 
@@ -376,11 +508,11 @@ Every destination this sandbox's egress proxy allowed or refused in the inspecte
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
-| `limit` | query | No | integer |  |
+| `limit` | query | No | integer | At most 500. |
 
 | Status | Meaning |
 |---|---|
-| 200 | What the sandbox reached, and whether that is decidable |
+| 200 | What the sandbox reached, and whether that is decidable. Fields: `activity`. |
 | 403 | Forbidden |
 | 404 | Sandbox not found |
 | 409 | Egress is not enabled for this sandbox |
@@ -394,11 +526,11 @@ Destinations this sandbox tried to reach that its egress policy refused, newest 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
-| `limit` | query | No | integer |  |
+| `limit` | query | No | integer | At most 50. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Refused destinations |
+| 200 | Refused destinations. Fields: `denials`. |
 | 403 | Forbidden |
 | 404 | Sandbox not found |
 
@@ -415,7 +547,7 @@ Bytes this sandbox sent in one calendar month (UTC), the account's allowance it 
 
 | Status | Meaning |
 |---|---|
-| 200 | The sandbox's egress for the month |
+| 200 | The sandbox's egress for the month. Fields: `usage`. |
 | 403 | Forbidden |
 | 404 | Sandbox not found |
 
@@ -429,7 +561,7 @@ Bytes this sandbox sent in one calendar month (UTC), the account's allowance it 
 
 | Status | Meaning |
 |---|---|
-| 200 | Credential recovery metadata (no values) |
+| 200 | Credential recovery metadata (no values). Fields: `envRecovery`, `eligibleCallerResupplyKeys`, `requiredOnColdResumeKeys`, `automaticCredentialRecovery`, `dryRun`. |
 | 400 | Invalid policy |
 | 401 | Authentication required |
 | 403 | Owner or team admin required |
@@ -452,11 +584,12 @@ Request body (`application/json`):
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `envRecovery` | object | Yes |  |
+| `envRecovery.callerResupplies` | array of string | Yes | At most 128 items. |
 | `dryRun` | boolean | No |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Credential recovery metadata (no values) |
+| 200 | Credential recovery metadata (no values). Fields: `envRecovery`, `eligibleCallerResupplyKeys`, `requiredOnColdResumeKeys`, `automaticCredentialRecovery`, `dryRun`. |
 | 400 | Invalid policy |
 | 401 | Authentication required |
 | 403 | Owner or team admin required |
@@ -490,22 +623,24 @@ Builds the Dockerfile in the sandbox workspace and pushes the image to the regis
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
-| `Idempotency-Key` | header | No | string |  |
+| `Idempotency-Key` | header | No | string | 16 to 128 characters. |
 
 Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `contextPath` | string | No |  |
-| `dockerfilePath` | string | No |  |
-| `repository` | string | Yes |  |
+| `contextPath` | string | No | At most 512 characters. Default `"."`. |
+| `dockerfilePath` | string | No | At most 512 characters. Default `"Dockerfile"`. |
+| `repository` | string | Yes | At most 512 characters. |
 | `auth` | object | Yes |  |
+| `auth.username` | string | Yes | At most 256 characters. |
+| `auth.password` | string | Yes | At most 16,384 characters. |
 | `platform` | "linux/amd64" \| "linux/arm64" | No |  |
 | `filesystemIncarnationId` | string | Yes |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Image pushed |
+| 200 | Image pushed. Fields: `image`, `taggedImage`, `digest`, `imageId`, `sizeBytes`, `contextBytes`, `contextEntries`, `buildDurationMs`, `pushDurationMs`, `exposedPorts`. |
 | 400 | Invalid request or Idempotency-Key (INVALID_REQUEST, INVALID_IDEMPOTENCY_KEY), the sandbox's driver cannot be routed, or the build refused an input such as the context path or repository |
 | 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED) |
 | 404 | Sandbox not found (PROJECT_NOT_FOUND) |
@@ -513,33 +648,71 @@ Request body (`application/json`):
 | 409 | The sandbox is not ready or running, its filesystem changed since filesystemIncarnationId was read, or another publication is active (SANDBOX_NOT_READY, SANDBOX_NOT_RUNNING, FILESYSTEM_TRANSITIONING, FILESYSTEM_INCARNATION_CHANGED, WORKSPACE_IMAGE_OPERATION_IN_PROGRESS, IDEMPOTENCY_KEY_REUSED) |
 | 429 | The registry or the image builder is throttling |
 | 500 | Build or push failed (IMAGE_BUILD_FAILED, IMAGE_PUBLISH_FAILED) |
-| 501 | The sandbox driver cannot publish images (DRIVER_CAPABILITY_MISSING) |
-| 502 | The sandbox service returned an invalid result, or the publication failed for an unlisted reason (INVALID_IMAGE_PUBLISH_RESPONSE, IMAGE_PUBLISH_FAILED) |
+| 501 | The driver cannot publish images, or no image builder is configured (DRIVER_CAPABILITY_MISSING, WORKSPACE_IMAGE_BUILDER_NOT_CONFIGURED) |
+| 502 | The sandbox controller returned an invalid result, or the publication failed for an unlisted reason (INVALID_IMAGE_PUBLISH_RESPONSE, IMAGE_PUBLISH_FAILED) |
 | 503 | Publication is unavailable, or its outcome could not be confirmed; retry with the same Idempotency-Key (IMAGE_PUBLISH_UNAVAILABLE, IMAGE_PUBLISH_OUTCOME_UNKNOWN) |
 
 ### Get an MCP endpoint for this sandbox
 
 `GET /v1/sandboxes/{id}/mcp`
 
-Returns a paste-able MCP host config (Claude Desktop, Cursor, claude-code, codex, …) plus a freshly-minted, capability-scoped JWT. The token is short-lived and can ONLY call MCP routes; it cannot reach admin endpoints (/exec, /files, …) on the sandbox. Call again to rotate.
-
-`?capabilities=computer_use` is also the mint route for desktop control: the resulting token is what `POST /computer-use/action`, `/a11y`, and `/mcp` require. `POST /v1/sandboxes/{id}/scoped-token` cannot grant it; that route covers session reads, files, and terminals only.
+Returns a paste-able MCP host config (Claude Desktop, Cursor, claude-code, codex, …) plus a freshly-minted, capability-scoped JWT. The token is short-lived and can ONLY call MCP routes — it cannot reach admin endpoints (/exec, /files, …) on the sandbox. Call again to rotate. `?capabilities=computer_use` is also the mint route for desktop control: the resulting token is what `POST /computer-use/action`, `/a11y`, and `/mcp` require. `POST /v1/sandboxes/{id}/scoped-token` cannot grant it — that route covers session reads, files, and terminals only.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `capabilities` | query | No | string |  |
 | `serverName` | query | No | string |  |
-| `ttlMinutes` | query | No | integer |  |
+| `ttlMinutes` | query | No | integer | 1 to 60. |
 
 | Status | Meaning |
 |---|---|
-| 200 | MCP endpoint config + scoped token |
+| 200 | MCP endpoint config + scoped token. Fields: `config`, `serverName`, `url`, `authToken`, `expiresAt`, `capabilities`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed or sandbox not yours |
 | 404 | Sandbox not found |
-| 502 | Invalid sandbox service response |
+| 502 | Invalid orchestrator response |
 | 503 | Sandbox public edge is still attaching; retry shortly |
+
+### Read a sandbox's model send budget
+
+`GET /v1/sandboxes/{id}/model-send-budget`
+
+The receipt the sandbox's egress proxy keeps for its model send budget: spend proven from the provider's own usage, liability charged for sends whose cost is unknown, each send's state, whether the authorization is fenced, and whether no send is in flight.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+
+| Status | Meaning |
+|---|---|
+| 200 | The issuer's receipt: each admitted send, how it settled, the fence, and whether the route is quiet. Fields: `receipt`. |
+| 403 | Forbidden |
+| 404 | Sandbox not found, or it has no model send budget (NO_MODEL_SEND_BUDGET) |
+| 503 | The enforcing proxy could not answer (MODEL_SEND_BUDGET_UNAVAILABLE); ask again |
+
+### Close a sandbox's model send budget
+
+`POST /v1/sandboxes/{id}/model-send-budget/close`
+
+Fence the budget durably so no further model send leaves the sandbox, wait up to waitMs for in-flight sends to settle, and return the receipt. `quiescent: true` means no send is in flight and none can start.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `waitMs` | integer | No | 0 to 60,000. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The issuer's receipt: each admitted send, how it settled, the fence, and whether the route is quiet. Fields: `receipt`. |
+| 403 | Forbidden |
+| 404 | Sandbox not found, or it has no model send budget (NO_MODEL_SEND_BUDGET) |
+| 503 | The enforcing proxy could not answer (MODEL_SEND_BUDGET_UNAVAILABLE); ask again |
 
 ### Install a native CLI credential in a sandbox
 
@@ -555,8 +728,11 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `harness` | "claude-code" \| "codex" | Yes |  |
+| `harness` | "claude-code" \| "codex" \| "grok" \| "kimi-code" | Yes |  |
 | `cliAuth` | object | Yes |  |
+| `cliAuth.account` | string | Yes |  |
+| `cliAuth.secretEnv` | string | Yes |  |
+| `cliAuth.format` | "token" \| "bundle" \| "files" | Yes |  |
 
 | Status | Meaning |
 |---|---|
@@ -564,30 +740,30 @@ Request body (`application/json`):
 | 400 | Invalid credential reference, or the sandbox's driver cannot be routed |
 | 403 | The credential or team role cannot use this sandbox, the sandbox is isolated, or the caller does not own it (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED) |
 | 409 | A held seat cannot switch live (NATIVE_CREDENTIAL_SEAT_SWITCH_UNSUPPORTED) |
-| 503 | Installation was not confirmed, or the sandbox service did not answer (NATIVE_CREDENTIAL_GRANT_UNAVAILABLE, HOST_UNAVAILABLE) |
+| 503 | Installation was not confirmed, or the sandbox controller did not answer (NATIVE_CREDENTIAL_GRANT_UNAVAILABLE, HOST_UNAVAILABLE) |
 
 ### Get an accepted stop, snapshot or delete
 
 `GET /v1/sandboxes/{id}/operations/{operationId}`
 
-Reports an operation a `wait=false` stop, snapshot or delete accepted. Poll until `state` is `succeeded` or `failed`. Still readable after the sandbox is deleted: a delete is authorized from the scope it was accepted under (its owner, or a current member of its team). Unknown ids and ids of other tenants answer the same 404. `waitMs` holds the read while it runs; a delete holds 10 s.
+Reports an operation a `wait=false` stop, snapshot or delete accepted. Poll until `state` is `succeeded` or `failed`. Still readable after the sandbox is deleted: a delete is authorized from the scope it was accepted under (its owner, or a current member of its team). Unknown ids and ids of other tenants answer the same 404. `waitMs` holds the read while it runs (a delete: 10 s). `result.stageMs` is diagnostic and unstable.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
-| `operationId` | path | Yes | string | Operation ID |
+| `operationId` | path | Yes | string | Operation ID. At most 64 characters. |
 | `until` | query | No | "removed" |  |
-| `waitMs` | query | No | integer or null |  |
+| `waitMs` | query | No | integer or null | 0 to 10,000. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Operation |
+| 200 | Operation. Fields: `id`, `kind`, `sandboxId`, `state`, `phase`, `acceptedAt`, `completedAt`, `statusUrl`, `result`, `error`. |
 | 400 | Invalid request |
 | 403 | Not allowed |
 | 404 | Operation not found |
 | 500 | Failed to read the operation |
-| 502 | Invalid sandbox service response |
-| 503 | The sandbox service is unavailable |
+| 502 | Invalid orchestrator response |
+| 503 | The operation's orchestrator is unavailable |
 
 ### Read verified HIPAA placement evidence
 
@@ -599,7 +775,7 @@ Reports an operation a `wait=false` stop, snapshot or delete accepted. Poll unti
 
 | Status | Meaning |
 |---|---|
-| 200 | Server-issued placement evidence |
+| 200 | Controller-minted placement evidence. Fields: `schemaVersion`, `compliance`, `hostId`, `provider`, `datacenter`, `scopeEntryId`, `baaReference`, `baaSignedAt`, `attestationReportReference`, `providerResourceId`, `provisionGeneration`, `attestedAt`. |
 | 400 | Invalid sandbox target |
 | 403 | Sandbox access forbidden |
 | 404 | Sandbox or placement evidence not found |
@@ -617,7 +793,7 @@ Requires a stopped sandbox. Confirms a durable snapshot, then creates a new runt
 
 | Status | Meaning |
 |---|---|
-| 200 | Sandbox resumed |
+| 200 | Sandbox resumed. Fields: `proxySecretReceipt`, `credentialRenewalRefused`, `retainedPublication`, `id`, `name`, `workspace`, `filesystemIncarnationId`, `filesystemIncarnationProvenance`, `filesystemIncarnationReadiness`, `status`, `connection`, `metadata`, `captureProof`, `createdAt`, `region`, `startedAt`, `currentRunStartedAt`, `lastActivityAt`, `expiresAt`, `idleTimeoutSeconds`, `lifetime`, `ownerWork`, `stoppedRuntime`, `lifecycleState`, `generation`, `suspendedAt`, `error`, `capabilities`, `compliance`, `teamId`, `teamRole`, `egressPolicy`, `egressPolicySource`, `egressPolicyUpdatedAt`, `egressRefusedProxySecretHosts`, `egressScopedAllowDomains`, `funding`, `stopReason`, `spendCapReachedUsd`, `stoppedMidWork`, `gpuLease`, `directRead`, `resources`, `cpuModel`, `backend`, `runtime`, `end`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -639,7 +815,7 @@ Resumes a stopped sandbox. A sandbox that is already running answers 200 with it
 
 | Status | Meaning |
 |---|---|
-| 200 | Sandbox resumed |
+| 200 | Sandbox resumed. Fields: `proxySecretReceipt`, `credentialRenewalRefused`, `retainedPublication`, `id`, `name`, `workspace`, `filesystemIncarnationId`, `filesystemIncarnationProvenance`, `filesystemIncarnationReadiness`, `status`, `connection`, `metadata`, `captureProof`, `createdAt`, `region`, `startedAt`, `currentRunStartedAt`, `lastActivityAt`, `expiresAt`, `idleTimeoutSeconds`, `lifetime`, `ownerWork`, `stoppedRuntime`, `lifecycleState`, `generation`, `suspendedAt`, `error`, `capabilities`, `compliance`, `teamId`, `teamRole`, `egressPolicy`, `egressPolicySource`, `egressPolicyUpdatedAt`, `egressRefusedProxySecretHosts`, `egressScopedAllowDomains`, `funding`, `stopReason`, `spendCapReachedUsd`, `stoppedMidWork`, `gpuLease`, `directRead`, `resources`, `cpuModel`, `backend`, `runtime`, `end`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -653,7 +829,7 @@ Resumes a stopped sandbox. A sandbox that is already running answers 200 with it
 
 `POST /v1/sandboxes/{id}/rollouts`
 
-Speculative rollouts: branches the RUNNING sandbox into `n` copy-on-write children, sends the same message `parts` to a fresh agent session in every child in parallel, and (optionally) scores each child by running `scorer.command` inside it; exit 0 passes and stdout is parsed as the numeric score. Responds once the children exist; poll `GET /v1/sandboxes/{id}/rollouts/{rolloutId}` for turn results, per-child errors, and the winner. Children are KEPT for the caller to promote or delete: they are first-class sandboxes that live independently of the parent (deleting the parent reaps only the shared branch-base snapshots once the children are gone; a parent with live children refuses delete without `cascade=true`).
+Speculative rollouts: branches the RUNNING sandbox into `n` copy-on-write children, sends the same message `parts` to a fresh agent session in every child in parallel, and (optionally) scores each child by running `scorer.command` inside it — exit 0 passes and stdout is parsed as the numeric score. Responds once the children exist; poll `GET /v1/sandboxes/{id}/rollouts/{rolloutId}` for turn results, per-child errors, and the winner. Children are KEPT for the caller to promote or delete: they are first-class sandboxes that live independently of the parent (deleting the parent reaps only the shared branch-base snapshots once the children are gone; a parent with live children refuses delete without `cascade=true`).
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -663,13 +839,15 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `n` | integer | Yes |  |
-| `parts` | array of object | Yes |  |
+| `n` | integer | Yes | 1 to 8. |
+| `parts` | array of object | Yes | At least 1 items. |
 | `scorer` | object | No |  |
+| `scorer.type` | "none" \| "command" | Yes |  |
+| `scorer.command` | string | No |  |
 
 | Status | Meaning |
 |---|---|
-| 202 | Children materialized; turns running |
+| 202 | Children materialized; turns running. Fields: `rolloutId`, `status`, `children`, `materializeTimeMs`, `turnTimeoutMs`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -681,7 +859,7 @@ Request body (`application/json`):
 
 `GET /v1/sandboxes/{id}/rollouts/{rolloutId}`
 
-Failed or timed-out children appear as result entries with `error` set and no score; partial results are never dropped. `winner` is the child with the highest numeric score (command scorer only).
+Failed or timed-out children appear as result entries with `error` set and no score — partial results are never dropped. `winner` is the child with the highest numeric score (command scorer only).
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -690,7 +868,7 @@ Failed or timed-out children appear as result entries with `error` set and no sc
 
 | Status | Meaning |
 |---|---|
-| 200 | Rollout state |
+| 200 | Rollout state. Fields: `rolloutId`, `status`, `children`, `results`, `winner`, `error`, `materializeTimeMs`, `turnTimeoutMs`, `createdAt`, `updatedAt`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox or rollout not found |
@@ -700,7 +878,7 @@ Failed or timed-out children appear as result entries with `error` set and no sc
 
 `GET /v1/sandboxes/{id}/runtime/{path}`
 
-Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/\{id\}/scoped-token. Needs read access to the sandbox. A GET with Upgrade: websocket to terminals/\{connectionId\}/ws or ssh opens a WebSocket and answers 101; a scoped token can open only the terminal socket. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
+Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/&#123;id&#125;/scoped-token. Needs read access to the sandbox. A GET with Upgrade: websocket to terminals/&#123;connectionId&#125;/ws or ssh opens a WebSocket and answers 101; a scoped token can open only the terminal socket. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -711,7 +889,7 @@ Forwards the request to the sandbox runtime at the same sub-path and relays its 
 |---|---|
 | 101 | WebSocket upgrade accepted (terminal and SSH sub-paths) |
 | 200 | The runtime's response, relayed with its own status, headers and body |
-| 400 | Invalid sandbox ID or sub-path, an execution time limit above the deployment maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
+| 400 | Invalid sandbox ID or sub-path, an execution time limit above the service maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
 | 401 | A WebSocket upgrade needs a signed-in user |
 | 402 | The paying account has recorded debt, or the model credential's budget is spent (INSUFFICIENT_BALANCE) |
 | 403 | The credential or team role cannot use this sandbox, a scoped token cannot use this sub-path, or secret isolation could not be proved |
@@ -720,13 +898,13 @@ Forwards the request to the sandbox runtime at the same sub-path and relays its 
 | 429 | The plan's runtime request rate is reached, or the paying account is below the admission floor (RATE_LIMIT_EXCEEDED, QUOTA_EXCEEDED) |
 | 500 | Internal error |
 | 502 | An agent run's event stream ended without a result (AGENT_RUN_STREAM_INCOMPLETE) |
-| 503 | The sandbox service or the runtime did not answer; retry after Retry-After |
+| 503 | The sandbox controller or the runtime did not answer; retry after Retry-After |
 
 ### Send a HEAD request to the sandbox runtime
 
 `HEAD /v1/sandboxes/{id}/runtime/{path}`
 
-Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/\{id\}/scoped-token. Needs read access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
+Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/&#123;id&#125;/scoped-token. Needs read access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -736,7 +914,7 @@ Forwards the request to the sandbox runtime at the same sub-path and relays its 
 | Status | Meaning |
 |---|---|
 | 200 | The runtime's response, relayed with its own status, headers and body |
-| 400 | Invalid sandbox ID or sub-path, an execution time limit above the deployment maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
+| 400 | Invalid sandbox ID or sub-path, an execution time limit above the service maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
 | 402 | The paying account has recorded debt, or the model credential's budget is spent (INSUFFICIENT_BALANCE) |
 | 403 | The credential or team role cannot use this sandbox, a scoped token cannot use this sub-path, or secret isolation could not be proved |
 | 404 | Sandbox not found or already ended |
@@ -744,25 +922,25 @@ Forwards the request to the sandbox runtime at the same sub-path and relays its 
 | 429 | The plan's runtime request rate is reached, or the paying account is below the admission floor (RATE_LIMIT_EXCEEDED, QUOTA_EXCEEDED) |
 | 500 | Internal error |
 | 502 | An agent run's event stream ended without a result (AGENT_RUN_STREAM_INCOMPLETE) |
-| 503 | The sandbox service or the runtime did not answer; retry after Retry-After |
+| 503 | The sandbox controller or the runtime did not answer; retry after Retry-After |
 
 ### Send a POST request to the sandbox runtime
 
 `POST /v1/sandboxes/{id}/runtime/{path}`
 
-Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/\{id\}/scoped-token. Needs write access to the sandbox. POST agents/run answers when the run finishes, with \{ success: true, data \} or \{ success: false, error \} under the run's status. POST agents/run/stream answers with an event stream. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
+Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/&#123;id&#125;/scoped-token. Needs write access to the sandbox. POST agents/run answers when the run finishes, with &#123; success: true, data &#125; or &#123; success: false, error &#125; under the run's status. POST agents/run/stream answers with an event stream. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `path` | path | Yes | string | Runtime sub-path, such as agents/run or files/tree. It cannot contain .. or start with a slash. |
 
-Request body: `application/json`.
+Request body (`application/json`): object.
 
 | Status | Meaning |
 |---|---|
 | 200 | The runtime's response, relayed with its own status, headers and body |
-| 400 | Invalid sandbox ID or sub-path, an execution time limit above the deployment maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
+| 400 | Invalid sandbox ID or sub-path, an execution time limit above the service maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
 | 402 | The paying account has recorded debt, or the model credential's budget is spent (INSUFFICIENT_BALANCE) |
 | 403 | The credential or team role cannot use this sandbox, a scoped token cannot use this sub-path, or secret isolation could not be proved |
 | 404 | Sandbox not found or already ended |
@@ -770,25 +948,25 @@ Request body: `application/json`.
 | 429 | The plan's runtime request rate is reached, or the paying account is below the admission floor (RATE_LIMIT_EXCEEDED, QUOTA_EXCEEDED) |
 | 500 | Internal error |
 | 502 | An agent run's event stream ended without a result (AGENT_RUN_STREAM_INCOMPLETE) |
-| 503 | The sandbox service or the runtime did not answer; retry after Retry-After |
+| 503 | The sandbox controller or the runtime did not answer; retry after Retry-After |
 
 ### Send a PUT request to the sandbox runtime
 
 `PUT /v1/sandboxes/{id}/runtime/{path}`
 
-Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/\{id\}/scoped-token. Needs write access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
+Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/&#123;id&#125;/scoped-token. Needs write access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `path` | path | Yes | string | Runtime sub-path, such as agents/run or files/tree. It cannot contain .. or start with a slash. |
 
-Request body: `application/json`.
+Request body (`application/json`): object.
 
 | Status | Meaning |
 |---|---|
 | 200 | The runtime's response, relayed with its own status, headers and body |
-| 400 | Invalid sandbox ID or sub-path, an execution time limit above the deployment maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
+| 400 | Invalid sandbox ID or sub-path, an execution time limit above the service maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
 | 402 | The paying account has recorded debt, or the model credential's budget is spent (INSUFFICIENT_BALANCE) |
 | 403 | The credential or team role cannot use this sandbox, a scoped token cannot use this sub-path, or secret isolation could not be proved |
 | 404 | Sandbox not found or already ended |
@@ -796,25 +974,25 @@ Request body: `application/json`.
 | 429 | The plan's runtime request rate is reached, or the paying account is below the admission floor (RATE_LIMIT_EXCEEDED, QUOTA_EXCEEDED) |
 | 500 | Internal error |
 | 502 | An agent run's event stream ended without a result (AGENT_RUN_STREAM_INCOMPLETE) |
-| 503 | The sandbox service or the runtime did not answer; retry after Retry-After |
+| 503 | The sandbox controller or the runtime did not answer; retry after Retry-After |
 
 ### Send a PATCH request to the sandbox runtime
 
 `PATCH /v1/sandboxes/{id}/runtime/{path}`
 
-Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/\{id\}/scoped-token. Needs write access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
+Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/&#123;id&#125;/scoped-token. Needs write access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `path` | path | Yes | string | Runtime sub-path, such as agents/run or files/tree. It cannot contain .. or start with a slash. |
 
-Request body: `application/json`.
+Request body (`application/json`): object.
 
 | Status | Meaning |
 |---|---|
 | 200 | The runtime's response, relayed with its own status, headers and body |
-| 400 | Invalid sandbox ID or sub-path, an execution time limit above the deployment maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
+| 400 | Invalid sandbox ID or sub-path, an execution time limit above the service maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
 | 402 | The paying account has recorded debt, or the model credential's budget is spent (INSUFFICIENT_BALANCE) |
 | 403 | The credential or team role cannot use this sandbox, a scoped token cannot use this sub-path, or secret isolation could not be proved |
 | 404 | Sandbox not found or already ended |
@@ -822,25 +1000,25 @@ Request body: `application/json`.
 | 429 | The plan's runtime request rate is reached, or the paying account is below the admission floor (RATE_LIMIT_EXCEEDED, QUOTA_EXCEEDED) |
 | 500 | Internal error |
 | 502 | An agent run's event stream ended without a result (AGENT_RUN_STREAM_INCOMPLETE) |
-| 503 | The sandbox service or the runtime did not answer; retry after Retry-After |
+| 503 | The sandbox controller or the runtime did not answer; retry after Retry-After |
 
 ### Send a DELETE request to the sandbox runtime
 
 `DELETE /v1/sandboxes/{id}/runtime/{path}`
 
-Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/\{id\}/scoped-token. Needs write access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
+Forwards the request to the sandbox runtime at the same sub-path and relays its status, headers and body. Accepts an account API key or a scoped sandbox token from POST /v1/sandboxes/&#123;id&#125;/scoped-token. Needs write access to the sandbox. A request that starts paid compute, such as an agent run or exec, is refused with 402 or 429 while the paying account has debt or is below the balance floor, and it resumes a suspended sandbox first. Runtime error bodies are returned in the standard error shape.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `path` | path | Yes | string | Runtime sub-path, such as agents/run or files/tree. It cannot contain .. or start with a slash. |
 
-Request body: `application/json`.
+Request body (`application/json`): object.
 
 | Status | Meaning |
 |---|---|
 | 200 | The runtime's response, relayed with its own status, headers and body |
-| 400 | Invalid sandbox ID or sub-path, an execution time limit above the deployment maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
+| 400 | Invalid sandbox ID or sub-path, an execution time limit above the service maximum, or a request the runtime refused (INVALID_REQUEST, EXECUTION_TTL_EXCEEDS_LIMIT) |
 | 402 | The paying account has recorded debt, or the model credential's budget is spent (INSUFFICIENT_BALANCE) |
 | 403 | The credential or team role cannot use this sandbox, a scoped token cannot use this sub-path, or secret isolation could not be proved |
 | 404 | Sandbox not found or already ended |
@@ -848,28 +1026,51 @@ Request body: `application/json`.
 | 429 | The plan's runtime request rate is reached, or the paying account is below the admission floor (RATE_LIMIT_EXCEEDED, QUOTA_EXCEEDED) |
 | 500 | Internal error |
 | 502 | An agent run's event stream ended without a result (AGENT_RUN_STREAM_INCOMPLETE) |
-| 503 | The sandbox service or the runtime did not answer; retry after Retry-After |
+| 503 | The sandbox controller or the runtime did not answer; retry after Retry-After |
 
 ### Mint a scoped consumer-side token for direct sandbox access
 
 `POST /v1/sandboxes/{id}/scoped-token`
 
-Session/project tokens read SessionGateway streams. Runtime tokens grant `session-runtime`: read + workspace + terminal, or `read-only`: sandbox-wide read. Set `access: read-only` on session-runtime for session-bound read alone; the response must echo that restriction. Runtime read includes screenshots; workspace adds file writes and terminal adds its WebSocket. No scope here grants desktop input, /a11y or /mcp: mint computer_use separately at `GET /v1/sandboxes/{id}/mcp?capabilities=computer_use`. Missing-capability 403 responses identify the required capability and its mint route.
+Session/project tokens read SessionGateway streams. Runtime tokens grant `session-runtime`: read + workspace + terminal, or `read-only`: sandbox-wide read. Set `access: read-only` on session-runtime for session-bound read alone, or `access: watch` to observe that session's agent terminal and nothing else; the response must echo that restriction. Runtime read includes screenshots; workspace adds file writes and terminal adds its WebSocket. No scope here grants desktop input, /a11y or /mcp: mint computer_use separately at `GET /v1/sandboxes/{id}/mcp?capabilities=computer_use`. Missing-capability 403 responses identify the required capability and its mint route.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 
-Request body (`application/json`): one of 3 shapes; see the [OpenAPI document](/sandbox-openapi.json).
+Request body (`application/json`), with `scope: "session"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `scope` | "session" | Yes |  |
+| `sessionId` | string | Yes |  |
+| `runtimeSessionId` | string | Yes |  |
+| `ttlMinutes` | integer | No | 1 to 15. |
+
+Request body (`application/json`), with `scope: "session-runtime"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `scope` | "session-runtime" | Yes |  |
+| `sessionId` | string | Yes |  |
+| `access` | "read-only" \| "watch" | No |  |
+| `ttlMinutes` | integer | No | 1 to 15. |
+
+Request body (`application/json`), form 3 of 3:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `scope` | "project" \| "read-only" | Yes |  |
+| `ttlMinutes` | integer | No | 1 to 15. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Scoped token issued |
+| 200 | Scoped token issued. Fields: `token`, `expiresAt`, `runtimeUrl`, `sidecarProxyUrl`, `scope`, `access`. |
 | 400 | Invalid scope or missing sessionId for session scope |
 | 403 | Caller does not own this sandbox |
 | 404 | Sandbox not found |
 | 500 | Internal server error |
-| 502 | Invalid sandbox service response |
+| 502 | Invalid orchestrator response |
 
 ### Create a snapshot of sandbox state
 
@@ -879,49 +1080,19 @@ Request body (`application/json`): one of 3 shapes; see the [OpenAPI document](/
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `wait` | query | No | "true" \| "false" |  |
-| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
+| `waitMs` | query | No | integer or null | With wait=false, milliseconds to hold the initial operation response. Defaults to zero. 0 to 10,000. |
+| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
 
 Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `tags` | array of string | No |  |
-| `idempotencyKey` | string | No | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
+| `idempotencyKey` | string | No | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Snapshot created, or the stored result of an earlier create |
-| 202 | Snapshot accepted; it is captured in the background |
-| 400 | Invalid request |
-| 403 | Driver not allowed |
-| 404 | Sandbox not found |
-| 409 | Snapshot limit reached, or this idempotency key is bound to a different request body |
-| 500 | Snapshot failed |
-| 502 | Upstream snapshot service returned success without a snapshot ID |
-| 503 | Snapshot quota check unavailable |
-
-### Create a snapshot of sandbox state
-
-`POST /v1/sandboxes/{id}/snapshots`
-
-Answers 202 once capture is durably accepted. Poll `operation.statusUrl` until `succeeded` or `failed`; a successful result names the snapshot. Writes made before the request are included. Wait for completion before writing data that must remain outside the snapshot.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `wait` | query | No | "true" \| "false" |  |
-| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
-
-Request body (`application/json`):
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `tags` | array of string | No |  |
-| `idempotencyKey` | string | No | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
-
-| Status | Meaning |
-|---|---|
-| 200 | Snapshot created, or the stored result of an earlier create |
+| 200 | Snapshot created, or the stored result of an earlier create. Fields: `snapshotId`, `createdAt`, `sizeBytes`, `tags`, `remoteSync`, `idempotency`. |
 | 202 | Snapshot accepted; it is captured in the background |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
@@ -943,13 +1114,45 @@ For a deleted sandbox whose final snapshot is retained, its owner gets that snap
 
 | Status | Meaning |
 |---|---|
-| 200 | List of snapshots |
+| 200 | List of snapshots. Fields: `source`, `snapshots`, `deleted`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
 | 500 | Snapshot listing failed |
 | 501 | Snapshot backend unavailable |
 | 503 | Retryable snapshot service failure |
+
+### Create a snapshot of sandbox state
+
+`POST /v1/sandboxes/{id}/snapshots`
+
+The default response is the completed snapshot (200). With wait=false the response is a durable operation (202). An optional waitMs requests a bounded hold on that first response. A terminal operation needs no poll. Otherwise read operation.statusUrl until succeeded or failed. Pre-request writes are included. Wait for completion before writing data that must remain outside the snapshot.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `wait` | query | No | "true" \| "false" |  |
+| `waitMs` | query | No | integer or null | With wait=false, milliseconds to hold the initial operation response. Defaults to zero. 0 to 10,000. |
+| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tags` | array of string | No |  |
+| `idempotencyKey` | string | No | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Snapshot created, or the stored result of an earlier create. Fields: `snapshotId`, `createdAt`, `sizeBytes`, `tags`, `remoteSync`, `idempotency`. |
+| 202 | Snapshot accepted; it is captured in the background |
+| 400 | Invalid request |
+| 403 | Driver not allowed |
+| 404 | Sandbox not found |
+| 409 | Snapshot limit reached, or this idempotency key is bound to a different request body |
+| 500 | Snapshot failed |
+| 502 | Upstream snapshot service returned success without a snapshot ID |
+| 503 | Snapshot quota check unavailable |
 
 ### Get sandbox snapshot restore job status
 
@@ -959,20 +1162,23 @@ For a deleted sandbox whose final snapshot is retained, its owner gets that snap
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `jobId` | path | Yes | string | Restore job ID |
-| `waitMs` | query | No | integer or null | Hold the answer until the job finishes, up to this many milliseconds |
+| `waitMs` | query | No | integer or null | Hold the answer until the job finishes, up to this many milliseconds. 0 to 15,000. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Restore job status |
+| 200 | Restore job status. Fields: `jobId`, `status`, `progress`, `result`, `createdAt`, `completedAt`, `sandbox`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox or job not found |
 | 500 | Failed to fetch restore job status |
 | 501 | Restore job queue unavailable |
+| 503 | Restore source unavailable; retry |
 
 ### Delete a sandbox snapshot
 
 `DELETE /v1/sandboxes/{id}/snapshots/{snapshotId}`
+
+Deletes one snapshot by the id a listing names. A deleted sandbox's owner removes this way any snapshot the account listing (`GET /v1/snapshots?sandboxId=`) shows for it.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -981,7 +1187,7 @@ For a deleted sandbox whose final snapshot is retained, its owner gets that snap
 
 | Status | Meaning |
 |---|---|
-| 200 | Snapshot deleted, or already absent |
+| 200 | Snapshot deleted, or already absent. Fields: `success`, `snapshotId`, `outcome`, `reclaim`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -999,25 +1205,72 @@ Restores the whole workspace from the snapshot. The optional JSON body `{ "paths
 |---|---|---|---|---|
 | `id` | path | Yes | string | Sandbox ID |
 | `snapshotId` | path | Yes | string | Snapshot ID |
-| `waitMs` | query | No | integer or null | Hold the answer until the job finishes, up to this many milliseconds |
-| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
+| `waitMs` | query | No | integer or null | Hold the answer until the job finishes, up to this many milliseconds. 0 to 15,000. |
+| `Idempotency-Key` | header | No | string | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Snapshot restored |
-| 202 | Restore accepted |
+| 200 | Snapshot restored. Fields: `snapshotId`, `createdAt`, `sizeBytes`, `tags`, `remoteSync`, `idempotency`. |
+| 202 | Restore accepted. Fields: `jobId`, `status`, `progress`, `result`, `createdAt`, `completedAt`, `sandbox`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox or snapshot not found |
 | 500 | Restore failed |
 | 501 | Snapshot backend unavailable |
-| 502 | Invalid sandbox service response |
+| 502 | Invalid orchestrator response |
+| 503 | Final capture custody pending or host unavailable; retry |
+
+### Read a sandbox's spend cap
+
+`GET /v1/sandboxes/{id}/spend-cap`
+
+The sandbox's `maxSpendUsd` and what it has spent against it, compute and Router calls together. `maxSpendUsd` is null for a sandbox without a cap. `remainingUsd` is 0 once the cap cannot cover the sandbox's next charge, even if part of the cap is unspent.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+
+| Status | Meaning |
+|---|---|
+| 200 | The sandbox's spend cap and its spend. Fields: `sandboxId`, `maxSpendUsd`, `spentUsd`, `heldUsd`, `remainingUsd`, `runAuthority`. |
+| 400 | Invalid cap |
+| 402 | The key cannot fund the cap |
+| 403 | Owner or team admin required |
+| 404 | Sandbox not found |
+| 409 | The sandbox is running, or the cap is below what it has spent |
+| 503 | Platform did not answer |
+
+### Set a stopped sandbox's spend cap
+
+`PUT /v1/sandboxes/{id}/spend-cap`
+
+Set the most the sandbox may spend over its life. The sandbox must be stopped; its next resume runs under the new cap. A sandbox stopped at its cap resumes after the cap is raised. Spend before a first cap does not count against it.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `maxSpendUsd` | number | Yes | At most 1,000,000. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The sandbox's spend cap and its spend. Fields: `sandboxId`, `maxSpendUsd`, `spentUsd`, `heldUsd`, `remainingUsd`, `runAuthority`. |
+| 400 | Invalid cap |
+| 402 | The key cannot fund the cap |
+| 403 | Owner or team admin required |
+| 404 | Sandbox not found |
+| 409 | The sandbox is running, or the cap is below what it has spent |
+| 503 | Platform did not answer |
 
 ### Stop a sandbox (keeps state)
 
 `POST /v1/sandboxes/{id}/stop`
 
-Answers once the sandbox is stopped and its final workspace generation is durable. With `wait=false` it may instead answer 202 as soon as the stop is durably accepted: poll `operation.statusUrl` (or `Location`) until the operation is `succeeded` or `failed`. Billing runs until the runtime is actually stopped, and a resume issued meanwhile waits for the stop. A 200 to a `wait=false` request means the stop already finished synchronously. A synchronous stop accepts `{ "retain": { "paths": ["relative/path"] } }` to export its exact remotely confirmed stopped workspace before answering.
+Answers once the sandbox is stopped and its final workspace generation is durable. With `wait=false` it may instead answer 202 as soon as the stop is durably accepted: poll `operation.statusUrl` (or `Location`) until the operation is `succeeded` or `failed`. Billing runs until the runtime is actually stopped, and a resume issued meanwhile waits for the stop. A 200 to a `wait=false` request means the stop already finished synchronously. A stop accepts `{ "retain": { "paths": ["relative/path"] } }` to export its exact remotely confirmed stopped workspace before answering. With `wait=false` such a held stop may answer 202: its operation stops the sandbox and exports, and every later lifecycle call on the sandbox waits for it. Once `succeeded`, `result.sandbox` is the body the synchronous held stop answers 200 with, `retainedPublication` included. Once `failed`, `error.code` is the synchronous answer's: `RETAINED_EXPORT_REFUSED` with `reason` and `workspaceSnapshot` (stopped; send a narrower held stop), or `EXPIRED` (no controller started it in time and nothing ran; send it again). A held stop whose refusal is known at once answers that 409 instead of 202, as without `wait=false`.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -1026,12 +1279,12 @@ Answers once the sandbox is stopped and its final workspace generation is durabl
 
 | Status | Meaning |
 |---|---|
-| 200 | Sandbox stopped |
-| 202 | Stop accepted; it finishes in the background |
+| 200 | Sandbox stopped. Fields: `proxySecretReceipt`, `credentialRenewalRefused`, `retainedPublication`, `id`, `name`, `workspace`, `filesystemIncarnationId`, `filesystemIncarnationProvenance`, `filesystemIncarnationReadiness`, `status`, `connection`, `metadata`, `captureProof`, `createdAt`, `region`, `startedAt`, `currentRunStartedAt`, `lastActivityAt`, `expiresAt`, `idleTimeoutSeconds`, `lifetime`, `ownerWork`, `stoppedRuntime`, `lifecycleState`, `generation`, `suspendedAt`, `error`, `capabilities`, `compliance`, `teamId`, `teamRole`, `egressPolicy`, `egressPolicySource`, `egressPolicyUpdatedAt`, `egressRefusedProxySecretHosts`, `egressScopedAllowDomains`, `funding`, `stopReason`, `spendCapReachedUsd`, `stoppedMidWork`, `gpuLease`, `directRead`, `resources`, `cpuModel`, `backend`, `runtime`, `end`. |
+| 202 | Stop accepted; it finishes in the background. Fields: `operation`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
-| 409 | Refused with a typed end: SUSPEND_REQUIRES_MANAGED_HOME, RUNTIME_GONE, FINAL_SUSPEND_UNCONFIRMED or RUN_SESSION_CAPTURE_PENDING; `retryable: false` answers every repeat the same |
+| 409 | Refused with a typed end: SUSPEND_REQUIRES_MANAGED_HOME, RUNTIME_GONE, FINAL_SUSPEND_UNCONFIRMED, RUN_SESSION_CAPTURE_PENDING or RETAINED_EXPORT_REFUSED; `retryable: false` answers every repeat the same. RETAINED_EXPORT_REFUSED names the refusal as `reason`. With `workspaceSnapshot` the sandbox stopped and that snapshot holds its workspace; with `stopping: true` the export was refused before the stop (`measured` over `bound`, read from `source`) and the sandbox finishes stopping in the background |
 | 500 | Internal server error |
 | 503 | Sandbox billing state is temporarily unavailable |
 
@@ -1046,7 +1299,7 @@ Answers once the sandbox is stopped and its final workspace generation is durabl
 
 | Status | Meaning |
 |---|---|
-| 200 | Sandbox trace export |
+| 200 | Sandbox trace export. Fields: `trace`, `intelligence`. |
 | 400 | Invalid request |
 | 403 | Driver not allowed |
 | 404 | Sandbox not found |
@@ -1065,337 +1318,295 @@ Request body (`application/json`):
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `kind` | "checkpoint" \| "fork" | Yes |  |
-| `idempotencyKey` | string | Yes | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. |
+| `idempotencyKey` | string | Yes | Opt-in retry identity. A retry with this key and the same body replays the stored result instead of running a second operation. At most 255 characters. |
 | `request` | object | No |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Operation lookup outcome |
+| 200 | Operation lookup outcome. Fields: `outcome`, `kind`, `state`, `requestDigest`, `existingRequestDigest`, `result`, `failure`, `reason`. |
 | 400 | Invalid request |
+
+### List the named workspaces available to this caller
+
+`GET /v1/sandboxes/{id}/workspaces`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+
+| Status | Meaning |
+|---|---|
+| 200 | Visible workspaces. Fields: `workspaces`. |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 503 | Workspace storage unavailable |
+
+### Read a workspace and the caller’s current access
+
+`GET /v1/sandboxes/{id}/workspaces/{name}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `name` | path | Yes | string | At most 63 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Named workspace. Fields: `id`, `name`, `access`. |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 503 | Workspace storage unavailable |
+
+### Ensure a named workspace exists
+
+`PUT /v1/sandboxes/{id}/workspaces/{name}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `name` | path | Yes | string | At most 63 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Ready workspace, including its stable ID. Fields: `id`, `name`, `access`. |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 503 | Workspace storage unavailable |
+
+### Download one file from a named workspace
+
+`GET /v1/sandboxes/{id}/workspaces/{name}/file`
+
+Read up to 10485760 bytes. Shared downloads check access during transfer.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `name` | path | Yes | string | At most 63 characters. |
+| `path` | query | Yes | string | At most 4,096 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | File contents |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 413 | File exceeds the download limit |
+| 503 | Workspace storage unavailable |
+
+### Write one file in a named workspace
+
+`PUT /v1/sandboxes/{id}/workspaces/{name}/file`
+
+Send up to 5242880 raw bytes. Write access is checked after the upload completes.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `name` | path | Yes | string | At most 63 characters. |
+| `path` | query | Yes | string | At most 4,096 characters. |
+
+Request body (`application/octet-stream`): string.
+
+| Status | Meaning |
+|---|---|
+| 200 | Bytes written. Fields: `sizeBytes`. |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 413 | Upload exceeds the file limit |
+| 415 | Expected application/octet-stream |
+| 501 | This runtime cannot accept shared writes |
+| 503 | Workspace storage unavailable |
+
+### List owner-managed workspace grants
+
+`GET /v1/sandboxes/{id}/workspaces/{name}/grants`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `name` | path | Yes | string | At most 63 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Explicit grants. Fields: `grants`. |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 503 | Workspace storage unavailable |
+
+### Grant a principal read or write access to a workspace
+
+`PUT /v1/sandboxes/{id}/workspaces/{name}/grants/{kind}/{principalId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `name` | path | Yes | string | At most 63 characters. |
+| `kind` | path | Yes | "user" \| "team" \| "agent" |  |
+| `principalId` | path | Yes | string | At most 255 characters. |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `access` | "read" \| "write" | Yes |  |
+
+| Status | Meaning |
+|---|---|
+| 204 | Grant applied |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 503 | Workspace storage unavailable |
+
+### Revoke a principal’s workspace grant
+
+`DELETE /v1/sandboxes/{id}/workspaces/{name}/grants/{kind}/{principalId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `name` | path | Yes | string | At most 63 characters. |
+| `kind` | path | Yes | "user" \| "team" \| "agent" |  |
+| `principalId` | path | Yes | string | At most 255 characters. |
+
+| Status | Meaning |
+|---|---|
+| 204 | Grant absent |
+| 400 | Invalid request |
+| 401 | Missing or invalid credential |
+| 403 | The authenticated principal or credential lacks permission |
+| 404 | Workspace or file unavailable to this caller |
+| 503 | Workspace storage unavailable |
 
 ### List sandbox shape presets and the caller's ceiling
 
 `GET /v1/shapes`
 
-Returns the named sandbox sizes, which one is the platform's default, and the largest shape this account can be granted on this deployment. Presets are the platform's numbers and are not clamped per account: a preset above `ceiling` (the default `small` on a plan whose ceiling sits below it) is granted clamped to the ceiling when the create names no size or marks the size advisory, and refused with RESOURCES_EXCEED_LIMIT when the create names that preset's numbers explicitly. `default` names the platform's default preset: a create that sends no `resources` receives that preset's CPU and memory, but its disk is currently held at 2 GiB (the host warm-seed quota) rather than the preset's, so name `resources.diskGB` when you need more.
+Returns the named sandbox sizes, which one is the platform's default, and the largest shape this account can be granted on this service. Presets are the platform's numbers and are not clamped per account: a preset above `ceiling` (the default `small` on a plan whose ceiling sits below it) is granted clamped to the ceiling when the create names no size or marks the size advisory, and refused with RESOURCES_EXCEED_LIMIT when the create names that preset's numbers explicitly. `default` names the CPU and memory preset. `defaultResources` gives the actual account-specific CPU, memory and workspace disk grant when a create omits all dimensions. Request `resources.diskGB` to choose a workspace quota explicitly. `models` lists the models this account's sandboxes may run on Tangle credit, `null` for every model.
 
 | Status | Meaning |
 |---|---|
-| 200 | Shapes retrieved successfully |
+| 200 | Shapes retrieved successfully. Fields: `presets`, `default`, `defaultResources`, `ceiling`, `models`. |
 | 500 | Internal error |
 
-## GPU
+### List the snapshots you own
 
-| Route | Does |
-|---|---|
-| `GET /v1/sandboxes/{id}/gpu/leases` | List GPU leases |
-| `POST /v1/sandboxes/{id}/gpu/leases` | Attach a GPU lease |
-| `PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}` | Renew a GPU lease |
-| `DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}` | Detach a GPU lease |
-| `GET /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a GET request to a GPU lease endpoint |
-| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a POST request to a GPU lease endpoint |
-| `PUT /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a PUT request to a GPU lease endpoint |
-| `PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a PATCH request to a GPU lease endpoint |
-| `DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a DELETE request to a GPU lease endpoint |
-| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/exec` | Run a command on a GPU lease |
-| `GET /v1/sandboxes/{id}/gpu/providers` | List GPU providers |
+`GET /v1/snapshots`
 
-### List GPU leases
-
-`GET /v1/sandboxes/{id}/gpu/leases`
-
-Needs read access to the sandbox. Each lease's endpointUrl is its serving URL on this API. A destroyed lease in the list has its final charge recorded once.
+Your snapshots across your sandboxes, including your most recently deleted sandboxes until their snapshots are removed; `sandboxId` lists one sandbox, an older deleted one included. Platform captures (periodic, stop and final), not counted toward your limit, only with `includePlatform=true`; else `excluded.platform` counts them.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
+| `includePlatform` | query | No | "true" \| "false" |  |
+| `sandboxId` | query | No | string | At most 128 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | GPU leases |
-| 400 | The sandbox's driver cannot be routed |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 500 | The leases could not be listed (GPU_LEASE_LIST_FAILED) |
-| 503 | The lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
+| 200 | Your snapshots. Fields: `snapshots`, `complete`, `olderNotListed`, `retryable`, `excluded`. |
+| 403 | Credential cannot list account snapshots |
+| 503 | No region answered |
 
-### Attach a GPU lease
+### List your share links
 
-`POST /v1/sandboxes/{id}/gpu/leases`
-
-Needs admin access to the sandbox and a paid seat or funded balance. The plan's accelerator limit applies per sandbox. maxSpendUsd and maxLifetimeSeconds end the lease when reached.
+`GET /v1/watch-links`
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
+| `sandboxId` | query | No | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Your share links, newest first. Fields: `links`. |
+
+### Create a watch-only share link for an agent's terminal
+
+`POST /v1/watch-links`
+
+Anyone holding the returned URL can watch the named agent session's terminal live in a browser, read-only: no typing, no files, no new shell. The link lasts `expiresInSeconds` (default one day, at most seven) or until revoked. The URL is returned once.
 
 Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `provider` | string | No |  |
-| `image` | string | No |  |
-| `env` | object | No |  |
-| `diskGb` | integer | No |  |
-| `volumeGb` | integer | No |  |
-| `volumeMountPath` | string | No |  |
-| `region` | string | No |  |
-| `manifest` | object | No |  |
-| `command` | array of string | No |  |
-| `ports` | array of integer | No |  |
-| `endpoint` | object | No |  |
-| `allowSpot` | boolean | No |  |
-| `maxHourlyUsd` | number | No |  |
-| `weights` | object | No |  |
-| `arms` | array of object | No |  |
-| `maxSpendUsd` | number | Yes |  |
-| `maxLifetimeSeconds` | integer | Yes |  |
-| `idleTimeoutSeconds` | integer | No |  |
-| `accelerator` | object | Yes |  |
+| `sandboxId` | string | Yes | At most 200 characters. |
+| `sessionId` | string | Yes | At most 200 characters. |
+| `incarnationId` | string | Yes |  |
+| `agent` | string | No | At most 120 characters. |
+| `prompt` | string | No | At most 4,000 characters. |
+| `expiresInSeconds` | integer | No | 60 to 604,800. |
 
 | Status | Meaning |
 |---|---|
-| 201 | GPU lease attached |
-| 400 | Invalid request, the plan's accelerator limit or the spend cap refused it, or the sandbox's driver cannot be routed (INVALID_REQUEST, ACCELERATOR_LIMIT_EXCEEDED, GPU_SPEND_CAP_EXCEEDED) |
-| 402 | The account has no paid seat or funded balance (PAYMENT_REQUIRED, INSUFFICIENT_BALANCE) |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease is not ready |
-| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
+| 201 | Share link created. Fields: `id`, `sandboxId`, `sessionId`, `incarnationId`, `agent`, `prompt`, `createdAt`, `expiresAt`, `revokedAt`, `state`, `url`. |
+| 403 | Only the sandbox owner can share it |
+| 404 | Sandbox not found |
+| 409 | Too many live links on this sandbox |
+| 502 | The sandbox could not issue a watch grant |
 
-### Renew a GPU lease
+### Revoke a share link
 
-`PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}`
+`DELETE /v1/watch-links/{id}`
 
-Sets a new lifetime or spend cap. Send at least one of maxLifetimeSeconds and maxSpendUsd. Needs admin access to the sandbox and a paid seat or funded balance.
+The link stops working at once. A viewer already watching loses the stream within 2 minutes, when its watch grant ends; the watch page closes sooner, on its next check.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
-
-Request body (`application/json`):
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `maxSpendUsd` | number | No |  |
-| `maxLifetimeSeconds` | integer | No |  |
+| `id` | path | Yes | string | At most 64 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | GPU lease renewed |
-| 400 | Invalid request, or the spend cap refused it (INVALID_REQUEST, GPU_SPEND_CAP_EXCEEDED) |
-| 402 | The account has no paid seat or funded balance (PAYMENT_REQUIRED, INSUFFICIENT_BALANCE) |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease is not ready |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
+| 200 | Share link revoked. Fields: `id`, `sandboxId`, `sessionId`, `incarnationId`, `agent`, `prompt`, `createdAt`, `expiresAt`, `revokedAt`, `state`. |
+| 404 | Share link not found |
 
-### Detach a GPU lease
+### Read a share link (public)
 
-`DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}`
-
-Needs write access to the sandbox. Destroys the lease and records its final charge. The response carries the lease's billing summary.
+`GET /v1/watch/{secret}`
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
+| `secret` | path | Yes | string |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | GPU lease detached |
-| 400 | The sandbox's driver cannot be routed |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease is not ready |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
+| 200 | The link is live. Fields: `state`, `sandboxId`, `sessionId`, `incarnationId`, `agent`, `prompt`, `expiresAt`. |
+| 404 | No such link |
+| 410 | The link expired or was revoked |
 
-### Send a GET request to a GPU lease endpoint
+### Mint a short watch grant from a share link (public)
 
-`GET /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
+`POST /v1/watch/{secret}/grant`
 
-Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
+The grant lasts 2 minutes and opens only the link's terminal stream, as an observer. Mint again to keep watching.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
-| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
+| `secret` | path | Yes | string |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | The serving endpoint's response, relayed with its own status, headers and body |
-| 400 | The path leaves the serving endpoint |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease has no serving endpoint, or its credential is unavailable |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
+| 200 | Watch grant. Fields: `token`, `expiresAt`, `terminalUrl`, `sessionId`, `incarnationId`. |
+| 404 | No such link |
+| 410 | The link expired or was revoked |
+| 502 | The sandbox could not issue a watch grant |
 
-### Send a POST request to a GPU lease endpoint
-
-`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
-
-Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
-| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
-
-Request body: `application/json`.
-
-| Status | Meaning |
-|---|---|
-| 200 | The serving endpoint's response, relayed with its own status, headers and body |
-| 400 | The path leaves the serving endpoint |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease has no serving endpoint, or its credential is unavailable |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
-
-### Send a PUT request to a GPU lease endpoint
-
-`PUT /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
-
-Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
-| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
-
-Request body: `application/json`.
-
-| Status | Meaning |
-|---|---|
-| 200 | The serving endpoint's response, relayed with its own status, headers and body |
-| 400 | The path leaves the serving endpoint |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease has no serving endpoint, or its credential is unavailable |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
-
-### Send a PATCH request to a GPU lease endpoint
-
-`PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
-
-Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
-| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
-
-Request body: `application/json`.
-
-| Status | Meaning |
-|---|---|
-| 200 | The serving endpoint's response, relayed with its own status, headers and body |
-| 400 | The path leaves the serving endpoint |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease has no serving endpoint, or its credential is unavailable |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
-
-### Send a DELETE request to a GPU lease endpoint
-
-`DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
-
-Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
-| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
-
-Request body: `application/json`.
-
-| Status | Meaning |
-|---|---|
-| 200 | The serving endpoint's response, relayed with its own status, headers and body |
-| 400 | The path leaves the serving endpoint |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease has no serving endpoint, or its credential is unavailable |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
-
-### Run a command on a GPU lease
-
-`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/exec`
-
-Needs write access to the sandbox. Runs the command on the lease's accelerator host and answers when it exits. The call is recorded as a sandbox exec access event.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `leaseId` | path | Yes | string | GPU lease ID |
-
-Request body (`application/json`):
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `command` | string | Yes |  |
-| `timeoutMs` | integer | No |  |
-| `env` | object | No |  |
-| `cwd` | string | No |  |
-
-| Status | Meaning |
-|---|---|
-| 200 | Command result |
-| 400 | Invalid request (INVALID_REQUEST), or the sandbox's driver cannot be routed |
-| 402 | The account that pays for the sandbox has recorded debt (INSUFFICIENT_BALANCE) |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 404 | Sandbox or lease not found |
-| 409 | The lease is not ready |
-| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
-| 500 | GPU lease operation failed |
-| 502 | The GPU provider failed (GPU_PROVIDER_ERROR) |
-| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and the variables it needs), the provider or the lease store is unavailable, or the sandbox service did not answer; retry after Retry-After |
-
-### List GPU providers
-
-`GET /v1/sandboxes/{id}/gpu/providers`
-
-Needs read access to the sandbox. Checks each provider's credential with a fresh read-only call. Send acceleratorKind to also get each provider's hourly price for that GPU.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `id` | path | Yes | string | Sandbox ID |
-| `acceleratorKind` | query | No | string |  |
-| `acceleratorCount` | query | No | number |  |
-| `acceleratorVramGb` | query | No | number |  |
-
-| Status | Meaning |
-|---|---|
-| 200 | GPU provider health |
-| 400 | Invalid query (INVALID_REQUEST), or the sandbox's driver cannot be routed |
-| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
-| 503 | Provider discovery is unavailable (GPU_PROVIDER_UNAVAILABLE), or the sandbox service did not answer; retry after Retry-After |
+{/* /generated:rest */}
 
 ## Next steps
 
+- [GPU routes](/sandbox/api-reference/gpu): rent a GPU next to a sandbox.
 - [In-sandbox runtime routes](/sandbox/api-reference/runtime): commands, files and terminals inside a sandbox.
 - [Sessions and backends](/sandbox/api-reference/sessions): coding-agent sessions and the agents you can run.
 - [Create, stop and delete](/sandbox/lifecycle): the same operations from the SDKs and CLI.

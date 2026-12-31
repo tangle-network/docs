@@ -116,6 +116,8 @@ const flagNames = (flags) => flags.split(/[\s,|]+/).filter((x) => x.startsWith('
 const shellWords = (s) => [...s.matchAll(/(?:"(?:[^"\\]|\\.)*"|'[^']*'|\\.|[^\s"'])+/g)].map((m) => m[0]);
 const BEFORE = new Set(['npx', '-y', '--yes', 'sudo', 'time', '$', 'exec', '!', 'if', 'then', 'do']);
 
+const oneOf = (names) => (names.length ? `one of ${[...new Set(names)].sort().join(', ')}` : 'it without options');
+
 function checkLine(line, tree) {
   const w = shellWords(line);
   const at = w.findIndex((x) => x === 'tangle' || /^@tangle-network\/sandbox-cli(@|$)/.test(x));
@@ -134,15 +136,15 @@ function checkLine(line, tree) {
     if (!next) break;
     command = next;
   }
-  if (RETIRED.some((r) => `${command.path} ${w[i] ?? ''} `.startsWith(`${r} `))) return `\`${command.path} ${w[i] ?? ''}\` belongs to a retired product`;
-  if (command.group && !command.runs && w[i] && /^[a-z][\w-]*$/.test(w[i])) return `\`${command.path} ${w[i]}\` is not a command`;
+  if (RETIRED.some((r) => `${command.path} ${w[i] ?? ''} `.startsWith(`${r} `))) return `\`${command.path} ${w[i] ?? ''}\` belongs to a retired product; delete the line and what the text says about it`;
+  if (command.group && !command.runs && w[i] && /^[a-z][\w-]*$/.test(w[i])) return `\`${command.path} ${w[i]}\` is not a command; use ${oneOf([...tree.keys()].filter((p) => p.startsWith(`${command.path} `) && p.split(' ').length === command.path.split(' ').length + 1).map((p) => p.split(' ').at(-1)))}, or delete the line`;
   if (command.anyOption) return null;
   for (; i < w.length; i += 1) {
     const x = w[i];
     if (x === '--' || x.startsWith('#') || /^(\|\|?|&&?|;|[0-9]?[<>].*)$/.test(x)) break;
     if (!/^--?[a-z]/i.test(x)) continue;
     const f = flag(x);
-    if (!f.known) return `\`${command.path}\` has no option \`${f.name}\``;
+    if (!f.known) return `\`${command.path}\` has no option \`${f.name}\`; use ${oneOf(command.accepted.flatMap(flagNames).filter((n) => n.startsWith('--')))}, or remove it`;
     if (f.takesValue) i += 1;
     if (/;$/.test(x)) break;
   }

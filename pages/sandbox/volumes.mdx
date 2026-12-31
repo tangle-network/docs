@@ -1,0 +1,232 @@
+---
+title: Volumes
+description: Storage that belongs to your account and outlives every sandbox. Download a dataset once and read it in each later run.
+---
+
+import { Tabs } from "nextra/components";
+
+# Volumes: files that outlive the sandbox
+
+A sandbox's files go when you delete it. A volume is storage that belongs to your account: mount it in one sandbox, delete that sandbox, and mount it in the next. Use one for a dataset, a model or a build cache that every run needs and none should download again.
+
+To keep a sandbox's own files, you may not need a volume: they [survive a stop](/sandbox/concepts#what-survives-a-stop). To copy a sandbox into many, use a [snapshot](/sandbox/snapshots).
+
+## Before you start
+
+- **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`. The [quickstart](/sandbox/quickstart) covers it.
+- **Cost:** you pay for [compute by the second](/sandbox/cost), and each sandbox below can spend at most 10 US cents. A volume that you keep is charged too: see `volumeStorage` on the [rate card](https://sandbox.tangle.tools/v1/pricing/sandboxes).
+- **What stays:** the volume `datasets`, until you [delete it](#delete-a-volume). The sandboxes are deleted at the end of each run.
+
+## Download a dataset once
+
+The program finds the volume or creates it, mounts it at `/mnt/data` and counts the rows of a small public dataset. It downloads the file only when the volume doesn't have it. Run it twice.
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+Save as `dataset.mts` and run `npx tsx dataset.mts`.
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts filename="dataset.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const volume =
+  (await client.volumes.get("datasets")) ??
+  (await client.volumes.create({ name: "datasets", sizeBytes: 1024 ** 3 })); // at most 1 GiB
+
+const box = await client.create({
+  volumes: [{ volumeId: volume.id, mountPath: "/mnt/data" }],
+  maxSpendUsd: 0.1,
+});
+try {
+  const count = await box.exec(`
+if [ -f /mnt/data/penguins.csv ]; then echo "already there"; else
+  curl -fsSL https://raw.githubusercontent.com/mwaskom/seaborn-data/master/penguins.csv -o /mnt/data/part &&
+  mv /mnt/data/part /mnt/data/penguins.csv && echo "downloaded"
+fi
+tail -n +2 /mnt/data/penguins.csv | wc -l
+`);
+  console.log(count.stdout.trim());
+} finally {
+  // Saves the volume and frees it for the next sandbox.
+  await box.delete({ until: "removed" });
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `dataset.py` and run `python3 dataset.py`.
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```python filename="dataset.py"
+from tangle_sandbox import Sandbox, SandboxVolumeMount
+
+COUNT = """
+if [ -f /mnt/data/penguins.csv ]; then echo "already there"; else
+  curl -fsSL https://raw.githubusercontent.com/mwaskom/seaborn-data/master/penguins.csv -o /mnt/data/part &&
+  mv /mnt/data/part /mnt/data/penguins.csv && echo "downloaded"
+fi
+tail -n +2 /mnt/data/penguins.csv | wc -l
+"""
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    volume = client.volumes.get("datasets")
+    if volume is None:
+        volume = client.volumes.create(name="datasets", size_bytes=2**30)  # at most 1 GiB
+
+    box = client.create(
+        volumes=[SandboxVolumeMount(volume_id=volume.id, mount_path="/mnt/data")],
+        max_spend_usd=0.1,
+    )
+    try:
+        print(box.exec(COUNT).stdout.strip())
+    finally:
+        # Saves the volume and frees it for the next sandbox.
+        box.delete(until="removed")
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+The CLI mounts volumes but has no command that creates one. Create it once over HTTP, with a key of the account you are signed in to:
+
+{/* sandbox-proof: skip New example, checked against the published API description and not yet run */}
+
+```bash
+curl -sS --fail-with-body https://sandbox.tangle.tools/v1/volumes \
+  -H "Authorization: Bearer $TANGLE_API_KEY" -H "Content-Type: application/json" \
+  -d '{"name": "datasets", "sizeBytes": 1073741824}'
+```
+
+Save as `dataset.sh` and run `bash dataset.sh`.
+
+{/* sandbox-proof: skip New example, checked against the published CLI and not yet run */}
+
+```bash filename="dataset.sh"
+box=$(tangle sandbox create --personal --max-spend-usd 0.1 \
+  --mount-volume datasets:/mnt/data --json | jq -er .id)
+tangle exec "$box" -- '
+if [ -f /mnt/data/penguins.csv ]; then echo "already there"; else
+  curl -fsSL https://raw.githubusercontent.com/mwaskom/seaborn-data/master/penguins.csv -o /mnt/data/part &&
+  mv /mnt/data/part /mnt/data/penguins.csv && echo "downloaded"
+fi
+tail -n +2 /mnt/data/penguins.csv | wc -l
+'
+# Saves the volume and frees it for the next sandbox.
+tangle sandbox delete "$box" --force --until removed
+```
+
+`--personal` matters when a [team](/sandbox/teams) is active, because volumes work in personal sandboxes only. The id is read with [`jq`](https://jqlang.org).
+
+</Tabs.Tab>
+</Tabs>
+
+The first run prints something like:
+
+{/* sandbox-proof: skip Shape of the output */}
+
+```text
+downloaded
+344
+```
+
+The second run has a new sandbox, and finds the file:
+
+{/* sandbox-proof: skip Shape of the output */}
+
+```text
+already there
+344
+```
+
+The download gets its final name only when it is complete, so a run that breaks off halfway never leaves half a file for the next one.
+
+## Rules
+
+| Rule | Detail |
+|---|---|
+| One sandbox at a time | The sandbox holds the volume until it is deleted. Stopping it isn't enough. `attachedSandboxId` names the holder, or is `null`. |
+| New sandboxes only | You mount a volume when you create the sandbox, not later. |
+| Docker only | Leave `runtime` out, or set `docker`. |
+| Personal sandboxes only | Not with a [team](/sandbox/teams), a snapshot, your own storage or an ephemeral sandbox. |
+| Where it can go | A folder under `/mnt` or `/data`. Folders of two volumes can't be the same or lie inside each other. |
+| Size | 10 GiB at most, and 10 GiB when you leave the size out. |
+| How many | 5 per account. |
+| Name | 1 to 63 letters, digits, `.`, `_` or `-`. It starts with a letter or digit, and not with `vol_`. |
+
+For many sandboxes that need the same files at the same time, put the files in an [image](/sandbox/templates-gallery) or start the sandboxes from one [snapshot](/sandbox/snapshots).
+
+## When something is refused
+
+| Error code | What happened | What to do |
+|---|---|---|
+| `VOLUME_ATTACHED` | Another sandbox still holds the volume. | Delete that sandbox, then try again. |
+| `VOLUME_OVER_SIZE` | The volume holds more than its size, so the sandbox was not deleted. | Remove files from it, then delete the sandbox again. |
+| `VOLUME_SAVE_FAILED` | The volume couldn't be saved, so the sandbox was not deleted. | Delete the sandbox again. |
+| `VOLUME_LIMIT_REACHED` | Your account has all the volumes it may have. | Delete one you no longer need. |
+| `VOLUME_EXISTS` | You already have a volume with this name. | Use it, or choose another name. |
+
+## See what you have
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the client from the preceding example */}
+
+```ts
+for (const v of await client.volumes.list()) {
+  console.log(v.name, v.storedBytes, "of", v.sizeBytes, v.attachedSandboxId ?? "free");
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the client from the preceding example */}
+
+```python
+for v in client.volumes.list():
+    print(v.name, v.stored_bytes, "of", v.size_bytes, v.attached_sandbox_id or "free")
+```
+
+</Tabs.Tab>
+</Tabs>
+
+`storedBytes` is the size when it was last measured.
+
+## Delete a volume
+
+This erases its files. Delete the sandbox that holds it first.
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Deletes the volume of the preceding example */}
+
+```ts
+await client.volumes.delete("datasets");
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Deletes the volume of the preceding example */}
+
+```python
+client.volumes.delete("datasets")
+```
+
+</Tabs.Tab>
+</Tabs>
+
+Over HTTP, it is `DELETE /v1/volumes/datasets`.
+
+## Next
+
+- [Files](/sandbox/files): read and write files in a running sandbox.
+- [Snapshots and forks](/sandbox/snapshots): copy a whole workspace.
+- [Pricing and spend](/sandbox/cost)

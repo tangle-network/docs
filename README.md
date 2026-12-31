@@ -12,6 +12,12 @@ The pages are written in [MDX](https://mdxjs.com/), a version of [Markdown](http
 | public     | Images, redirects and other files served as they are.                                      |
 | pages      | Dedicated directory for documentation content.                                             |
 
+### Rebuild after a package is published
+
+The CLI, REST and error references and the limits page are made from the published packages on every build. Nothing starts a build when a package is published. To take a new version, open the project `tangle-docs` in Netlify, then **Deploys** > **Trigger deploy** > **Deploy project**; merging any pull request into `main` does the same.
+
+If a page still names a command, option or code that the new version dropped, the build stops and the site online stays as it was. The end of the build log lists each file and line and what to do.
+
 ### Updating or Adding Content
 
 Merge `origin/main` before qualification. For content-only changes, check changed links, examples, and formatting. For affected rendering or integration paths, retain the former build through the canonical local gate:
