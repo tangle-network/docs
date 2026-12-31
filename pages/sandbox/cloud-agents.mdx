@@ -1,126 +1,74 @@
 ---
 title: Run a coding agent in a sandbox
-description: Start Claude Code, Codex, OpenCode or another coding agent on a repository in its own sandbox, check its work, and read what the turn cost.
+description: Give Claude Code, Codex, OpenCode or another coding agent a task in its own sandbox, choose the agent and model, and choose who pays for the model.
 ---
 
 import { Tabs } from 'nextra/components'
 
 # Run a coding agent in a sandbox
 
-Each sandbox can run a coding agent such as Claude Code, Codex, OpenCode or Pi
-against a repository. The agent gets a Linux machine with a shell, git and
-package managers. You send it a task from the SDK, the CLI or HTTP, check its
-work yourself, and delete the sandbox when you are done.
+A coding agent such as Claude Code or Codex works best with a computer of its own: a shell, git and a copy of your code. A sandbox is that computer. You give the agent a task, it reads and runs what it needs, and nothing it does touches your machine.
 
-## Fix a failing test
+Two common jobs have a page of their own: [run an agent until your tests pass](/sandbox/loop) and [turn its change into a pull request](/sandbox/pull-requests).
 
-<Tabs items={["TypeScript", "Python", "CLI"]}>
+## Give an agent a task
+
+Here Claude Code reads a repository it has never seen and says where a new teammate should start. The sandbox can spend $1 at most, machine and model calls together, and is deleted at the end.
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: owed model The agent must repair the repository so its tests pass; the synthetic echo model cannot */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```ts
-import { writeFile } from "node:fs/promises";
+```ts filename="ask.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
-  backend: { type: "claude-code" },
-  maxSpendUsd: 1, // machine and model calls together
-  idleTimeoutSeconds: 600,
-  deleteAfterStoppedSeconds: 86_400, // one day, if this program can't save the change
+  backend: { type: "claude-code" }, // or "codex", "opencode", "pi"
+  maxSpendUsd: 1,
 });
-let saved = false;
 try {
-  const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
-  const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
-  if (!run.success) console.error("The agent stopped early:", run.error);
-
-  const tests = await box.exec("npm test");
-  console.log(tests.exitCode === 0 ? "tests pass" : "tests still fail");
-
-  // The whole change, with new files and anything the agent committed.
-  const patch = await box.exec(`git add --intent-to-add --all && git diff --binary ${start}`);
-  if (patch.exitCode !== 0) throw new Error(patch.stderr);
-  await writeFile("fix.patch", patch.stdout);
-  saved = true;
-  console.log(run.usage, run.costUsd);
+  const run = await box.prompt("Which three files should a new teammate read first, and why?");
+  console.log(run.success ? run.response : run.error);
+  console.log("model cost:", run.costUsd);
 } finally {
-  if (saved) await box.delete();
-  else console.error(`Not saved. The change is still in sandbox ${box.id}.`);
+  await box.delete();
 }
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```python
-import os
-from pathlib import Path
+```python filename="ask.py"
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
 
-from tangle_sandbox import SandboxStatus, BackendConfig, CreateSandboxOptions, GitConfig, Sandbox
-
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(
-    CreateSandboxOptions(
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
         git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
-        backend=BackendConfig(type="claude-code"),
-        max_spend_usd=1,  # machine and model calls together
-        idle_timeout_seconds=600,
-        delete_after_stopped_seconds=86_400,  # one day, if this program can't save the change
+        backend=BackendConfig(type="claude-code"),  # or "codex", "opencode", "pi"
+        max_spend_usd=1,
     )
-)
-saved = False
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    start = box.exec("git rev-parse HEAD").stdout.strip()
-    run = box.prompt("`npm test` fails. Find the cause and fix it.")
-    if not run.success:
-        print("The agent stopped early:", run.error)
-    tests = box.exec("npm test")
-    print("tests pass" if tests.exit_code == 0 else "tests still fail")
-    # The whole change, with new files and anything the agent committed.
-    patch = box.exec(f"git add --intent-to-add --all && git diff --binary {start}")
-    if patch.exit_code != 0:
-        raise RuntimeError(patch.stderr)
-    Path("fix.patch").write_text(patch.stdout)
-    saved = True
-finally:
-    if saved:
+    try:
+        run = box.prompt("Which three files should a new teammate read first, and why?")
+        print(run.response if run.success else run.error)
+    finally:
         box.delete()
-    else:
-        print(f"Not saved. The change is still in sandbox {box.id}.")
-    client.close()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle sandbox create --name fix-tests --backend claude-code --max-spend-usd 1 --idle-timeout 600 \
+tangle sandbox create --name guide --backend claude-code --max-spend-usd 1 \
   --git-url https://github.com/tangle-network/sandbox-demo
-start=$(tangle exec fix-tests -- git rev-parse HEAD)
-tangle agent prompt fix-tests '`npm test` fails. Find the cause and fix it.' --stream
-tangle exec fix-tests -- npm test
-tangle git diff fix-tests --base "$start" --untracked --patch-file fix.patch &&
-  tangle sandbox delete fix-tests --force
+tangle agent prompt guide "Which three files should a new teammate read first, and why?" --stream
+tangle sandbox delete guide --force
 ```
 </Tabs.Tab>
 </Tabs>
 
-A finished turn is not a finished task. `run.success` says the agent stopped
-without an error; run the tests yourself to know the fix works. To have the agent
-keep trying until they pass, under a dollar limit, use
-[a loop](/sandbox/loop).
-
-The sandbox is deleted only after `fix.patch` is on your computer. If saving fails, the program prints the sandbox's ID, and you can [save the change yourself](/sandbox/pull-requests#if-it-reaches-1-before-the-change-is-saved).
-
-`fix.patch` holds everything the agent changed. To bring it into your repository, see
-[Turn an agent's change into a pull request](/sandbox/pull-requests).
+You get three file names with a reason for each. When the agent changes files, save them before you delete the sandbox. The two pages above do that for you.
 
 `box.prompt()` never throws when the agent fails. In TypeScript it returns `success`,
 `status`, `response`, `error`, `errorCode`, `toolInvocations`, `usage`,
@@ -134,7 +82,7 @@ It throws only for request failures, such as a sandbox that is not running.
 (`"codex"`), OpenCode (`"opencode"`), [nanocode](https://nanocode.xyz) (`"nanocode"`), Pi (`"pi"`) and others. Ask the platform which ones your account can
 run:
 
-<Tabs items={["TypeScript", "Python", "CLI"]}>
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: skip Uses the client initialized in the preceding example */}
 
@@ -174,8 +122,7 @@ on Codex.
 | Your ChatGPT plan | [Codex on your ChatGPT plan](/sandbox/cloud-agents-codex) | Your ChatGPT plan |
 | A GLM or MiniMax plan | [Coding plans](/sandbox/cloud-agents-coding-plans) | That provider |
 
-To sign in any other coding agent, such as Cursor, Grok Build or Kimi Code, see
-[Run your coding agent on your own plan or key](/sandbox/own-plan).
+These pages store your token, login or key once in Tangle. After that, a program can start sandboxes with it, and nobody has to sign in. If you'd rather sit at the terminal yourself, or use Cursor, Grok Build, Kimi Code or another agent, [sign in inside the sandbox](/sandbox/own-plan).
 
 Sandbox compute is billed by Tangle in every case. See
 [pricing and spend](/sandbox/cost).
@@ -185,11 +132,11 @@ OpenCode all take it. The models your key
 can run are listed by `GET /v1/router-models` with your Sandbox key, and on the
 [model list](/gateway/models).
 
-{/* sandbox-proof: skip Replace the repository, token, or resource placeholder before running */}
+{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
 
 ```ts
 const box = await client.create({
-  backend: { type: "opencode", model: { model: "<model-id>" } }, // or "claude-code" (Claude Code), "codex" (Codex)
+  backend: { type: "opencode", model: { model: "zai/glm-5.4" } },
 });
 ```
 
@@ -210,105 +157,13 @@ A credential can also stay outside the sandbox entirely: with proxy custody the
 sandbox holds a placeholder and the network proxy adds the real value to
 matching requests. See [Secrets](/sandbox/secrets).
 
-## Watch it work
+## Go on from here
 
-To let a teammate watch without signing in, [share the live terminal](/sandbox/interactive#share-a-live-review). Keep the dashboard link for your own input.
-
-`streamPrompt()` yields events while the agent thinks, edits files and runs
-commands. `applySandboxEventText()` folds them into the response text the same
-way `prompt()` does:
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-import { applySandboxEventText } from "@tangle-network/sandbox";
-
-let text: string | undefined;
-for await (const event of box.streamPrompt("Now add a regression test.")) {
-  text = applySandboxEventText(text, event);
-  if (event.type === "result") console.log(text);
-}
-```
-
-`getSandboxEventText(event)` returns the text one event carries. Tool calls
-arrive as `message.part.updated` events whose part has `type: "tool"`.
-[Stream output](/sandbox/streaming) lists every event type.
-
-## Pick it up later
-
-The sandbox and its conversation outlive your process, as long as you don't delete the
-sandbox. Name the session in the first prompt and save the sandbox's id:
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const run = await box.prompt("`npm test` fails. Find the cause and fix it.", { sessionId: "fix-tests" });
-console.log(box.id); // save this, and leave out box.delete()
-```
-
-Then continue from another program:
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const again = await client.get(sandboxId);
-if (!again) throw new Error("The sandbox was deleted.");
-if (again.status === "stopped") await again.resume();
-await again.session("fix-tests").prompt("Now add a test for that bug.");
-```
-
-[Sessions](/sandbox/sessions) covers
-resuming, detached turns and safe retries.
-
-From a terminal, `tangle agent prompt <sandbox-id> "..." --session fix-tests`
-continues the same session. `tangle ssh <sandbox-id>` opens a shell beside the
-agent when the sandbox was created with `--ssh`. The
-[dashboard](https://sandbox.tangle.tools/dashboard) shows each session live.
-To drive the agent's own terminal UI, use [interactive mode](/sandbox/interactive).
-
-## Run many at once
-
-Give several agents the same task, each in its own sandbox, and compare what they
-bring back. Save a [profile](/sandbox/cloud-agents-profiles#a-profile-in-one-file) that names
-a coding agent and a model, then run:
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle lane run --profile ./profile.json \
-  --repo https://github.com/tangle-network/sandbox-demo@main \
-  --brief 'npm test fails. Find the cause and fix it.' \
-  --lanes 3 --max-run 30m --out ./lanes
-```
-
-You pay for all three. Each one writes `patch.diff`, `report.json` and `events.ndjson`
-under `./lanes`, then its sandbox is deleted. For a different task each, replace
-`--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
-must be public.
-
-| Exit code | Meaning |
+| You want to | Read |
 |---|---|
-| 0 | Every agent finished. This doesn't say the tests pass, so check each patch. |
-| 1 | At least one agent's turn failed. |
-| 2 | A sandbox wasn't created. |
-| 3 | The outcome is unknown. |
-| 4 | A patch couldn't be read. |
-
-Turns in one session run one at a time. Sessions in one sandbox, and separate
-sandboxes, run side by side. Your plan caps how many sandboxes run at once:
-`client.subscription()` returns `maxConcurrentSandboxes`, where `0` means no
-cap. [Limits](/sandbox/limits) lists the values, and [Fleets](/sandbox/agents-fleet)
-run many agents under one budget.
-
-## Spin it down
-
-Delete the sandbox when you have what you need from it, as the program at the top does. `delete()` is
-permanent. `idleTimeoutSeconds` stops a sandbox nobody is using and
-`maxLifetimeSeconds` caps how long it runs, but a stopped sandbox still exists
-until you delete it. See [Create, stop and delete](/sandbox/lifecycle).
-
-## Next
-
-- [Interactive mode](/sandbox/interactive): drive the agent's own terminal UI.
-- [Sessions](/sandbox/sessions): continue a conversation and retry safely.
-- [AgentProfiles](/sandbox/cloud-agents-profiles): give the agent a role, skills and tools.
+| See what the agent does while it works | [Stream output](/sandbox/streaming) |
+| Work in the agent's own terminal, or let a teammate watch | [Interactive mode](/sandbox/interactive) |
+| Continue the conversation tomorrow | [Sessions](/sandbox/sessions) |
+| Run several agents at once | [Fleets](/sandbox/agents-fleet#choose-how-to-run-several-agents) |
+| Keep, stop or delete the sandbox | [Create, stop and delete](/sandbox/lifecycle) |
+| Give the agent a role, skills and tools | [AgentProfiles](/sandbox/cloud-agents-profiles) |
