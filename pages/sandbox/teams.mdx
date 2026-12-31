@@ -212,6 +212,43 @@ The CLI keeps an active team per profile:
 
 TypeScript passes it as `client.list({ scope })`; the CLI as `sandbox list --team <team>`, `--personal` or `--all-scopes`; Python as `client.list(ListSandboxOptions(scope="team"))`, with `ListSandboxOptions` from `tangle_sandbox`.
 
+## Share one folder with one person
+
+You can give somebody access to one folder of your sandbox without a team. They can read it, or also write to it. They can't run commands, open a terminal or give access to others.
+
+1. Bob sends you the id this prints with his key:
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```ts
+const { workspacePrincipal } = await client.getIdentity();
+console.log(workspacePrincipal);
+// prints something like { kind: "user", id: "…" }
+```
+
+2. You create a sandbox with a named folder, and grant access:
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```ts
+const box = await client.create({ workspace: { name: "notes" }, maxSpendUsd: 0.25 });
+const folder = box.workspaces.named("notes");
+await folder.writeFile("notes.txt", "Ready for review");
+await folder.grant({ kind: "user", id: bobId }, "read"); // or "write"
+console.log(box.id);
+```
+
+3. Bob reads the file with his own key and your sandbox id:
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```ts
+const notes = await client.workspaces(sandboxId).named("notes").readFile("notes.txt");
+console.log(new TextDecoder().decode(notes)); // Ready for review
+```
+
+End the access with `folder.revoke({ kind: "user", id: bobId })`. For a team or an agent, use `kind: "team"` or `kind: "agent"` with its id. A new sandbox made from a snapshot of this one starts without the grants. Python and the CLI don't have this; use the [HTTP routes](/sandbox/api-reference/sandboxes).
+
 ## Share secrets
 
 Team secrets are available to every team sandbox. Owners and admins set, reveal and delete them; every member can list their names.

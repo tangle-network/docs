@@ -24,6 +24,24 @@ Run `tangle environments list` to see each image's runtimes.
 No create option picks a region.
 `compliance: { hipaa: true }` narrows placement to capacity that can take HIPAA workloads; see [Isolation and compliance](/sandbox/security).
 
+### Run Docker inside a sandbox
+
+A sandbox with `runtime: "firecracker"` can run `docker` and `docker compose`. Run `docker info` in it first: that starts Docker and shows when it is ready.
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name builder --runtime firecracker --max-spend-usd 0.25
+tangle exec builder -- 'docker info >/dev/null && docker run --rm alpine echo it works'
+tangle sandbox delete builder --force
+```
+
+The sandbox's [network rules](/sandbox/egress) also apply in your containers and builds. HTTPS passes through a proxy with its own certificate, and containers and `docker build` steps trust it without a change to your Dockerfile. The images you build don't contain it.
+
+- **Java** doesn't read the settings that name this certificate. Import `/dev/tangle/ca-certificates.crt` into its trust store in a Maven or Gradle step.
+- **`docker buildx create`** and Docker inside a container don't get the certificate.
+- To run a container without it, use `docker run --label tangle.ca-trust=off`.
+
 ## Sandbox sizes
 
 A sandbox gets a CPU, memory and disk size from a named preset or from numbers you pass in `resources`.
@@ -106,7 +124,17 @@ In Python, `resume()` can return earlier, so call `wait_for(SandboxStatus.RUNNIN
 | `maxLifetimeSeconds` | The sandbox stops this long after create or resume. A running agent turn can [get more time](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). Each resume starts a new interval. |
 | `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. Resume restarts the clock. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero while it is stopped. |
 
-Leave a timer out and the platform's policy applies.
+### What counts as activity
+
+Every 15 seconds, the sandbox looks at the programs you started, over SSH, in `tmux`, with `nohup` or through the API. It counts as active while one of them uses at least 250 ms of CPU time in those 15 seconds, or keeps receiving data over the network, as a coding agent does while its model answers. An open SSH connection counts too, even when nothing runs in it.
+
+An idle shell, an editor, `top`, `sleep`, a wait for a build that runs somewhere else, and an agent that waits for you don't count.
+
+`tangle sandbox list` shows it: `busy: claude 2h 5m` is a program at work. `lifetime (work cut)` is a sandbox that reached `maxLifetimeSeconds` while a program was still running.
+
+### When you leave a timer out
+
+The platform's policy applies.
 The CLI sets its own `--lifetime` and `--idle-timeout`. Its defaults are in the [CLI reference](/sandbox/cli/sandboxes#tangle-sandbox-create).
 
 A stopped sandbox does not bill compute, disk and the hourly minimum included; an attached GPU lease bills until it is detached or its time cap passes. A sandbox you forget to delete stays on your account until `deleteAfterStoppedSeconds` runs out, or with no timer until you delete it or until 7 days after the platform finds your balance at zero while it is stopped, so delete sandboxes in a `finally` block.

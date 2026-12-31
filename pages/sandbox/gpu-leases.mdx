@@ -18,7 +18,7 @@ This works the same for Docker and Firecracker sandboxes.
 
 ```bash
 tangle sandbox gpu run my-project \
-  --accelerator-kind nvidia-3090 \
+  --accelerator-kind nvidia-rtx-3090 \
   --accelerator-memory 24 \
   --max-spend-usd 1 \
   --max-lifetime 900 \
@@ -40,7 +40,7 @@ const client = new Sandbox({
 const box = await client.create({ name: "gpu-eval" });
 try {
   const lease = await box.gpu.attach({
-    accelerator: { kind: "nvidia-3090", count: 1, vramGb: 24 },
+    accelerator: { kind: "nvidia-rtx-3090", count: 1, vramGb: 24 },
     maxSpendUsd: 1,
     maxLifetimeSeconds: 900,
     idleTimeoutSeconds: 120,
@@ -81,12 +81,12 @@ tangle sandbox gpu providers my-project --accelerator-kind nvidia-h100
 
 `usable` lists the providers a lease can be placed on now; an empty list means no lease can attach. `statuses` covers every supported provider, with whether it is configured and, when you pass an accelerator, a current quote. Pick accelerator kinds from this answer rather than from a fixed list.
 
-`accelerator` is `{ kind, count?, vramGb? }`. Omit `provider` and the platform picks the cheapest eligible offer; the lease's `providerSelection` shows the candidates it compared and why others were rejected. Name a provider when you need that vendor:
+`accelerator` is `{ kind, count?, vramGb? }`. Omit `provider` and the platform picks the cheapest eligible offer; the lease's `providerSelection` shows the candidates it compared and why others were rejected. Name a provider when you need that vendor: `runpod`, `vast-ai`, `lambda-labs`, `aws`, `gcp`, `azure` or `modal`. `gpu providers` says which of them can take a lease now.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle sandbox gpu run my-project --provider runpod --accelerator-kind nvidia-4090 \
+tangle sandbox gpu run my-project --provider runpod --accelerator-kind nvidia-rtx-4090 \
   --max-spend-usd 1 --max-lifetime 900 -- python eval.py
 ```
 
@@ -116,7 +116,7 @@ Upload `train.py` and `eval.py` to the GPU machine first, on an image that has w
 
 ```bash
 tangle sandbox gpu attach my-project \
-  --accelerator-kind nvidia-3090 --accelerator-memory 24 \
+  --accelerator-kind nvidia-rtx-3090 --accelerator-memory 24 \
   --max-spend-usd 1 --max-lifetime 900 --idle-timeout 120
 
 tangle sandbox gpu list my-project
@@ -128,7 +128,7 @@ tangle sandbox gpu detach my-project "$LEASE_ID"
 {/* sandbox-proof: skip GPU lease requires separately approved accelerator capacity and spend */}
 
 ```ts
-const lease = await box.gpu.attach({ accelerator: { kind: "nvidia-3090", vramGb: 24 }, maxSpendUsd: 2, maxLifetimeSeconds: 1800 });
+const lease = await box.gpu.attach({ accelerator: { kind: "nvidia-rtx-3090", vramGb: 24 }, maxSpendUsd: 2, maxLifetimeSeconds: 1800 });
 await box.gpu.exec(lease.id, { command: "python train.py", cwd: "/home/agent", env: { EPOCHS: "3" } });
 await box.gpu.renew(lease.id, { maxSpendUsd: 4, maxLifetimeSeconds: 3600 });
 await box.gpu.exec(lease.id, { command: "python eval.py" });
@@ -136,7 +136,7 @@ console.log(await box.gpu.list());
 await box.gpu.detach(lease.id);
 ```
 
-`renew` raises the spend cap or the lifetime of a live lease. `exec` returns `{ lease, result: { exitCode, stdout, stderr, durationMs } }`.
+`renew` raises the spend cap or the lifetime of a live lease. A new lifetime counts from the start of the lease, not from now, and can't go past the provider's own deadline that was set at attach. `exec` returns `{ lease, result: { exitCode, stdout, stderr, durationMs } }`.
 
 ## Train for hours and bring the result back
 
@@ -160,6 +160,37 @@ tangle sandbox gpu detach "$SB" "$LEASE"
 
 The image needs Bash, GNU coreutils and util-linux. An upload or download never overwrites a file that exists.
 
+To run a script from your computer, replace the command with `--script ./train.sh`. A command or script can be 128 KiB at most; upload a longer one and run it with `sh`.
+
+## Choose the machine
+
+`gpu attach` and `gpu run` take these options beside the GPU and the limits:
+
+| Option | Meaning |
+|---|---|
+| `--image <image>` | The container image of the GPU machine. |
+| `--disk <gb>` | The size of its disk. |
+| `--region <region>` | A location as `gpu providers` shows it. Without it, the cheapest offer can be in any country, and the files you upload go there. |
+| `--volume <gb> --volume-mount <path>` | An extra disk, on providers that have them, such as RunPod. |
+
+## If the answer gets lost
+
+**Attach.** A GPU can take minutes to start, so your connection can drop after the GPU is rented and before you have its id. Look with `tangle sandbox gpu list <sandbox>` before you attach again, or you pay for two. Over HTTP, send an `Idempotency-Key` header. The same request with the same key then returns the first lease and never rents a second GPU:
+
+{/* sandbox-proof: skip GPU lease requires separately approved accelerator capacity and spend */}
+
+```bash
+KEY=$(uuidgen) # keep it until you have the lease id
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes/$SB/gpu/leases" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $KEY" \
+  -d '{"accelerator": {"kind": "nvidia-rtx-3090"}, "maxSpendUsd": 1, "maxLifetimeSeconds": 900}'
+```
+
+The same key with a different request is refused with `IDEMPOTENCY_KEY_REUSED` (409).
+
+**A command.** `GPU_EXEC_STATE_UNKNOWN` means that the command may still be running. Look at the GPU machine before you start it again. For a job you may have to send twice, choose the id yourself: `gpu exec --detach --job-id "$(uuidgen)"`. The same command with the same id on the same lease doesn't start a second time.
+
 ## Request a GPU at create
 
 A sandbox can start with a lease. Set `resources.accelerator` and the lease caps:
@@ -168,7 +199,7 @@ A sandbox can start with a lease. Set `resources.accelerator` and the lease caps
 
 ```ts
 const box = await client.create({
-  resources: { accelerator: { kind: "nvidia-3090", vramGb: 24 } },
+  resources: { accelerator: { kind: "nvidia-rtx-3090", vramGb: 24 } },
   gpuLease: { maxSpendUsd: 1, maxLifetimeSeconds: 900, idleTimeoutSeconds: 120 },
 });
 ```
@@ -176,7 +207,7 @@ const box = await client.create({
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --accelerator-kind nvidia-3090 --accelerator-memory 24 \
+tangle sandbox create --accelerator-kind nvidia-rtx-3090 --accelerator-memory 24 \
   --gpu-max-spend-usd 1 --gpu-max-lifetime 900 --gpu-idle-timeout 120
 ```
 
@@ -203,7 +234,7 @@ Fleet workers can each request the same accelerator and caps, for parallel evals
 
 ```bash
 tangle fleet create --count 4 \
-  --accelerator-kind nvidia-3090 --accelerator-memory 24 \
+  --accelerator-kind nvidia-rtx-3090 --accelerator-memory 24 \
   --gpu-max-spend-usd 1 --gpu-max-lifetime 900 --gpu-idle-timeout 120
 ```
 
@@ -219,7 +250,7 @@ Python has `box.gpu.attach(request)`, `list()`, `exec(lease_id, command, timeout
 lease = client.fetch(
     "POST",
     f"/v1/sandboxes/{box.id}/gpu/leases",
-    json={"accelerator": {"kind": "nvidia-3090", "vramGb": 24}, "maxSpendUsd": 1, "maxLifetimeSeconds": 900},
+    json={"accelerator": {"kind": "nvidia-rtx-3090", "vramGb": 24}, "maxSpendUsd": 1, "maxLifetimeSeconds": 900},
 ).json()
 lease_id = lease["lease"]["id"]
 try:
