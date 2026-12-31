@@ -22,8 +22,13 @@ agent for one run.
 
 ## Share a live review
 
-Anyone with the link can see the prompt and terminal output. Choose a
-repository you can show and keep credentials out of the terminal.
+Anyone with the link can watch everything the agent's terminal shows, until the
+link expires or you revoke it. Share it only with people who may see all of it,
+and don't share a terminal that prints keys.
+
+A link works for one day unless you set another time, up to seven days: pass
+`--expires <seconds>` to [`tangle sandbox share create`](/sandbox/cli/sandboxes#tangle-sandbox-share-create),
+`expiresInSeconds` to `box.share()` in TypeScript or `expires_in_seconds` in Python.
 
 1. Press **Ctrl-]** to detach. The agent keeps running and the CLI prints the links.
 2. Keep **Watch & drive** for yourself. Open it in the [dashboard](https://sandbox.tangle.tools/dashboard) and choose **Connect to agent** to type.
@@ -72,8 +77,9 @@ const { session, started, stream } = await box.startInteractive(profile, {
 });
 stream.write("Look at the tests too.\r"); // types into the terminal
 
-const link = await box.share({ ref: started.ref, agent: "Claude Code" });
-console.log(link.url); // watch only; link.revoke() ends it
+// Anyone with this link sees everything the terminal shows, for one hour.
+const link = await box.share({ ref: started.ref, agent: "Claude Code", expiresInSeconds: 3600 });
+console.log(link.url); // await link.revoke() ends it sooner
 
 await stream.close(); // you stop watching, the agent goes on
 ```
