@@ -8,14 +8,16 @@ description: REST reference for the E2B-compatible routes under /e2b, which acce
 These routes accept E2B's REST request and response shapes. Send your Tangle API key in `X-API-Key`, as E2B's API expects, or as a bearer token.
 
 Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
-The [OpenAPI document](/sandbox-openapi.json) lists every route with its response schemas. It is the current one when this page differs.
+The [OpenAPI document](/sandbox-openapi.json) has the full request and response schemas of every route.
+
+{/* generated:rest by scripts/reference-rest.mjs from the OpenAPI document */}
 
 ## E2B compatibility
 
 | Route | Does |
 |---|---|
-| `POST /e2b/sandboxes` | Create a sandbox |
 | `GET /e2b/sandboxes` | List sandboxes |
+| `POST /e2b/sandboxes` | Create a sandbox |
 | `GET /e2b/sandboxes/{sandboxID}` | Get a sandbox |
 | `DELETE /e2b/sandboxes/{sandboxID}` | Kill a sandbox |
 | `GET /e2b/sandboxes/{sandboxID}/files` | Read a file |
@@ -27,6 +29,21 @@ The [OpenAPI document](/sandbox-openapi.json) lists every route with its respons
 | `DELETE /e2b/sandboxes/{sandboxID}/processes/{pid}` | Kill a process |
 | `POST /e2b/sandboxes/{sandboxID}/timeout` | Set a sandbox timeout |
 | `GET /e2b/templates` | List templates |
+
+### List sandboxes
+
+`GET /e2b/sandboxes`
+
+E2B's `GET /sandboxes`.
+
+Authentication: an API key in `X-API-Key` or an API key as a bearer token.
+
+| Status | Meaning |
+|---|---|
+| 200 | Sandboxes |
+| 400 | Invalid request |
+| 401 | Missing or invalid API key |
+| default | Any other Sandbox API refusal, with its status and Retry-After header |
 
 ### Create a sandbox
 
@@ -48,25 +65,11 @@ Request body (`application/json`):
 | `allow_internet_access` | boolean | No |  |
 | `autoPause` | boolean | No |  |
 | `autoResume` | object | No |  |
+| `autoResume.enabled` | boolean | Yes |  |
 
 | Status | Meaning |
 |---|---|
-| 201 | Running sandbox |
-| 400 | Invalid request |
-| 401 | Missing or invalid API key |
-| default | Any other Sandbox API refusal, with its status and Retry-After header |
-
-### List sandboxes
-
-`GET /e2b/sandboxes`
-
-E2B's `GET /sandboxes`.
-
-Authentication: an API key in `X-API-Key` or an API key as a bearer token.
-
-| Status | Meaning |
-|---|---|
-| 200 | Sandboxes |
+| 201 | Running sandbox. Fields: `alias`, `clientID`, `domain`, `envdAccessToken`, `envdVersion`, `sandboxID`, `templateID`, `trafficAccessToken`. |
 | 400 | Invalid request |
 | 401 | Missing or invalid API key |
 | default | Any other Sandbox API refusal, with its status and Retry-After header |
@@ -153,9 +156,11 @@ Request body (`multipart/form-data`):
 | `path` | string | Yes |  |
 | `file` | string | Yes |  |
 
+Request body (`application/octet-stream`): string.
+
 | Status | Meaning |
 |---|---|
-| 200 | File written |
+| 200 | File written. Fields: `path`, `size`. |
 | 400 | Invalid request |
 | 401 | Missing or invalid API key |
 | 403 | The key may not use this sandbox |
@@ -196,7 +201,7 @@ Authentication: an API key in `X-API-Key` or an API key as a bearer token.
 
 | Status | Meaning |
 |---|---|
-| 200 | Directory entries |
+| 200 | Directory entries. Fields: `entries`. |
 | 400 | Invalid request |
 | 401 | Missing or invalid API key |
 | 403 | The key may not use this sandbox |
@@ -226,7 +231,7 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | Finished process |
+| 200 | Finished process. Fields: `pid`, `command`, `status`, `exitCode`, `stdout`, `stderr`, `startedAt`, `finishedAt`. |
 | 400 | Invalid request |
 | 401 | Missing or invalid API key |
 | 403 | The key may not use this sandbox |
@@ -246,7 +251,7 @@ Authentication: an API key in `X-API-Key` or an API key as a bearer token.
 
 | Status | Meaning |
 |---|---|
-| 200 | Process |
+| 200 | Process. Fields: `pid`, `command`, `status`, `exitCode`, `stdout`, `stderr`, `startedAt`, `finishedAt`. |
 | 400 | Invalid request |
 | 401 | Missing or invalid API key |
 | 403 | The key may not use this sandbox |
@@ -316,8 +321,10 @@ Authentication: an API key in `X-API-Key` or an API key as a bearer token.
 | 401 | Missing or invalid API key |
 | default | Any other Sandbox API refusal, with its status and Retry-After header |
 
+{/* /generated:rest */}
+
 ## Next steps
 
 - [Move from E2B](/sandbox/migrate-e2b): map E2B calls to Tangle.
-- [Sandboxes and GPU routes](/sandbox/api-reference/sandboxes): the native sandbox routes.
+- [Sandbox routes](/sandbox/api-reference/sandboxes): the native sandbox routes.
 - [Error codes](/sandbox/errors): what each code means and its fix.

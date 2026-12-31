@@ -187,6 +187,43 @@ if (tick.state === "completed") console.log(tick.text);
 A `failed` result is final: calling again with the same ids returns the same
 outcome, never a second run.
 
+## Change a running session
+
+Between two prompts you can shorten a long conversation, or change the model or
+effort, without starting again:
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the sandbox and session of the preceding examples */}
+
+```ts
+const session = box.session("oauth");
+await session.compact(); // the agent sums up the conversation so far
+await session.setControl("effort", "low"); // or "model", or the permission "mode"
+for (const command of await session.commands()) console.log(command.name);
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Uses the sandbox and session of the preceding examples */}
+
+```python
+session = box.session("oauth")
+session.compact()  # the agent sums up the conversation so far
+session.set_control("effort", "low")  # or "model", or the permission "mode"
+for command in session.commands():
+    print(command.name)
+```
+
+</Tabs.Tab>
+</Tabs>
+
+Not every agent can do each of these. In TypeScript, one that can't throws
+`SessionControlUnsupportedError`, and the message says why. If the session runs on
+your own model key, pass it: `compact({ apiKey })`, in Python `compact(api_key=key)`.
+
 ## When the agent waits for a person
 
 A coding agent can stop mid-turn to ask a question, request a permission or
@@ -227,50 +264,19 @@ shares the sandbox's files. To copy the files too, take a
 
 The pattern for a chat route on Cloudflare Workers or any server:
 
-1. Authenticate the user and derive the session id from the user and the
-   conversation.
-2. Return the cached turn if `findCompletedTurn()` has it.
-3. Otherwise `dispatchPrompt()` with the `sessionId` and `turnId`.
-4. Stream `session(id).events({ since })` as server-sent events, with
-   `Last-Event-ID` from the browser as `since`.
+1. Authenticate the user and take [their own sandbox](/sandbox/instances). Agents
+   in one sandbox can read [each other's files](/sandbox/concepts#the-security-boundary).
+2. Use one session per conversation, never one per turn, so the agent
+   remembers what was said.
+3. Return the finished turn if `findCompletedTurn()` has it.
+4. Otherwise call `dispatchPrompt()` with the `sessionId`, the `turnId` and
+   `keepEvents: true`, and stream `events` from its result. It starts with the
+   run's first event.
+5. On a reconnect, stream `session(id).events({ since, executionId })` with the
+   browser's `Last-Event-ID` as `since`.
 
-The account key stays on the server. The browser sends its own user token.
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-const cached = await box.findCompletedTurn(turnId, { sessionId });
-if (cached) return Response.json({ cached: true, ...cached });
-
-await box.dispatchPrompt(await req.text(), { sessionId, turnId });
-
-const since = req.headers.get("last-event-id") ?? undefined;
-const stream = new ReadableStream({
-  async start(controller) {
-    for await (const event of box.session(sessionId).events({ since, signal: req.signal })) {
-      const frame = `id: ${event.id ?? ""}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
-      controller.enqueue(new TextEncoder().encode(frame));
-    }
-    controller.close();
-  },
-});
-return new Response(stream, { headers: { "content-type": "text/event-stream" } });
-```
-
-If the browser disconnects, the run continues in the sandbox. The browser
-reconnects with the same ids and its `Last-Event-ID`. The complete Worker and
-its authentication module are in
-[product examples](/sandbox/examples/products#chat-from-a-cloudflare-worker).
-
-Give each user their own sandbox with [`client.instances`](/sandbox/instances):
-agents in one sandbox can read [each other's files](/sandbox/concepts#the-security-boundary).
-Derive the session from the user and the conversation, not from the turn, and
-send each turn after the previous one finishes. The complete Worker does neither
-yet: it uses one sandbox for everyone and a new session for each turn, so the
-agent forgets the last message.
-
-Without `Last-Event-ID` the stream starts with the events that come next, so a
-browser can miss the first events of an answer.
+If the browser disconnects, the run continues in the sandbox. The complete
+route is in [Chat with an agent from a Cloudflare Worker](/sandbox/examples/cloudflare-worker-chat).
 
 ## Next
 

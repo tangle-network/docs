@@ -129,8 +129,8 @@ tangle loop fix-tests --check "npm test" --max-passes 5 --max-spend-usd 0.8 \
   --prompt "npm test fails. Find the cause and fix it. Do not change the tests."
 
 tangle exec fix-tests -- git add --intent-to-add --all -- . ':!.tangle'
-tangle git diff fix-tests --base "$start" --patch-file fix.patch
-tangle sandbox delete fix-tests --force
+tangle git diff fix-tests --base "$start" --patch-file fix.patch &&
+  tangle sandbox delete fix-tests --force
 ```
 
 The exit code of `tangle loop` says how it ended; see the table below.
@@ -148,7 +148,7 @@ try 2: check exited 0, $<cost>
 check_passed, $<cost> in total
 ```
 
-Your number of tries and costs will differ. `fix.patch` holds the whole change, with the files the agent created and anything it committed. Read it, then apply it in your own checkout with `git apply fix.patch`.
+Your number of tries and costs will differ. `fix.patch` holds the whole change, with the files the agent created and anything it committed. [Turn it into a pull request](/sandbox/pull-requests#open-the-pull-request) from your own checkout.
 
 ## When it stops without passing
 
@@ -270,4 +270,5 @@ Two limits do different jobs. The loop's limit is read between tries, so one lon
 
 - [Start a long task and come back later](/sandbox/examples/coding-agents#start-a-long-task-and-collect-it-later)
 - [Run several agents under one budget](/sandbox/agents-fleet)
+- [Run your tests on a clean machine](/sandbox/jobs) for every push, with no agent
 - [Run a coding agent](/sandbox/cloud-agents) one task at a time, or on your own plan

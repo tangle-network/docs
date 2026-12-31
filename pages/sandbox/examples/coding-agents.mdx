@@ -32,6 +32,7 @@ const box = await client.create({
   backend: { type: "claude-code" }, // or Codex ("codex"), OpenCode ("opencode"), Pi ("pi")
 });
 try {
+  const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
   const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
   if (!run.success) throw new Error(run.error);
 
@@ -39,7 +40,10 @@ try {
   const tests = await box.exec("npm test");
   if (tests.exitCode !== 0) throw new Error("The tests still fail.");
 
-  await writeFile("fix.patch", (await box.exec("git diff")).stdout);
+  // The whole change, with new files and anything the agent committed.
+  const patch = await box.exec(`git add --intent-to-add --all && git diff --binary ${start}`);
+  if (patch.exitCode !== 0) throw new Error(patch.stderr);
+  await writeFile("fix.patch", patch.stdout);
   console.log(run.usage, run.costUsd);
 } finally {
   await box.delete();
@@ -47,16 +51,18 @@ try {
 ```
 
 Prints the turn's token usage and cost, and leaves `fix.patch` next to the
-program. Guide: [Run a coding agent](/sandbox/cloud-agents).
+program. To make it a pull request, see
+[Turn an agent's change into a pull request](/sandbox/pull-requests).
 
 ## Fix a bug and commit it
 
-The agent edits; the program reads what changed, runs the one test, and
-commits.
+The agent edits. The program runs the one test, commits, and saves the commit
+as a file, because the sandbox and its history are deleted at the end.
 
 {/* sandbox-proof: owed model The agent must repair the repository so its tests pass; the synthetic echo model cannot */}
 
 ```ts
+import { writeFile } from "node:fs/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox({
@@ -69,6 +75,7 @@ const box = await client.create({
   backend: { type: "codex" },
 });
 try {
+  const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
   const run = await box.prompt("The test tagged null-guard fails. Fix the cause.");
   if (!run.success) throw new Error(run.error);
 
@@ -76,15 +83,19 @@ try {
   const tests = await box.exec("npm test -- --test-name-pattern=null-guard");
   if (tests.exitCode !== 0) throw new Error("The test still fails.");
 
-  await box.exec('git -c user.name=Codex -c user.email=codex@example.com commit -am "fix: guard a null request body"');
+  const commit = await box.exec(
+    'git add --all && git -c user.name=Codex -c user.email=codex@example.com commit -m "fix: guard a null request body"',
+  );
+  if (commit.exitCode !== 0) throw new Error(commit.stderr || commit.stdout);
+  await writeFile("commits.patch", (await box.exec(`git format-patch --stdout ${start}..HEAD`)).stdout);
   console.log((await box.exec("git log --oneline -1")).stdout.trim());
 } finally {
   await box.delete();
 }
 ```
 
-Prints the changed files, then the new commit. To push, give the sandbox a
-GitHub token; see [Git](/sandbox/git).
+Prints the changed files, then the new commit. In your own checkout,
+`git am commits.patch` adds the commit with its message.
 
 ## Watch each tool call as it happens
 

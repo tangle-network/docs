@@ -21,14 +21,25 @@ tangle team switch Acme
 
 ## Commands on this page
 
+{/* generated:cli-index by scripts/reference-cli.mjs */}
+
 | Command | What it does |
-| --- | --- |
+|---|---|
 | [`tangle auth login`](#tangle-auth-login) | Authenticate with browser login, device code, or an API key |
+| [`tangle login`](#tangle-login) | Authenticate with browser login, device code, or an API key |
 | [`tangle auth logout`](#tangle-auth-logout) | Remove stored credentials |
 | [`tangle auth status`](#tangle-auth-status) | Show current authentication status |
 | [`tangle auth profiles list`](#tangle-auth-profiles-list) | List configured profiles |
 | [`tangle auth profiles use`](#tangle-auth-profiles-use) | Set the active profile |
 | [`tangle auth profiles current`](#tangle-auth-profiles-current) | Show the active profile |
+| [`tangle auth plan providers`](#tangle-auth-plan-providers) | List supported plans and models |
+| [`tangle auth plan connect`](#tangle-auth-plan-connect) | Save a coding plan key for this account |
+| [`tangle auth plan list`](#tangle-auth-plan-list) | List connected plans and their IDs |
+| [`tangle auth plan show`](#tangle-auth-plan-show) | Show app grants and exact seat choices for a graph profile |
+| [`tangle auth plan grant`](#tangle-auth-plan-grant) | Allow an app such as platform-workflows to use a plan |
+| [`tangle auth plan uses`](#tangle-auth-plan-uses) | List the runs and nodes that used this plan |
+| [`tangle auth plan revoke`](#tangle-auth-plan-revoke) | Remove one app's access for future dispatches |
+| [`tangle auth plan disconnect`](#tangle-auth-plan-disconnect) | Disconnect a plan for all apps and future dispatches |
 | [`tangle keys list`](#tangle-keys-list) | List your active API keys |
 | [`tangle keys create`](#tangle-keys-create) | Create a new API key |
 | [`tangle keys revoke`](#tangle-keys-revoke) | Revoke an API key |
@@ -56,42 +67,46 @@ tangle team switch Acme
 | [`tangle team accept`](#tangle-team-accept) | Accept a team invitation |
 | [`tangle team revoke-invitation`](#tangle-team-revoke-invitation) | Revoke a pending team invitation |
 | [`tangle team remove-member`](#tangle-team-remove-member) | Remove a member from a team |
-| [`tangle template list`](#tangle-template-list) |  |
-| [`tangle template get`](#tangle-template-get) |  |
-| [`tangle template versions`](#tangle-template-versions) |  |
-| [`tangle template publish`](#tangle-template-publish) |  |
-| [`tangle template publish-version`](#tangle-template-publish-version) |  |
+| [`tangle template list`](#tangle-template-list) | Lists public templates, filtered by `--query` or `--tag`, or only featured ones |
+| [`tangle template get`](#tangle-template-get) | Shows one public template by id or slug |
+| [`tangle template versions`](#tangle-template-versions) | Lists a public template's versions |
+| [`tangle template publish`](#tangle-template-publish) | Publishes a snapshot of a sandbox as a new public template and waits for the publication job |
+| [`tangle template publish-version`](#tangle-template-publish-version) | Publishes a snapshot as a new version of an existing public template |
+| [`tangle template prepare-app-release`](#tangle-template-prepare-app-release) | Prepare a private release for the authenticated app |
 | [`tangle environments list`](#tangle-environments-list) | List available environments |
 | [`tangle environments get`](#tangle-environments-get) | Get environment details |
+| [`tangle explore`](#tangle-explore) | Browse Tangle products or search public Disco research without a key |
+| [`tangle signup`](#tangle-signup) | Request one capped agent key. Repeat the command to collect it after owner approval |
+| [`tangle update`](#tangle-update) | Install the latest published CLI |
+
+{/* /generated:cli-index */}
 
 ## Log in and profiles
 
 ### `tangle auth login`
 
+{/* generated:cli */}
+
 Authenticate with browser login, device code, or an API key.
 
-Authenticates and stores a credential for a profile. Default: browser login through a 127.0.0.1 loopback callback; `--no-browser`: device code; global `--api-key`: validates the key against GET /v1/account/me and stores it.
-
-{/* sandbox-proof: skip Interactive authentication prerequisite */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle auth login [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--no-browser` |  | Use device-code login instead of opening a browser |
 | `--profile <name>` |  | Profile name |
 | `--provider <provider>` |  | Identity provider (github, google, microsoft) |
-| `--app <app>` | `sandbox` | Product to authorize (sandbox) |
+| `--app <app>` | `sandbox` | Product to authorize (sandbox or solve) |
+
+{/* /generated:cli */}
+
+Authenticates and stores a credential for a profile. Default: browser login through a 127.0.0.1 loopback callback; `--no-browser`: device code; global `--api-key`: validates the key against GET /v1/account/me and stores it.
 
 Request: `POST /auth/cli/exchange`
-
-{/* sandbox-proof: skip Interactive authentication prerequisite */}
-
-```bash
-tangle auth login
-```
 
 - Browser flow: opens `<base-url>/auth/cli/login?callback_url=http://127.0.0.1:<port>/callback?state=<nonce>`, waits up to 2 minutes, then POST /auth/cli/exchange.
 - Device flow: POST /auth/cli/device/start, then polls POST /auth/cli/device/poll at the server interval (default 5 s) for up to 15 minutes.
@@ -100,55 +115,72 @@ tangle auth login
 - A login makes the profile active.
 - No JSON document is printed; success lines go to stdout (stderr under `--json`).
 
+### `tangle login`
+
+{/* generated:cli */}
+
+Authenticate with browser login, device code, or an API key.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle login [options]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--no-browser` |  | Use device-code login instead of opening a browser |
+| `--profile <name>` |  | Profile name |
+| `--provider <provider>` |  | Identity provider (github, google, microsoft) |
+| `--app <app>` | `sandbox` | Product to authorize (sandbox or solve) |
+
+{/* /generated:cli */}
+
 ### `tangle auth logout`
+
+{/* generated:cli */}
 
 Remove stored credentials.
 
-Removes the profile's stored credential from the OS keychain and the credentials file, keeping its base URL and team settings.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle auth logout [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <name>` |  | Profile name |
-| `--app <app>` | `sandbox` | Product credentials to remove (sandbox) |
+| `--app <app>` | `sandbox` | Product credentials to remove (sandbox or solve) |
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* /generated:cli */}
 
-```bash
-tangle auth logout
-```
+Removes the profile's stored credential from the OS keychain and the credentials file, keeping its base URL and team settings.
 
 - Local only; no network request.
 
 ### `tangle auth status`
 
+{/* generated:cli */}
+
 Show current authentication status.
 
-Checks the stored or supplied credential against the sandbox API and probes the platform control plane with the same profile.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle auth status [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <name>` |  | Profile name |
-| `--app <app>` | `sandbox` | Product credentials to check (sandbox) |
+| `--app <app>` | `sandbox` | Product credentials to check (sandbox or solve) |
+
+{/* /generated:cli */}
+
+Checks the stored or supplied credential against the sandbox API and probes the platform control plane with the same profile.
 
 Request: `GET /v1/account/me`
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle auth status
-```
 
 - `--json` prints `{authenticated, profile, baseUrl, credentialSource, account, sandbox, platform}`; missing credentials print `{authenticated:false, reason:'missing_credentials'}` and exit 0.
 - Exits 1 when the sandbox API or the platform refuses the credential; an unreachable platform still exits 0 and sets platform.reachable=false.
@@ -156,35 +188,37 @@ tangle auth status
 
 ### `tangle auth profiles list`
 
+{/* generated:cli */}
+
 List configured profiles.
 
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth profiles list
+```
+
+{/* /generated:cli */}
+
 Lists every profile with whether it is active, its base URL and where its credential lives.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle auth profiles list
-```
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle auth profiles list
-```
 
 - `--json` prints an array of `{name, active, hasApiKey, baseUrl, apiKeySource}`.
 
 ### `tangle auth profiles use`
 
+{/* generated:cli */}
+
 Set the active profile.
 
-Sets the active profile in ~/.tangle/config.json.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle auth profiles use <name>
 ```
+
+{/* /generated:cli */}
+
+Sets the active profile in ~/.tangle/config.json.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
@@ -196,72 +230,205 @@ tangle auth profiles use staging
 
 ### `tangle auth profiles current`
 
+{/* generated:cli */}
+
 Show the active profile.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth profiles current
+```
+
+{/* /generated:cli */}
 
 Shows the active profile, its base URL and credential source.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle auth profiles current
-```
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle auth profiles current
-```
-
 - `--json` prints `{name, active, baseUrl, credentialSource}`.
+
+## Coding plans
+
+Save the key of a coding plan you pay for, then choose which apps may use it.
+
+### `tangle auth plan providers`
+
+{/* generated:cli */}
+
+List supported plans and models.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan providers
+```
+
+{/* /generated:cli */}
+
+### `tangle auth plan connect`
+
+{/* generated:cli */}
+
+Save a coding plan key for this account.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan connect <provider> [options]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--name <label>` |  | Required. Name to recognize this plan |
+| `--key-stdin` |  | Read the coding plan key from a pipe |
+
+{/* /generated:cli */}
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+printf %s "$PLAN_KEY" | tangle auth plan connect <provider> --name team-plan --key-stdin
+```
+
+`tangle auth plan providers` lists the providers.
+
+### `tangle auth plan list`
+
+{/* generated:cli */}
+
+List connected plans and their IDs.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan list
+```
+
+{/* /generated:cli */}
+
+### `tangle auth plan show`
+
+{/* generated:cli */}
+
+Show app grants and exact seat choices for a graph profile.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan show <id>
+```
+
+{/* /generated:cli */}
+
+### `tangle auth plan grant`
+
+{/* generated:cli */}
+
+Allow an app such as platform-workflows to use a plan.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan grant <id> <app>
+```
+
+{/* /generated:cli */}
+
+### `tangle auth plan uses`
+
+{/* generated:cli */}
+
+List the runs and nodes that used this plan.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan uses <id>
+```
+
+{/* /generated:cli */}
+
+### `tangle auth plan revoke`
+
+{/* generated:cli */}
+
+Remove one app's access for future dispatches.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan revoke <id> <app>
+```
+
+{/* /generated:cli */}
+
+### `tangle auth plan disconnect`
+
+{/* generated:cli */}
+
+Disconnect a plan for all apps and future dispatches.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle auth plan disconnect <id> [options]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--force` |  | Skip confirmation |
+
+{/* /generated:cli */}
 
 ## API keys
 
 ### `tangle keys list`
 
+{/* generated:cli */}
+
 List your active API keys.
 
-Lists your active platform API keys.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle keys list [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--platform-url <url>` |  | Override the platform URL (id.tangle.tools) |
 
+{/* /generated:cli */}
+
+Lists your active platform API keys.
+
 Request: `GET /v1/keys`
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle keys list
-```
 
 - Works from a browser login: the CLI exchanges the stored session for a short-lived platform key.
 - `--platform-url` names the platform host; the global `--base-url` names the sandbox host the session is exchanged at.
 
 ### `tangle keys create`
 
+{/* generated:cli */}
+
 Create a new API key.
 
-Creates a platform API key with optional product, budget, rate and expiry limits and prints the key once.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle keys create <name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--product <product>` |  | Restrict the key to one product (router\|sandbox\|blueprint-agent\|evals\|agent-builder). Omit for all products. |
 | `--budget-usd <amount>` |  | Hard budget cap in USD |
 | `--rpm-limit <limit>` |  | Requests-per-minute cap |
 | `--expires-in-days <days>` |  | Expire the key after N days (integer) |
 | `--platform-url <url>` |  | Override the platform URL (id.tangle.tools) |
+
+{/* /generated:cli */}
+
+Creates a platform API key with optional product, budget, rate and expiry limits and prints the key once.
 
 Request: `POST /v1/keys`
 
@@ -275,20 +442,24 @@ tangle keys create ci-agents --budget-usd 25
 
 ### `tangle keys revoke`
 
+{/* generated:cli */}
+
 Revoke an API key.
 
-Revokes a platform API key after confirmation.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle keys revoke <keyId> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--yes` |  | Skip the confirmation prompt |
 | `--platform-url <url>` |  | Override the platform URL (id.tangle.tools) |
+
+{/* /generated:cli */}
+
+Revokes a platform API key after confirmation.
 
 Request: `DELETE /v1/keys/{keyId}`
 
@@ -305,19 +476,23 @@ tangle keys revoke key_1
 
 ### `tangle secret create`
 
+{/* generated:cli */}
+
 Create a new secret.
 
-Creates an account secret; the value comes from the argument, from stdin with `--value-stdin`, or from a hidden prompt.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle secret create <name> [value] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--value-stdin` |  | Read secret value from stdin |
+
+{/* /generated:cli */}
+
+Creates an account secret; the value comes from the argument, from stdin with `--value-stdin`, or from a hidden prompt.
 
 Request: `POST /v1/secrets`
 
@@ -333,39 +508,41 @@ tangle secret create API_KEY
 
 ### `tangle secret list`
 
+{/* generated:cli */}
+
 List all secrets.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle secret list
+```
+
+{/* /generated:cli */}
 
 Lists secret names with created and updated times; values are never printed.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle secret list
-```
-
 Request: `GET /v1/secrets`
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle secret list
-```
 
 ### `tangle secret delete`
 
+{/* generated:cli */}
+
 Delete a secret.
 
-Deletes a secret after a y/N confirmation.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle secret delete <name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--force` |  | Skip confirmation prompt |
+
+{/* /generated:cli */}
+
+Deletes a secret after a y/N confirmation.
 
 Request: `DELETE /v1/secrets/{name}`
 
@@ -381,43 +558,45 @@ tangle secret delete API_KEY
 
 ### `tangle team list`
 
+{/* generated:cli */}
+
 List teams for the current account.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team list [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
+
+{/* /generated:cli */}
 
 Request: `GET /v1/teams`
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle team list
-```
-
 ### `tangle team create`
+
+{/* generated:cli */}
 
 Create a team.
 
-Creates a team and makes it active unless `--no-switch`.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team create <name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `--org-id <id>` |  | External organization id |
 | `--no-switch` |  | Do not set the new team as active |
+
+{/* /generated:cli */}
+
+Creates a team and makes it active unless `--no-switch`.
 
 Request: `POST /v1/teams`
 
@@ -429,19 +608,23 @@ tangle team create Acme
 
 ### `tangle team switch`
 
+{/* generated:cli */}
+
 Set the active team for the current profile.
 
-Sets the active team (by id or name) for the profile.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team switch <team> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
+
+{/* /generated:cli */}
+
+Sets the active team (by id or name) for the profile.
 
 Request: `GET /v1/teams/{teamId}`
 
@@ -453,63 +636,63 @@ tangle team switch Acme
 
 ### `tangle team current`
 
+{/* generated:cli */}
+
 Show the active team for the current profile.
 
-Shows the profile's active team.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team current [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* /generated:cli */}
 
-```bash
-tangle team current
-```
+Shows the profile's active team.
 
 ### `tangle team clear`
 
+{/* generated:cli */}
+
 Clear the active team for the current profile.
 
-Clears the profile's active team.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team clear [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* /generated:cli */}
 
-```bash
-tangle team clear
-```
+Clears the profile's active team.
 
 ### `tangle team members`
 
+{/* generated:cli */}
+
 List team members.
 
-Lists members of a team (default: the active team).
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team members [team] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
+
+{/* /generated:cli */}
+
+Lists members of a team (default: the active team).
 
 Request: `GET /v1/teams/{teamId}/members`
 
@@ -521,21 +704,25 @@ tangle team members
 
 ### `tangle team update-member`
 
+{/* generated:cli */}
+
 Update a team member role.
 
-Changes a member's role to admin, member or viewer.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team update-member <member-id> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
-| `--role <role>` |  | Role: admin, member, viewer. Required. |
+| `--role <role>` |  | Required. Role: admin, member, viewer |
+
+{/* /generated:cli */}
+
+Changes a member's role to admin, member or viewer.
 
 Request: `PATCH /v1/teams/{teamId}/members/{memberId}`
 
@@ -547,22 +734,26 @@ tangle team update-member mem_1 --role viewer --json
 
 ### `tangle team invite`
 
+{/* generated:cli */}
+
 Invite a user to a team.
 
-Invites an email address to a team with a role (default member).
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team invite <email> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
 | `--role <role>` | `member` | Role: admin, member, viewer |
 | `--ttl-hours <hours>` |  | Invitation lifetime in hours |
+
+{/* /generated:cli */}
+
+Invites an email address to a team with a role (default member).
 
 Request: `POST /v1/teams/{teamId}/invitations`
 
@@ -574,20 +765,24 @@ tangle team invite bob@example.com --role member
 
 ### `tangle team leave`
 
+{/* generated:cli */}
+
 Leave a team as the current user.
 
-Leaves a team after confirmation.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team leave [team] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `--force` |  | Skip confirmation prompt |
+
+{/* /generated:cli */}
+
+Leaves a team after confirmation.
 
 Request: `POST /v1/teams/{teamId}/leave`
 
@@ -601,18 +796,22 @@ tangle team leave
 
 ### `tangle team transfer`
 
+{/* generated:cli */}
+
 Transfer team ownership to another active member.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team transfer <new-owner-customer-id> [team] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `--force` |  | Skip confirmation prompt |
+
+{/* /generated:cli */}
 
 Request: `POST /v1/teams/{teamId}/transfer`
 
@@ -624,19 +823,23 @@ tangle team transfer cust_123 --force
 
 ### `tangle team secret list`
 
+{/* generated:cli */}
+
 List team secret names.
 
-Lists team secret names.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team secret list [team] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
+
+{/* /generated:cli */}
+
+Lists team secret names.
 
 Request: `GET /v1/teams/{teamId}/secrets`
 
@@ -648,21 +851,25 @@ tangle team secret list
 
 ### `tangle team secret set`
 
+{/* generated:cli */}
+
 Create or replace a team secret.
 
-Creates or replaces a team secret from the argument or stdin.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team secret set <name> [value] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
 | `--value-stdin` |  | Read secret value from stdin |
+
+{/* /generated:cli */}
+
+Creates or replaces a team secret from the argument or stdin.
 
 Request: `PUT /v1/teams/{teamId}/secrets/{name}`
 
@@ -674,21 +881,25 @@ tangle team secret set NPM_TOKEN
 
 ### `tangle team secret delete`
 
+{/* generated:cli */}
+
 Delete a team secret.
 
-Deletes a team secret after confirmation.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team secret delete <name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
 | `--force` |  | Skip confirmation prompt |
+
+{/* /generated:cli */}
+
+Deletes a team secret after confirmation.
 
 Request: `DELETE /v1/teams/{teamId}/secrets/{name}`
 
@@ -700,20 +911,24 @@ tangle team secret delete NPM_TOKEN
 
 ### `tangle team secret reveal`
 
+{/* generated:cli */}
+
 Reveal a team secret value.
 
-Prints a team secret's value.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team secret reveal <name> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
+
+{/* /generated:cli */}
+
+Prints a team secret's value.
 
 Request: `POST /v1/teams/{teamId}/secrets/{name}/reveal`
 
@@ -725,19 +940,23 @@ tangle team secret reveal NPM_TOKEN
 
 ### `tangle team templates list`
 
+{/* generated:cli */}
+
 List a team's golden-path templates.
 
-Lists a team's templates.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team templates list [team] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
+
+{/* /generated:cli */}
+
+Lists a team's templates.
 
 Request: `GET /v1/teams/{teamId}/templates`
 
@@ -749,23 +968,27 @@ tangle team templates list
 
 ### `tangle team templates create`
 
+{/* generated:cli */}
+
 Create a golden-path template from a snapshot.
 
-Creates a team template from a snapshot.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team templates create <name> <snapshot-id> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
 | `-d, --description <description>` |  | Human-readable description shown in the dashboard |
 | `-e, --environment <environment>` |  | Default environment to apply (defaults to 'universal') |
 | `--config <json>` |  | Optional JSON config object merged into sandboxes created from this template |
+
+{/* /generated:cli */}
+
+Creates a team template from a snapshot.
 
 Request: `POST /v1/teams/{teamId}/templates`
 
@@ -777,21 +1000,25 @@ tangle team templates create Node snap_1
 
 ### `tangle team templates delete`
 
+{/* generated:cli */}
+
 Delete a team golden-path template.
 
-Deletes a team template after confirmation.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team templates delete <template-id> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
 | `--force` |  | Skip confirmation prompt |
+
+{/* /generated:cli */}
+
+Deletes a team template after confirmation.
 
 Request: `DELETE /v1/teams/{teamId}/templates/{templateId}`
 
@@ -803,19 +1030,23 @@ tangle team templates delete tpl_1
 
 ### `tangle team invitations`
 
+{/* generated:cli */}
+
 List pending and historical team invitations.
 
-Lists pending and past invitations of a team.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team invitations [team] [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
+
+{/* /generated:cli */}
+
+Lists pending and past invitations of a team.
 
 Request: `GET /v1/teams/{teamId}/invitations`
 
@@ -827,20 +1058,24 @@ tangle team invitations
 
 ### `tangle team accept`
 
+{/* generated:cli */}
+
 Accept a team invitation.
 
-Accepts an invitation token and makes the team active unless `--no-switch`.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team accept <token> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `--no-switch` |  | Do not set the accepted team as active |
+
+{/* /generated:cli */}
+
+Accepts an invitation token and makes the team active unless `--no-switch`.
 
 Request: `POST /v1/teams/invitations/{token}/accept`
 
@@ -852,19 +1087,23 @@ tangle team accept invite-token
 
 ### `tangle team revoke-invitation`
 
+{/* generated:cli */}
+
 Revoke a pending team invitation.
 
-Revokes a pending invitation.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team revoke-invitation <invitation-id> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
+
+{/* /generated:cli */}
+
+Revokes a pending invitation.
 
 Request: `DELETE /v1/teams/invitations/{invitationId}`
 
@@ -876,20 +1115,24 @@ tangle team revoke-invitation inv_1
 
 ### `tangle team remove-member`
 
+{/* generated:cli */}
+
 Remove a member from a team.
 
-Removes a member from a team.
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle team remove-member <member-id> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `--profile <profile>` |  | Credential profile |
 | `-t, --team <team>` |  | Team id or name (defaults to active team) |
+
+{/* /generated:cli */}
+
+Removes a member from a team.
 
 Request: `DELETE /v1/teams/{teamId}/members/{memberId}`
 
@@ -903,19 +1146,23 @@ tangle team remove-member mem_1
 
 ### `tangle template list`
 
+{/* generated:cli */}
+
 Lists public templates, filtered by `--query` or `--tag`, or only featured ones.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle template list [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
+| Option | Default | Description |
+|---|---|---|
 | `-q, --query <query>` |  | Search query |
 | `--tag <tag>` |  | Filter by tag |
 | `--featured` |  | Show featured templates only |
+
+{/* /generated:cli */}
 
 Request: `GET /v1/public-templates`
 
@@ -930,13 +1177,17 @@ tangle template list --featured
 
 ### `tangle template get`
 
+{/* generated:cli */}
+
 Shows one public template by id or slug.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle template get <id-or-slug>
 ```
+
+{/* /generated:cli */}
 
 Request: `GET /v1/public-templates/{idOrSlug}`
 
@@ -948,13 +1199,17 @@ tangle template get <id-or-slug>
 
 ### `tangle template versions`
 
+{/* generated:cli */}
+
 Lists a public template's versions.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle template versions <id-or-slug>
 ```
+
+{/* /generated:cli */}
 
 Request: `GET /v1/public-templates/{idOrSlug}/versions`
 
@@ -966,17 +1221,19 @@ tangle template versions <id-or-slug>
 
 ### `tangle template publish`
 
+{/* generated:cli */}
+
 Publishes a snapshot of a sandbox as a new public template and waits for the publication job.
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle template publish <name> <snapshot-id> <sandbox-id> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--timeout <seconds>` |  | Maximum wait for publication |
+| Option | Default | Description |
+|---|---|---|
+| `--timeout <duration>` |  | Maximum wait for publication, e.g. 5m |
 | `--resume-job <id>` |  | Resume an accepted publication for this snapshot |
 | `--slug <slug>` |  | Stable public slug |
 | `-d, --description <description>` |  | Template description |
@@ -985,6 +1242,8 @@ tangle template publish <name> <snapshot-id> <sandbox-id> [options]
 | `--release-notes <text>` |  | Release notes |
 | `--team-id <id>` |  | Publish under a team |
 | `--forked-from <id>` |  | Fork source template id |
+
+{/* /generated:cli */}
 
 Request: `POST /v1/public-templates`
 
@@ -999,21 +1258,25 @@ tangle template publish <name> <snapshot-id> <sandbox-id>
 
 ### `tangle template publish-version`
 
+{/* generated:cli */}
+
 Publishes a snapshot as a new version of an existing public template.
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle template publish-version <id-or-slug> <snapshot-id> <sandbox-id> [options]
 ```
 
-| Flag | Default | Description |
-| --- | --- | --- |
-| `--timeout <seconds>` |  | Maximum wait for publication |
+| Option | Default | Description |
+|---|---|---|
+| `--timeout <duration>` |  | Maximum wait for publication, e.g. 5m |
 | `--resume-job <id>` |  | Resume an accepted publication for this snapshot |
 | `--readme <markdown>` |  | README markdown |
 | `--tags <tags...>` |  | Template tags |
 | `--release-notes <text>` |  | Release notes |
+
+{/* /generated:cli */}
 
 Request: `POST /v1/public-templates/{idOrSlug}/versions`
 
@@ -1025,43 +1288,68 @@ tangle template publish-version <id-or-slug> <snapshot-id> <sandbox-id>
 
 - `--timeout` is in seconds; same resume behavior as template publish.
 
+### `tangle template prepare-app-release`
+
+{/* generated:cli */}
+
+Prepare a private release for the authenticated app.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle template prepare-app-release <snapshot-id> <sandbox-id> [options]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--timeout <duration>` |  | Maximum wait for the prepared release |
+| `--resume-job <id>` |  | Resume an accepted preparation |
+
+{/* /generated:cli */}
+
 ## Environments
 
 ### `tangle environments list`
 
+{/* generated:cli */}
+
 List available environments.
 
-Lists available environments.
+Also: `tangle environments ls`, `tangle env list`, `tangle env ls`.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle environments list
 ```
+
+{/* /generated:cli */}
+
+Lists available environments.
 
 Aliases: `ls`
 
 Request: `GET /v1/environments`
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle environments list
-```
-
 - Alias: ls.
 
 ### `tangle environments get`
 
+{/* generated:cli */}
+
 Get environment details.
 
-Shows one environment's details.
+Also: `tangle env get`.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip Usage line, not a program */}
 
 ```bash
 tangle environments get <id>
 ```
+
+{/* /generated:cli */}
+
+Shows one environment's details.
 
 Request: `GET /v1/environments`
 
@@ -1072,6 +1360,74 @@ tangle environments get universal
 ```
 
 - Fetches the list and selects the id client-side.
+
+## Explore, sign up and update
+
+### `tangle explore`
+
+{/* generated:cli */}
+
+Browse Tangle products or search public Disco research without a key.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle explore [product] [options]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--query <text>` |  | Search public Disco posts with 'tangle explore disco `--query` &lt;text>' |
+
+{/* /generated:cli */}
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle explore
+tangle explore disco --query "faster test suites"
+```
+
+### `tangle signup`
+
+{/* generated:cli */}
+
+Request one capped agent key. Repeat the command to collect it after owner approval.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle signup <product> [options]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `--agent-name <name>` | `coding-agent` | Name shown to the owner |
+| `--budget-usd <amount>` |  | Total lifetime limit in USD. Required for several products. Defaults to 1 for one. |
+
+{/* /generated:cli */}
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle signup sandbox --budget-usd 1
+```
+
+The account owner approves the request in the browser. Run the same command again to collect the key.
+
+### `tangle update`
+
+{/* generated:cli */}
+
+Install the latest published CLI.
+
+{/* sandbox-proof: skip Usage line, not a program */}
+
+```bash
+tangle update
+```
+
+{/* /generated:cli */}
 
 ## Next
 

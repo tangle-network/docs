@@ -1,0 +1,211 @@
+---
+title: Turn an agent's change into a pull request
+description: Copy everything a coding agent changed out of its sandbox, new files included, and open a pull request from your own checkout.
+---
+
+import { Tabs } from "nextra/components";
+
+# Turn an agent's change into a pull request
+
+An agent has changed files in a sandbox, and you want them in your repository. Save the change as one patch file, delete the sandbox, and open the pull request from your own checkout. Your GitHub login never enters the sandbox.
+
+## Before you start
+
+- **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`, and the SDK or CLI. The [quickstart](/sandbox/quickstart) covers both. To open the pull request you need a repository you can push to and GitHub's `gh` command.
+- **Cost:** the machine and the agent's model calls are paid from your credit. When both together reach $1, the sandbox stops. [Pricing](/sandbox/cost) has the rates.
+- **What it touches:** the agent works on a copy of the repository in a sandbox that is deleted at the end. Nothing is pushed until you do it.
+
+## Save the whole change
+
+Put your repository's address in place of the example's. For a private one, see [Clone a private repository](/sandbox/git#clone-a-private-repository).
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+Save as `change.mts` and run `npx tsx change.mts`.
+
+{/* sandbox-proof: owed model The agent must repair the repository and add a test; the synthetic echo model cannot */}
+
+```ts filename="change.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
+  idleTimeoutSeconds: 600,
+  deleteAfterStoppedSeconds: 86_400, // one day, if this program can't save the change
+});
+let saved = false;
+try {
+  // The commit the agent starts from.
+  const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
+  console.log(`sandbox ${box.id}, commit ${start}`);
+
+  const run = await box.prompt("`npm test` fails. Find the cause and fix it. Add a test for it in a new file.");
+  if (!run.success) console.error("The agent stopped early:", run.error);
+  const tests = await box.exec("npm test");
+
+  const patch = await box.exec(`git add --intent-to-add --all && git diff --binary ${start}`);
+  if (patch.exitCode !== 0) throw new Error(patch.stderr);
+  await writeFile("fix.patch", patch.stdout);
+  saved = true;
+  console.log(`fix.patch saved, ${tests.exitCode === 0 ? "tests pass" : "tests still fail"}`);
+} finally {
+  if (saved) await box.delete();
+  else console.error(`Not saved. The change is still in sandbox ${box.id}.`);
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `change.py` and run `python3 change.py`.
+
+{/* sandbox-proof: owed model The agent must repair the repository and add a test; the synthetic echo model cannot */}
+
+```python filename="change.py"
+from pathlib import Path
+
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,
+        idle_timeout_seconds=600,
+        delete_after_stopped_seconds=86_400,  # one day, if this program can't save the change
+    )
+    saved = False
+    try:
+        # The commit the agent starts from.
+        start = box.exec("git rev-parse HEAD").stdout.strip()
+        print(f"sandbox {box.id}, commit {start}")
+
+        run = box.prompt("`npm test` fails. Find the cause and fix it. Add a test for it in a new file.")
+        if not run.success:
+            print("The agent stopped early:", run.error)
+        tests = box.exec("npm test")
+
+        patch = box.exec(f"git add --intent-to-add --all && git diff --binary {start}")
+        if patch.exit_code != 0:
+            raise RuntimeError(patch.stderr)
+        Path("fix.patch").write_text(patch.stdout)
+        saved = True
+        print("fix.patch saved,", "tests pass" if tests.exit_code == 0 else "tests still fail")
+    finally:
+        if saved:
+            box.delete()
+        else:
+            print(f"Not saved. The change is still in sandbox {box.id}.")
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name change --backend claude-code --max-spend-usd 1 \
+  --idle-timeout 600 --git-url https://github.com/tangle-network/sandbox-demo
+start=$(tangle exec change -- git rev-parse HEAD)
+
+tangle agent prompt change '`npm test` fails. Find the cause and fix it. Add a test for it in a new file.' --stream
+tangle exec change -- npm test
+
+tangle git diff change --base "$start" --untracked --patch-file fix.patch
+echo "made on $start"
+```
+
+Look at `fix.patch`, then delete the sandbox:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox delete change --force
+```
+
+</Tabs.Tab>
+</Tabs>
+
+The programs save the patch even when the tests still fail, and delete the sandbox only after that. If all goes well they print:
+
+{/* sandbox-proof: skip Shape of the output */}
+
+```text
+sandbox <id>, commit <commit>
+fix.patch saved, tests pass
+```
+
+### If it reaches $1 before the change is saved
+
+The sandbox stops with its files kept, and the program can't read them. Raise the limit, save the change and delete the sandbox. Use the id and the commit the program printed:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+box=PASTE_THE_ID_HERE
+start=PASTE_THE_COMMIT_HERE
+tangle sandbox spend-cap "$box" --set 2
+tangle git diff "$box" --base "$start" --untracked --patch-file fix.patch &&
+  tangle sandbox delete "$box" --force
+```
+
+The programs keep such a sandbox for one day.
+
+## Open the pull request
+
+Run this in your own checkout, with `fix.patch` in it. It makes a branch in a separate folder, at the commit the program printed, so your unfinished work stays out of the pull request. Read the change before you apply it:
+
+{/* sandbox-proof: skip Runs on the reader's computer and pushes to the reader's repository */}
+
+```bash
+start=PASTE_THE_COMMIT_HERE
+patch=$PWD/fix.patch
+git fetch origin
+git worktree add -b fix-failing-test ../fix-failing-test "$start"
+cd ../fix-failing-test
+git apply --stat "$patch"
+git apply --index "$patch"
+git commit -m "Fix the failing test"
+git push -u origin fix-failing-test
+gh pr create --fill
+```
+
+The pull request's own checks then run the tests on the change. When you no longer need the folder, `git worktree remove ../fix-failing-test` deletes it.
+
+## Why not plain `git diff`
+
+Plain `git diff` leaves out two kinds of work, and the delete that follows takes them away for good:
+
+| In the sandbox | Plain `git diff` | The command above |
+|---|---|---|
+| A file the agent changed or deleted | Yes | Yes |
+| A new file, such as a new test | **No** | Yes, through `git add --intent-to-add --all` |
+| Something the agent committed itself | **No** | Yes, because it compares with the commit at the start |
+| A file your `.gitignore` names, such as `node_modules` | No | No |
+
+After a [loop](/sandbox/loop), also leave out the loop's own record: `git add --intent-to-add --all -- . ':!.tangle'`.
+
+## When it doesn't work
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `patch does not apply` | Your branch isn't at the commit the patch was made on. | Start the branch at that commit. Then merge or rebase as usual. |
+| `No valid patches in input` | The patch is empty: the agent changed nothing. | Read the agent's answer, `run.response`, and give a more exact task. |
+| The patch has files you don't want | The agent left notes or build output behind. | Leave a path out: `git apply --index --exclude='notes/*' "$patch"`. |
+
+## Let it happen without you
+
+- **Several attempts at once:** `tangle lane run` gives each its own sandbox and saves a patch for each. See the [CLI reference](/sandbox/cli).
+- **A pull request opened for you:** a [workflow](/sandbox/workflows-templates) can open one through your GitHub connection. The template `fix-after-merge` opens a draft when a merge broke something.
+- **Push from the sandbox:** `box.git.push()` needs write access to the repository, and an agent in the same sandbox can then use that access too. See [Git](/sandbox/git#work-with-the-repository).
+
+## Next
+
+- [Run an agent until your tests pass](/sandbox/loop)
+- [Run a coding agent](/sandbox/cloud-agents)
+- [Git](/sandbox/git)

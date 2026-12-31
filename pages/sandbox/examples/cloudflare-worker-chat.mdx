@@ -1,0 +1,230 @@
+---
+title: Chat with an agent from a Cloudflare Worker
+description: A chat route that gives each user their own sandbox, remembers the conversation and survives a reload, a retry or a dropped connection.
+---
+
+# Chat with an agent from a Cloudflare Worker
+
+A user types a message on your site and an agent answers. This Worker is the part in between. Each user has their own sandbox, so one user's agent can't read another's files. The agent remembers the conversation, and an answer isn't lost when the page reloads or the connection drops.
+
+[Give each user their own sandbox](/sandbox/instances) explains the call behind it. Try the program there first: it needs no Worker and no login server.
+
+## Before you start
+
+- **Access:** a Tangle key with prepaid credit, a Cloudflare account with `wrangler`, and a login server that can check a user's token ([OAuth token introspection](https://datatracker.ietf.org/doc/html/rfc7662)).
+- **Cost:** each user's sandbox can spend at most $5 over its life, machine and model calls together. It stops after ten idle minutes. See [Pricing](/sandbox/cost).
+- **What stays:** the sandboxes are kept for the next message. [Delete a user](#delete-a-user) removes one.
+
+## The chat route
+
+Save as `chat.ts`:
+
+{/* sandbox-proof: skip Cloudflare Worker module requires the application's authentication service */}
+
+```ts filename="chat.ts"
+import { Sandbox } from "@tangle-network/sandbox/core";
+import { customerKey } from "./customer-key.js";
+import { authorizeWorkerChat, type WorkerChatAuthEnv } from "./worker-chat-auth.js";
+
+interface Env extends WorkerChatAuthEnv {
+  TANGLE_API_KEY: string;
+}
+
+const profile = {
+  version: "chat-v1",
+  backend: { type: "opencode" as const },
+};
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    if (req.method !== "POST" || new URL(req.url).pathname !== "/chat") {
+      return new Response("Not found", { status: 404 });
+    }
+    const authorization = await authorizeWorkerChat(req, env);
+    if (!authorization.succeeded) return authorization.response;
+    const { userId, conversationId, turnId } = authorization;
+
+    // One sandbox per user: another user's agent can't read these files.
+    const client = new Sandbox({ apiKey: env.TANGLE_API_KEY });
+    const instance = await client.instances.ensure({
+      key: await customerKey(userId),
+      profile,
+      create: { maxSpendUsd: 5, idleTimeoutSeconds: 600 },
+    });
+    const { box } = instance;
+    // One session per conversation: the agent remembers what was said.
+    const sessionId = instance.sessionId(conversationId);
+
+    const finished = await box.findCompletedTurn(turnId, { sessionId });
+    if (finished) return Response.json({ finished: true, ...finished });
+
+    // keepEvents returns the run's own stream from its first event.
+    const run = await box.dispatchPrompt(await req.text(), {
+      sessionId,
+      turnId,
+      backend: profile.backend,
+      keepEvents: true,
+      signal: req.signal, // ends this read when the browser leaves, never the agent's work
+    });
+    const since = req.headers.get("last-event-id") ?? undefined;
+    if (!run.events && !since) {
+      // The agent is still answering in this conversation, so nothing was sent.
+      // The browser asks again with the same turn id until it gets through.
+      return new Response("Still answering", { status: 409, headers: { "retry-after": "2" } });
+    }
+    const events =
+      run.events ??
+      box.session(sessionId).events({ since, executionId: run.executionId, signal: req.signal });
+
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      async start(controller) {
+        try {
+          for await (const event of events) {
+            controller.enqueue(encoder.encode(`id: ${event.id ?? ""}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`));
+          }
+          controller.close();
+        } catch (error) {
+          if ((error as Error).name === "AbortError") controller.close();
+          else controller.error(error);
+        }
+      },
+    });
+    return new Response(body, {
+      headers: { "content-type": "text/event-stream", "cache-control": "no-cache" },
+    });
+  },
+};
+```
+
+The browser sends `POST /chat` with the message as the body and three headers: its own login token, a conversation id and a turn id, which is a new id for each message. It gets back server-sent events. [Stream output](/sandbox/streaming) lists them.
+
+## Check who is asking
+
+Save as `worker-chat-auth.ts`. It asks your login server whose token this is, so the user id never comes from the browser:
+
+{/* sandbox-proof: skip Worker authentication module requires the deployed application introspection service */}
+
+```ts filename="worker-chat-auth.ts"
+export interface WorkerChatAuthEnv {
+  AUTH_INTROSPECTION_TOKEN: string;
+  AUTH_INTROSPECTION_URL: string;
+}
+
+type WorkerChatAuthorization =
+  | { succeeded: true; userId: string; conversationId: string; turnId: string }
+  | { succeeded: false; response: Response };
+
+interface IntrospectionResponse {
+  active?: unknown;
+  scope?: unknown;
+  sub?: unknown;
+}
+
+const STABLE_ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
+
+export async function authorizeWorkerChat(
+  request: Request,
+  env: WorkerChatAuthEnv,
+): Promise<WorkerChatAuthorization> {
+  const authorization = request.headers.get("authorization");
+  const browserToken = authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  const conversationId = request.headers.get("x-conversation-id");
+  const turnId = request.headers.get("x-turn-id");
+  if (!browserToken) return denied("Bearer authentication is required", 401);
+  if (!conversationId || !STABLE_ID_PATTERN.test(conversationId)) {
+    return denied("A stable x-conversation-id is required", 400);
+  }
+  if (!turnId || !STABLE_ID_PATTERN.test(turnId)) {
+    return denied("A stable x-turn-id is required", 400);
+  }
+
+  const response = await fetch(env.AUTH_INTROSPECTION_URL, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.AUTH_INTROSPECTION_TOKEN}`,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ token: browserToken }),
+  });
+  if (!response.ok) {
+    return denied(
+      response.status >= 500 ? "Authentication service unavailable" : "Invalid credentials",
+      response.status >= 500 ? 503 : 401,
+    );
+  }
+
+  const identity = (await response.json()) as IntrospectionResponse;
+  const scopes = typeof identity.scope === "string" ? identity.scope.split(/\s+/) : [];
+  if (identity.active !== true || typeof identity.sub !== "string" || !identity.sub || !scopes.includes("sandbox:chat")) {
+    return denied("Not authorized for Sandbox chat", 403);
+  }
+
+  return { succeeded: true, userId: identity.sub, conversationId, turnId };
+}
+
+function denied(message: string, status: number): WorkerChatAuthorization {
+  return { succeeded: false, response: new Response(message, { status }) };
+}
+```
+
+## Turn a user id into a key
+
+Save as `customer-key.ts`. A [key](/sandbox/instances#choose-the-thread-the-turn-and-the-key) allows fewer characters than many login servers put in their ids, such as `auth0|123`, and at most 200 of them. So the key is made from a hash of the id, which always fits:
+
+{/* sandbox-proof: skip Module of the Worker above */}
+
+```ts filename="customer-key.ts"
+export async function customerKey(userId: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userId));
+  return "user:" + [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+```
+
+The same id always gives the same key, and two ids don't share one.
+
+## Delete a user
+
+Save as `forget-user.mts` next to `customer-key.ts`:
+
+{/* sandbox-proof: skip Deletes the sandbox of one of the Worker's users */}
+
+```ts filename="forget-user.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+import { customerKey } from "./customer-key.js";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const userId = process.argv[2];
+const key = await customerKey(userId);
+const record = await client.instances.get(key);
+if (record?.sandboxId) await (await client.get(record.sandboxId))?.delete();
+console.log(userId, (await client.instances.release(key)) ? "deleted" : "not found");
+```
+
+Run it with the user's id as your login server writes it:
+
+{/* sandbox-proof: skip Runs the program saved above */}
+
+```bash
+npx tsx forget-user.mts 'auth0|123'
+```
+
+It prints `auth0|123 deleted`. `not found` means that this user has no sandbox under that key. Snapshots of a deleted sandbox can outlast it; see [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps).
+
+## What the browser has to do
+
+| What happens | What the browser does |
+|---|---|
+| The connection drops. The agent keeps working. | Send the same request again with the same turn id, and put the last `id:` it read in `Last-Event-ID`. The answer goes on from there. |
+| The user sends a second message before the first is answered. The route answers `409`. | Wait two seconds and send it again with the same turn id. Better, keep the send button off until the answer ends. |
+| The page reloads before any event arrived. The route answers `409` until the answer is finished. | The same: ask again with the same turn id. A finished answer comes back whole, as JSON with `finished: true`. |
+
+One conversation answers one message at a time. For two answers at once, use two conversation ids.
+
+If the sandbox can't start, `ensure` throws an error with the code `INSTANCE_RESTARTING`. Answer the browser with `503` and try again after the error's `retryAfterMs`.
+
+## Next
+
+- [Give each user their own sandbox](/sandbox/instances)
+- [Stream straight to a browser with a short-lived token](/sandbox/examples/products#stream-to-a-browser-that-survives-reloads)
+- [Sessions](/sandbox/sessions)

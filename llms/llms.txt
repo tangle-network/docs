@@ -47,7 +47,7 @@ First Router call (any OpenAI-compatible client works with base URL `https://rou
 curl -sS https://router.tangle.tools/v1/chat/completions \
   -H "Authorization: Bearer $TANGLE_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"Say hello"}]}'
+  -d '{"model":"openai/gpt-6-luna","messages":[{"role":"user","content":"Say hello"}]}'
 ```
 
 Success is HTTP 200 with `choices[0].message.content`, and the `X-Tangle-Price-Input` and `X-Tangle-Price-Output` headers report what the call was priced at.
@@ -80,7 +80,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 - [Python SDK](https://docs.tangle.tools/sandbox/sdk-python): install `tangle-sandbox` from PyPI and use the sync and async clients.
 - [Sandbox prices](https://sandbox.tangle.tools/v1/pricing/sandboxes): current sandbox prices as JSON, no key needed; [Pricing and spend](https://docs.tangle.tools/sandbox/cost) explains them.
 - [Router pricing](https://docs.tangle.tools/gateway/pricing): how Router calls are billed; per-model prices are in `GET https://router.tangle.tools/v1/models` (needs a key) and the public catalog at https://router.tangle.tools/models.
-- [Sandbox limits](https://docs.tangle.tools/sandbox/limits) and [Router rate limits](https://docs.tangle.tools/gateway/rate-limiting): account limits, rate limits and fixed size and time limits.
+- [Sandbox limits](https://docs.tangle.tools/sandbox/limits) and [Router rate limits](https://docs.tangle.tools/gateway/errors#rate-limits): account limits, rate limits and fixed size and time limits.
 - [Network access](https://docs.tangle.tools/sandbox/egress) and [Isolation and compliance](https://docs.tangle.tools/sandbox/security): what a sandbox can reach and its security boundary.
 - [Status](https://tangle.tools/status/): current service status.
 - [Docs home](https://docs.tangle.tools/): every Tangle product documented on this site.
@@ -90,22 +90,20 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 ## Router
 
 - [Router overview](https://docs.tangle.tools/gateway): one API for models from many providers.
-- [Authentication](https://docs.tangle.tools/gateway/authentication): API keys and browser sessions, and what to do when a request is refused.
 - [Supported models](https://docs.tangle.tools/gateway/models): how to read which models serve now from the live catalog.
 - [How routing works](https://docs.tangle.tools/gateway/how-routing-works): choose the provider, and check which one answered.
 - [Bring your own key](https://docs.tangle.tools/gateway/byok): use your own provider keys through the Router.
-- [Model fallbacks](https://docs.tangle.tools/gateway/fallbacks): backup models tried when the first one fails.
-- [Provider options](https://docs.tangle.tools/gateway/provider-options): every Router-specific request option.
-- [Response headers](https://docs.tangle.tools/gateway/response-headers): the headers on every Router response, including price and generation id.
-- [Credit balance](https://docs.tangle.tools/gateway/api-credits): `GET /v1/credits` for your balance and total usage.
-- [Generation lookup](https://docs.tangle.tools/gateway/api-generation): `GET /v1/generation` for the details of one request by its id.
+- [Model fallbacks](https://docs.tangle.tools/gateway/how-routing-works#name-backup-models): backup models tried when the first one fails.
+- [Provider options](https://docs.tangle.tools/gateway/api-chat#provideroptionsgateway): every Router-specific request option.
+- [Errors and rate limits](https://docs.tangle.tools/gateway/errors): what each Router status and code means, and whether to try again.
+- [Credit balance](https://docs.tangle.tools/gateway/pricing#credits): `GET /v1/credits` for your balance and total usage.
+- [What a request did and cost](https://docs.tangle.tools/gateway/generation-lookup): the charge, the model that answered and each provider tried, from the response headers or `GET /v1/generation`.
 - [Zero data retention](https://docs.tangle.tools/gateway/zdr): route only to providers with zero data retention agreements.
 - [HIPAA](https://docs.tangle.tools/gateway/hipaa): HIPAA-Ready protection for apps and teams.
 - [Migrate from OpenAI](https://docs.tangle.tools/gateway/migrate-openai): point an OpenAI client at the Router.
 
 ## Platform
 
-- [Platform overview](https://docs.tangle.tools/platform): choose which products each key can use and how much it can spend.
 - [API keys and accounts](https://docs.tangle.tools/platform/authentication): sign in, create a key and make an authenticated call.
 - [Find and extend research in Disco](https://docs.tangle.tools/platform/disco-research) shows how to search public studies and posts without a key, verify source files and propose a credited follow-up with a drafts-only grant.
 
@@ -119,6 +117,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 
 ## Sandbox: sandboxes
 
+- [Run your tests on a clean machine](https://docs.tangle.tools/sandbox/jobs): one command runs a repository in a fresh sandbox, streams the output and exits with the command's own exit code; also from GitHub Actions.
 - [Create, stop and delete](https://docs.tangle.tools/sandbox/lifecycle): every create option, timer, stop, resume and delete.
 - [Run commands and code](https://docs.tangle.tools/sandbox/commands): exec, background processes and persistent code kernels.
 - [Stream output](https://docs.tangle.tools/sandbox/streaming): stream command and coding-agent output as it happens.
@@ -126,6 +125,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 - [Git](https://docs.tangle.tools/sandbox/git): clone on create, then status, commit, push and pull inside the sandbox.
 - [Ports and preview links](https://docs.tangle.tools/sandbox/ports-previews): give a port in the sandbox a public URL.
 - [Shells and terminals](https://docs.tangle.tools/sandbox/terminals): interactive terminals and SSH into a sandbox.
+- [Volumes](https://docs.tangle.tools/sandbox/volumes): storage of your account that outlives a sandbox, mounted in one sandbox at a time.
 - [Snapshots and forks](https://docs.tangle.tools/sandbox/snapshots): save a sandbox's workspace and start new sandboxes from it.
 - [Templates and images](https://docs.tangle.tools/sandbox/templates-gallery): start sandboxes from environments, templates and container images.
 - [Startup scripts](https://docs.tangle.tools/sandbox/startup-scripts): run your own setup each time a sandbox starts.
@@ -143,6 +143,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 ## Sandbox: coding agents
 
 - [Run an agent until your tests pass](https://docs.tangle.tools/sandbox/loop): give an agent a task and a check command; it tries again until the check passes or a limit is reached.
+- [Turn an agent's change into a pull request](https://docs.tangle.tools/sandbox/pull-requests): save the whole change as a patch, new files included, and open a pull request from your own checkout.
 - [Run a coding agent](https://docs.tangle.tools/sandbox/cloud-agents): start Claude Code, Codex, OpenCode or another coding agent on a repository.
 - [Your own plan or key](https://docs.tangle.tools/sandbox/own-plan): sign any coding agent in to a sandbox with the plan or key you already pay for.
 - [Interactive mode](https://docs.tangle.tools/sandbox/interactive): drive a coding agent's own terminal UI from your terminal or a browser.
@@ -153,7 +154,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 - [AgentProfiles](https://docs.tangle.tools/sandbox/cloud-agents-profiles): describe an agent once and run it on any coding agent.
 - [Connections](https://docs.tangle.tools/sandbox/connections): grant a coding agent actions on accounts such as GitHub or Gmail.
 - [Several agents in one sandbox](https://docs.tangle.tools/sandbox/agents-multiple): run a planner, an implementer and a reviewer side by side.
-- [One sandbox per user](https://docs.tangle.tools/sandbox/instances): keep one sandbox per customer that is created or resumed on demand.
+- [One sandbox per user](https://docs.tangle.tools/sandbox/instances): one sandbox per customer, found or started by your own key, with its conversations and a spending cap.
 - [Email, iMessage and voice lines](https://docs.tangle.tools/sandbox/lines): reach a sandbox agent by email, message or phone.
 
 ## Sandbox: scale out
@@ -164,11 +165,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 
 ## Sandbox: agent frameworks
 
-- [Integrations](https://docs.tangle.tools/sandbox/integrations): every framework, MCP client and sandbox cloud Tangle Sandbox works with.
-- [Anthropic SDK](https://docs.tangle.tools/sandbox/agents-anthropic): give Claude sandbox tools in your own Messages API loop.
-- [OpenAI](https://docs.tangle.tools/sandbox/agents-openai): give an OpenAI or Router model sandbox tools in Chat Completions.
-- [Vercel AI SDK](https://docs.tangle.tools/sandbox/agents-vercel-ai): add sandbox tools to generateText or streamText.
-- [Mastra](https://docs.tangle.tools/sandbox/agents-mastra): give a Mastra agent sandbox tools.
+- [Give your own agent a sandbox](https://docs.tangle.tools/sandbox/integrations): let a model in an Anthropic, OpenAI, Vercel AI SDK or Mastra program run code in a sandbox.
 - [MCP clients](https://docs.tangle.tools/sandbox/agents-mcp): connect Claude Desktop, Cursor or any MCP client to a sandbox.
 
 ## Sandbox: agent runtime and evaluation
@@ -189,6 +186,7 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 - [Examples](https://docs.tangle.tools/sandbox/examples): complete programs, grouped by task.
 - [Sandbox examples](https://docs.tangle.tools/sandbox/examples/sandboxes): commands, files, ports and snapshots.
 - [Coding agent examples](https://docs.tangle.tools/sandbox/examples/coding-agents): Claude Code, Codex and OpenCode fixing tests and committing.
+- [Chat from a Cloudflare Worker](https://docs.tangle.tools/sandbox/examples/cloudflare-worker-chat): a chat route with one sandbox per user that remembers the conversation.
 - [Product examples](https://docs.tangle.tools/sandbox/examples/products): sandbox agents behind a product, one sandbox per customer.
 - [Fleet examples](https://docs.tangle.tools/sandbox/examples/fleets): fan work out across many sandboxes under a budget.
 - [Evaluation and other clouds](https://docs.tangle.tools/sandbox/examples/evals-and-runtime): evaluation runs and other sandbox providers.
@@ -217,10 +215,13 @@ Step 1 creates the computer and switches it from Tangle Router to your own accou
 - [CLI hub and line commands](https://docs.tangle.tools/sandbox/cli/hub-and-lines): connect accounts and attach lines to agents.
 - [CLI intelligence and trace commands](https://docs.tangle.tools/sandbox/cli/intelligence): reports and agent traces.
 - [REST API](https://docs.tangle.tools/sandbox/api-reference): base URL, authentication, a first request and the route groups.
-- [Sandboxes and GPU routes](https://docs.tangle.tools/sandbox/api-reference/sandboxes): create, stop, snapshot, branch and delete sandboxes over HTTP.
+- [Sandbox routes](https://docs.tangle.tools/sandbox/api-reference/sandboxes): create, stop, snapshot, branch and delete sandboxes over HTTP.
+- [GPU routes](https://docs.tangle.tools/sandbox/api-reference/gpu): rent a GPU next to a sandbox over HTTP.
 - [In-sandbox runtime routes](https://docs.tangle.tools/sandbox/api-reference/runtime): commands, files, git, terminals and agent runs inside one sandbox.
 - [Sessions and backends routes](https://docs.tangle.tools/sandbox/api-reference/sessions): coding-agent sessions, plans, backends and models.
-- [Fleets, templates and teams routes](https://docs.tangle.tools/sandbox/api-reference/resources): fleets, templates, secrets, SSH keys and teams.
+- [Job, volume, template and secret routes](https://docs.tangle.tools/sandbox/api-reference/resources): jobs, volumes, templates, images, secrets, SSH keys and startup scripts.
+- [Fleet routes](https://docs.tangle.tools/sandbox/api-reference/fleets): groups of sandboxes, their results and their cost.
+- [Line and team routes](https://docs.tangle.tools/sandbox/api-reference/lines-and-teams): phone numbers and mailboxes for agents, and teams.
 - [Account, usage and pricing routes](https://docs.tangle.tools/sandbox/api-reference/account): account, usage, billing and public prices.
 - [E2B-compatible routes](https://docs.tangle.tools/sandbox/api-reference/e2b): E2B's REST shape under /e2b with a Tangle key.
 - [OpenAPI document](https://docs.tangle.tools/sandbox-openapi.json): the full Sandbox API as OpenAPI 3 JSON.
