@@ -37,6 +37,7 @@ const box = await client.create({
 let saved = false;
 try {
   const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
+  console.log(`sandbox ${box.id}, commit ${start}`);
   const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
   if (!run.success) console.error("The agent stopped early:", run.error);
 
@@ -78,6 +79,7 @@ saved = False
 try:
     box.wait_for(SandboxStatus.RUNNING)
     start = box.exec("git rev-parse HEAD").stdout.strip()
+    print(f"sandbox {box.id}, commit {start}")
     run = box.prompt("`npm test` fails. Find the cause and fix it.")
     if not run.success:
         print("The agent stopped early:", run.error)
@@ -103,7 +105,7 @@ finally:
 ```bash
 tangle sandbox create --name fix-tests --backend claude-code --max-spend-usd 1 --idle-timeout 600 \
   --git-url https://github.com/tangle-network/sandbox-demo
-start=$(tangle exec fix-tests -- git rev-parse HEAD)
+start=$(tangle exec fix-tests -- git rev-parse HEAD) && echo "commit $start"
 tangle agent prompt fix-tests '`npm test` fails. Find the cause and fix it.' --stream
 tangle exec fix-tests -- npm test
 tangle git diff fix-tests --base "$start" --untracked --patch-file fix.patch &&
@@ -117,7 +119,7 @@ without an error; run the tests yourself to know the fix works. To have the agen
 keep trying until they pass, under a dollar limit, use
 [a loop](/sandbox/loop).
 
-The sandbox is deleted only after `fix.patch` is on your computer. If saving fails, the program prints the sandbox's ID, and you can [save the change yourself](/sandbox/pull-requests#if-it-reaches-1-before-the-change-is-saved).
+The sandbox is deleted only after `fix.patch` is on your computer. The program prints the sandbox's ID and the starting commit before the agent begins. If saving fails, use them to [save the change yourself](/sandbox/pull-requests#if-it-reaches-1-before-the-change-is-saved).
 
 `fix.patch` holds everything the agent changed. To bring it into your repository, see
 [Turn an agent's change into a pull request](/sandbox/pull-requests).
