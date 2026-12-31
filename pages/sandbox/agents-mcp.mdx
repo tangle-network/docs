@@ -108,7 +108,7 @@ to `mcp.json`. It keeps the sandbox running until you press Enter, then deletes 
 {/* sandbox-proof: skip Waits for a person to press Enter */}
 
 ```ts
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
@@ -123,8 +123,9 @@ const box = await client.create({
 });
 try {
   const endpoint = await box.getMcpEndpoint({ capabilities: ["computer_use"], ttlMinutes: 60 });
-  // The file holds a token, so only you may read it.
-  await writeFile("mcp.json", JSON.stringify(endpoint.config, null, 2), { mode: 0o600 });
+  // The file holds a token, so make a new one that only you can read.
+  await rm("mcp.json", { force: true });
+  await writeFile("mcp.json", JSON.stringify(endpoint.config, null, 2), { mode: 0o600, flag: "wx" });
   console.log("Wrote mcp.json for", Object.keys(endpoint.config.mcpServers).join(", "));
   console.log("The token works until", endpoint.expiresAt);
 

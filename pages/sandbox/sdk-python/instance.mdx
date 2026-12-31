@@ -41,7 +41,7 @@ orders.csv 3 globex,950
 globex,950
 ```
 
-The shorter examples below use `box` from this program. Put them in place of its lines between `try` and `finally`.
+The shorter examples below use `box` and `orders.csv` from this program. To try one, add it after the last `print`, inside the `try`.
 
 ## Properties
 
@@ -82,6 +82,7 @@ Request: `GET /v1/sandboxes/{id}`
 ```python
 from tangle_sandbox import SandboxStatus, WaitForOptions
 
+box.stop()
 box.resume()
 box.wait_for([SandboxStatus.RUNNING, SandboxStatus.FAILED], WaitForOptions(timeout_ms=180_000))
 print(box.status.value)
@@ -114,6 +115,7 @@ Request: `POST /v1/sandboxes/{id}/stop`
 ```python
 from tangle_sandbox import SandboxStatus
 
+box.stop()
 box.resume()
 box.wait_for(SandboxStatus.RUNNING)
 ```
@@ -128,6 +130,7 @@ Request: `POST /v1/sandboxes/{id}/resume`
 {/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
+# Use this in place of the box.delete() at the end.
 gone = box.delete(until="deleted")
 print(gone.outcome)
 ```
@@ -170,7 +173,8 @@ Request: `POST /v1/sandboxes/{id}/runtime/process/spawn`
 ```python
 from tangle_sandbox import ExecOptions
 
-result = box.exec("npm ci && npm test", ExecOptions(cwd="/home/agent/app", timeout_ms=120_000))
+options = ExecOptions(cwd="/tmp", env={"REPORT_DAY": "monday"}, timeout_ms=120_000)
+print(box.exec('echo "$REPORT_DAY in $PWD"', options).stdout.strip())  # monday in /tmp
 ```
 
 For a background process, use `box.process.spawn(command)`. Read its output with `logs()` and exit code with `wait()`. For structured kernel output, see [Run commands and code](/sandbox/commands).
@@ -184,9 +188,8 @@ For a background process, use `box.process.spawn(command)`. Read its output with
 {/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import json
-
-settings = json.loads(box.read("app/package.json"))
+header, *rows = box.read("orders.csv").splitlines()
+print(len(rows), "orders")  # 2 orders
 ```
 
 Reads a UTF-8 text file. A relative path resolves in the working directory. An absolute path outside the paths the sandbox allows is refused with a 403 error.
@@ -215,7 +218,7 @@ Request: `POST /v1/sandboxes/{id}/runtime/files/write`
 ```python
 from tangle_sandbox import SearchOptions
 
-for hit in box.search("TODO:", SearchOptions(glob="*.py", max_results=20, context=1)):
+for hit in box.search("acme|globex", SearchOptions(glob="*.csv", max_results=20, context=1)):
     print(hit.path, hit.line, hit.text.strip())
 ```
 
@@ -226,6 +229,8 @@ Request: `POST /v1/sandboxes/{id}/runtime/search`
 If `search` returns no matches for text you know is there, run `grep -rn` through `exec`.
 
 ## Coding agents
+
+The two examples here need a sandbox with a coding agent and a repository. Create it with `git=GitConfig(url="https://github.com/tangle-network/sandbox-demo")` and `backend=BackendConfig(type="claude-code")` in place of `agent=False`. The agent's model calls count toward `max_spend_usd`, and a turn can take several minutes, so also set `max_spend_usd=1` and `max_lifetime_seconds=1800`.
 
 ### `prompt`
 
@@ -326,12 +331,12 @@ Fixed. ...
 | `checkout(ref, *, create=False)` | | `POST .../runtime/git/checkout` |
 
 `push` and `pull` use the credentials in the sandbox, such as a token from `GitConfig(auth=GitAuth(token=...))` at create.
-`commit` takes no author, and the sandbox has no git identity, so set one first:
+`commit` takes no author, and the sandbox has no git identity, so set one first. This makes a repository in the working directory and commits a file:
 
 {/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-box.exec('git config user.name "Report Bot" && git config user.email bot@example.com')
+box.exec('git init -q && git config user.name "Report Bot" && git config user.email bot@example.com')
 box.write("REPORT.md", "All orders are in.\n")
 box.git.add(["REPORT.md"])
 commit = box.git.commit("Add the report")
@@ -378,7 +383,10 @@ Request: `GET /v1/sandboxes/{id}/snapshots`
 {/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-box.restore_paths(saved.snapshot_id, ["src", "config.json"])
+# saved comes from the snapshot example above.
+box.write("orders.csv", "a mistake")
+box.restore_paths(saved.snapshot_id, ["orders.csv"])
+print(box.read("orders.csv"))  # the orders are back
 ```
 
 Copies the listed workspace paths back from a snapshot into the running sandbox. Wait for the snapshot to appear in `list_snapshots()` first.

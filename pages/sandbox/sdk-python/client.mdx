@@ -40,7 +40,10 @@ async def main():
             boxes = await asyncio.gather(*(
                 client.create(name=name, agent=False, max_spend_usd=0.1, max_lifetime_seconds=300)
                 for name in ("north", "south")
-            ))
+            ), return_exceptions=True)  # wait for both, also when one fails
+            for box in boxes:
+                if isinstance(box, BaseException):
+                    raise box
             runs = await asyncio.gather(*(box.exec("nproc") for box in boxes))
             for box, run in zip(boxes, runs):
                 print(box.name, "has", run.stdout.strip(), "CPUs")
