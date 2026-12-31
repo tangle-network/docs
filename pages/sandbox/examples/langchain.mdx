@@ -1,0 +1,63 @@
+---
+title: Give a LangChain agent a sandbox in Python
+description: Let a LangChain agent write Python and run it on a separate Linux machine, with a spending limit, from one Python file.
+---
+
+# Give a LangChain agent a sandbox in Python
+
+Your LangChain agent stays on your computer. The code it writes runs on a separate Linux machine, which is deleted at the end. The agent below gets one tool, `run_python`, and uses it to answer a question about dates that a model cannot answer reliably by itself.
+
+## Before you start
+
+- **Access:** a Sandbox key in `TANGLE_API_KEY` with prepaid credit ([get one](/sandbox/quickstart#get-an-api-key)), and an Anthropic key in `ANTHROPIC_API_KEY`. Any model LangChain supports works.
+- **Cost:** the sandbox can spend at most 10 US cents. Anthropic bills the model calls.
+
+## Run the agent
+
+{/* sandbox-proof: skip Local dependency installation prerequisite */}
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install tangle-sandbox langchain langchain-anthropic
+```
+
+Save the program as `agent.py` and run `python agent.py`.
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```python filename="agent.py"
+from langchain.agents import create_agent
+from langchain.tools import tool
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        agent=False,
+        runtime="firecracker",
+        max_spend_usd=0.1,
+        max_lifetime_seconds=600,
+    )
+
+    @tool
+    def run_python(code: str) -> str:
+        """Run Python code and return what it printed. Variables stay between calls."""
+        run = box.run_code("python", code)
+        return run.stdout if run.exit_code == 0 else f"The code failed: {run.error}"
+
+    try:
+        agent = create_agent("anthropic:claude-sonnet-5-6", tools=[run_python])
+        question = "How many Friday the 13ths are there from 2027 to 2036? Count them with code."
+        answer = agent.invoke({"messages": [{"role": "user", "content": question}]})
+        print(answer["messages"][-1].text)
+    finally:
+        box.delete()
+```
+
+The right answer is 15. When the code fails, the tool hands the error back to the agent, which can correct its code and try again.
+
+## Change it for your work
+
+- **Files:** `box.write()` and `box.read()` move text, and [Files](/sandbox/files#python) has uploads and downloads.
+- **Shell commands:** return `box.exec(command).stdout` from a second tool.
+- **Network:** pass an [egress policy](/sandbox/egress) at create to choose which sites the code can reach.
+- **LangGraph in TypeScript:** see [Run a LangGraph node in a sandbox](/sandbox/examples/langgraph).
