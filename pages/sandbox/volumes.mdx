@@ -151,7 +151,7 @@ The download gets its final name only when it is complete, so a run that breaks 
 |---|---|
 | One sandbox at a time | The sandbox holds the volume until it is deleted. Stopping it isn't enough. `attachedSandboxId` names the holder, or is `null`. |
 | New sandboxes only | You mount a volume when you create the sandbox, not later. |
-| Docker only | Leave `runtime` out, or set `docker`. |
+| Docker only | Leave `runtime` out, or set `docker`. A sandbox with a volume runs on Docker even if your account's default is Firecracker. |
 | Personal sandboxes only | Not with a [team](/sandbox/teams), a snapshot, your own storage or an ephemeral sandbox. |
 | Where it can go | A folder under `/mnt` or `/data`. Folders of two volumes can't be the same or lie inside each other. |
 | Size | 10 GiB at most, and 10 GiB when you leave the size out. |
@@ -167,8 +167,20 @@ For many sandboxes that need the same files at the same time, put the files in a
 | `VOLUME_ATTACHED` | Another sandbox still holds the volume. | Delete that sandbox, then try again. |
 | `VOLUME_OVER_SIZE` | The volume holds more than its size, so the sandbox was not deleted. | Remove files from it, then delete the sandbox again. |
 | `VOLUME_SAVE_FAILED` | The volume couldn't be saved, so the sandbox was not deleted. | Delete the sandbox again. |
+| `VOLUME_FOLDER_MISSING` | The volume's folder is gone from the sandbox, but there are files at its mount path. The sandbox was not deleted. | Copy the files you need. To delete the sandbox without them, stop it first. |
 | `VOLUME_LIMIT_REACHED` | Your account has all the volumes it may have. | Delete one you no longer need. |
 | `VOLUME_EXISTS` | You already have a volume with this name. | Use it, or choose another name. |
+
+### When a delete couldn't save everything
+
+Most deletes save the volume. In two cases the sandbox is deleted, and the answer says what the volume holds instead:
+
+| Field over HTTP | Meaning |
+|---|---|
+| `unsavedVolumes` | The volume's folder was missing. These volumes keep the files of their last save. |
+| `volumesFromBackupAt` | The machine under the sandbox was lost. The volumes hold the files of the last backup, made at this time. Anything written later is gone. |
+
+In Python, `box.delete()` returns the first one as `unsaved_volumes`.
 
 ## See what you have
 
