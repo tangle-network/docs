@@ -1,13 +1,13 @@
 ---
 title: Clone repositories and use git
-description: Start a sandbox with a public or private repository already cloned, then read the changes, commit, push or save them as a patch.
+description: Start a sandbox with a public or private repository already cloned, then read what changed, commit and push.
 ---
 
-import { Tabs, Callout } from "nextra/components";
+import { Tabs } from "nextra/components";
 
 # Clone repositories and use git
 
-Start a sandbox with your repository already in it, public or private. Then read what changed, commit, push, or save the change as a patch.
+Start a sandbox with your repository already in it, public or private. Then read what changed, commit and push.
 
 ## Clone at create
 
@@ -121,7 +121,7 @@ const box = await client.create({
 
 In the CLI, the token never goes in argv: `--git-token-env GITHUB_TOKEN` names an environment variable that holds it, or `--git-token-stdin` reads it from stdin.
 
-## Commit and push a change
+## Work with the repository
 
 `box.git` runs the git commands and returns their results as data. Here a sandbox changes a file on a new branch and pushes it. The token you cloned with needs write access.
 
@@ -151,20 +151,9 @@ console.log(commit.sha);
 
 `push` needs write access to the remote. A `grant` token is read only.
 
-### Save a change as a patch
+### Save an agent's change
 
-A patch lets you review the change and apply it on your own machine, so the sandbox needs no write access to your repository.
-
-{/* sandbox-proof: skip Continues the program shown earlier on this page */}
-
-```ts
-import { writeFile } from "node:fs/promises";
-
-const { raw } = await box.git.diff();
-await writeFile("change.patch", raw);
-```
-
-Apply it with `git apply change.patch`.
+Plain `git diff` leaves out new files and anything the agent committed itself. [Turn an agent's change into a pull request](/sandbox/pull-requests) has the complete program, which saves all of it, and your GitHub login never enters the sandbox.
 
 To have an agent write the change and prove it with your tests, see [Run an agent until your tests pass](/sandbox/loop).
 
