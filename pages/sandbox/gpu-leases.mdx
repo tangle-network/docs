@@ -138,6 +138,28 @@ await box.gpu.detach(lease.id);
 
 `renew` raises the spend cap or the lifetime of a live lease. `exec` returns `{ lease, result: { exitCode, stdout, stderr, durationMs } }`.
 
+## Train for hours and bring the result back
+
+Start the training as a job. It goes on when your connection drops, until it ends or the lease reaches its time or dollar limit. Set `SB` to your sandbox and `LEASE` to the lease's id:
+
+{/* sandbox-proof: skip GPU lease requires separately approved accelerator capacity and spend */}
+
+```bash
+tangle sandbox gpu fs upload "$SB" "$LEASE" ./source.tar /tmp/source.tar
+job=$(tangle sandbox gpu exec "$SB" "$LEASE" --detach --timeout 2h --cwd /tmp -- \
+  'tar xf source.tar && python -u train.py --output /tmp/checkpoint.pt')
+tangle sandbox gpu logs "$SB" "$LEASE" "$job" --follow
+tangle sandbox gpu wait "$SB" "$LEASE" "$job" &&
+  tangle sandbox gpu fs download "$SB" "$LEASE" /tmp/checkpoint.pt ./checkpoint.pt
+tangle sandbox gpu detach "$SB" "$LEASE"
+```
+
+- **Lost the connection?** Run `gpu logs` again with the same job id.
+- **Did it work?** `gpu wait` exits with the training's own exit code. If it isn't 0, nothing is downloaded: fetch what you still need before the last line, because `detach` destroys the GPU machine and its files.
+- **Limits:** give the lease enough time and money for the uploads and downloads too.
+
+The image needs Bash, GNU coreutils and util-linux. An upload or download never overwrites a file that exists.
+
 ## Request a GPU at create
 
 A sandbox can start with a lease. Set `resources.accelerator` and the lease caps:

@@ -220,6 +220,7 @@ A timeout leaves the provision running on the server; the error names the `idemp
 | `scope` | `"personal"`, `"team"`, `"all"` or `` `team:${teamId}` ``. |
 | `limit`, `offset` | Paging. |
 | `run` | Only sandboxes created for this caller run id. |
+| `createdByKey` | Only sandboxes created with this API key id; `"self"` is the key this client uses. Ended sandboxes and branches never match. |
 
 Route: `GET /v1/sandboxes`.
 
@@ -236,6 +237,10 @@ Every compute generation recorded for one caller run: sandbox id, state, start a
 ### `client.delete(id, options?)`
 
 The same as `box.delete(options)` for a sandbox you have only the id of. With `{ wait: false }` it returns a `SandboxOperation`.
+
+### `client.deleteCreated(options?)`
+
+Deletes every sandbox this client created, newest first, without listing the account. `complete` is `true` when all of them are confirmed gone; `client.createdIds` lists the rest, and a second call tries only those. See [the example](/sandbox/cost#clean-up-what-your-program-made).
 
 ### `client.deleteMatching(filter, options?)`
 
