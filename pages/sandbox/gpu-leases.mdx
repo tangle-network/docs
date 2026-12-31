@@ -140,13 +140,13 @@ await box.gpu.detach(lease.id);
 
 ## Train for hours and bring the result back
 
-Start the training as a job. It goes on when your connection drops, until it ends or the lease reaches its time or dollar limit. Set `SB` to your sandbox and `LEASE` to the lease's id:
+Start the training as a job. It goes on when your connection drops, until it ends or the lease reaches its time or dollar limit. Set `SB` to your sandbox and `LEASE` to the lease's id. `--timeout` is in milliseconds, so 7200000 is two hours:
 
 {/* sandbox-proof: skip GPU lease requires separately approved accelerator capacity and spend */}
 
 ```bash
 tangle sandbox gpu fs upload "$SB" "$LEASE" ./source.tar /tmp/source.tar
-job=$(tangle sandbox gpu exec "$SB" "$LEASE" --detach --timeout 2h --cwd /tmp -- \
+job=$(tangle sandbox gpu exec "$SB" "$LEASE" --detach --timeout 7200000 --cwd /tmp -- \
   'tar xf source.tar && python -u train.py --output /tmp/checkpoint.pt')
 tangle sandbox gpu logs "$SB" "$LEASE" "$job" --follow
 tangle sandbox gpu wait "$SB" "$LEASE" "$job" &&
