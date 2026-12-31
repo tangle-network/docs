@@ -10,6 +10,10 @@ The GPU is a separate machine. It does not have your sandbox's files, packages o
 
 This works the same for Docker and Firecracker sandboxes.
 
+<span id="cli" />
+
+<span id="typescript" />
+
 ## Run one command on a GPU
 
 <Tabs items={["CLI", "TypeScript"]} storageKey="sandbox-lang">
@@ -62,6 +66,8 @@ try {
 `gpu run` attaches a lease, runs the command, and destroys the lease even when the command fails. It exits with the command's exit code. Put `--` before the command so its flags are not read as `tangle` flags. `--accelerator-memory` is the minimum memory per GPU in decimal GB: `24` for a 24 GB card.
 
 Detach in a `finally` block. Deleting the sandbox is a separate step.
+
+<span id="provider-choice" />
 
 ## Find a GPU you can lease
 
@@ -138,6 +144,8 @@ await box.gpu.detach(lease.id);
 
 `renew` raises the spend cap or the lifetime of a live lease. A new lifetime counts from the start of the lease, not from now, and can't go past the provider's own deadline that was set at attach. `exec` returns `{ lease, result: { exitCode, stdout, stderr, durationMs } }`.
 
+<span id="train-on-a-lease-and-retrieve-the-checkpoint" />
+
 ## Train for hours and bring the result back
 
 Start the training as a job. It goes on when your connection drops, until it ends or the lease reaches its time or dollar limit. Set `SB` to your sandbox and `LEASE` to the lease's id. `--timeout` is in milliseconds, so 7200000 is two hours:
@@ -172,6 +180,8 @@ To run a script from your computer, replace the command with `--script ./train.s
 | `--disk <gb>` | The size of its disk. |
 | `--region <region>` | A location as `gpu providers` shows it. Without it, the cheapest offer can be in any country, and the files you upload go there. |
 | `--volume <gb> --volume-mount <path>` | An extra disk, on providers that have them, such as RunPod. |
+
+<span id="repeat-a-lost-attach-safely" />
 
 ## If the answer gets lost
 
@@ -211,6 +221,8 @@ tangle sandbox create --accelerator-kind nvidia-rtx-3090 --accelerator-memory 24
   --gpu-max-spend-usd 1 --gpu-max-lifetime 900 --gpu-idle-timeout 120
 ```
 
+<span id="billing" />
+
 ## What you pay
 
 Every lease needs `maxSpendUsd` and `maxLifetimeSeconds`; the lease ends when it reaches either. `idleTimeoutSeconds` ends a lease that has not run a command for that long, so an agent that forgets to detach does not keep paying.
@@ -225,6 +237,8 @@ A lease is billed by the second. A closed lease reports:
 | `billing.startedAt`, `billing.stoppedAt` | The billed interval. |
 
 `client.usage()` adds GPU seconds and GPU cost to your account totals. `tangle sandbox gpu detach` prints the billed seconds and cost once billing is final. Prices are on [Pricing](/sandbox/cost).
+
+<span id="fleets" />
 
 ## Fleets with GPUs
 
