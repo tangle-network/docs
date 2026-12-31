@@ -18,7 +18,7 @@ Each program gives the model a small table and asks who spent the most. The mode
 <Tabs items={["Anthropic SDK", "OpenAI SDK", "Vercel AI SDK", "Mastra"]} storageKey="agent-framework">
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Installs packages on the reader\'s machine */}
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
 
 ```bash
 npm install @anthropic-ai/sdk @tangle-network/sandbox tsx
@@ -45,7 +45,7 @@ try {
 
   for (let step = 0; step < 6; step++) {
     const reply = await claude.messages.create({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       max_tokens: 4096,
       tools,
       messages,
@@ -65,7 +65,7 @@ try {
 </Tabs.Tab>
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Installs packages on the reader\'s machine */}
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
 
 ```bash
 npm install openai @tangle-network/sandbox tsx
@@ -91,7 +91,12 @@ try {
   const messages: OpenAI.ChatCompletionMessageParam[] = [{ role: "user", content: question }];
 
   for (let step = 0; step < 6; step++) {
-    const reply = await openai.chat.completions.create({ model: "gpt-5.4", tools, messages });
+    const reply = await openai.chat.completions.create({
+      model: "gpt-6-luna",
+      reasoning_effort: "none",
+      tools,
+      messages,
+    });
     const message = reply.choices[0].message;
     messages.push(message);
     if (!message.tool_calls?.length) {
@@ -104,6 +109,8 @@ try {
   await box.delete();
 }
 ```
+
+Keep `reasoning_effort: "none"`: over Chat Completions, OpenAI accepts tools for GPT-6 Luna only with reasoning off.
 
 This also works with any service that speaks the Chat Completions format. To pay for the model and the sandbox with one Tangle key, replace the client and use a [Router model ID](/gateway/models):
 
@@ -119,7 +126,7 @@ const openai = new OpenAI({
 </Tabs.Tab>
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Installs packages on the reader\'s machine */}
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
 
 ```bash
 npm install ai @ai-sdk/anthropic @tangle-network/sandbox tsx
@@ -142,7 +149,7 @@ acme,300`;
 const box = await new Sandbox().create({ agent: false, maxSpendUsd: 0.5 });
 try {
   const { text } = await generateText({
-    model: anthropic("claude-opus-5-5"),
+    model: anthropic("claude-opus-5-6"),
     tools: await vercelAiTools(box),
     stopWhen: stepCountIs(6),
     prompt: question,
@@ -158,7 +165,7 @@ Keep `stopWhen`. Without it, the AI SDK stops after the first step, and `text` i
 </Tabs.Tab>
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Installs packages on the reader\'s machine */}
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
 
 ```bash
 npm install @mastra/core @tangle-network/sandbox tsx
@@ -183,7 +190,7 @@ try {
     id: "analyst",
     name: "analyst",
     instructions: "Answer questions about data. Run code in the sandbox instead of guessing.",
-    model: "openai/gpt-5.4",
+    model: "openai/gpt-6-luna",
     tools: await mastraTools(box),
   });
   const result = await agent.generate(question);
