@@ -7,7 +7,7 @@ Decide which hosts a sandbox can reach, change that while it runs, and see what 
 | Mode | The sandbox can reach |
 |---|---|
 | `open` | Any host. |
-| `strict` | The hosts in `allowDomains`, plus the model endpoint and providers the platform provisioned into the sandbox. |
+| `strict` | The hosts in `allowDomains`, plus the model endpoint and providers the platform provisioned into the sandbox. Tools your model provider runs on its own servers are [outside this policy](#tools-that-run-at-the-model-provider). |
 | `blocked` | Nothing. No outbound request leaves the sandbox, Tangle's control plane included. |
 | `blocked` with `allowControlPlane: true` | Tangle's control plane only. |
 
@@ -380,6 +380,31 @@ egressPolicy: {
 ```
 
 See [Run a coding agent in a sandbox](/sandbox/cloud-agents) for the agent side.
+
+## Tools that run at the model provider
+
+An egress policy controls the requests that leave the sandbox. A model provider can also run tools on its own servers, such as web search. Those requests never pass through the sandbox, so `strict` doesn't stop them, and `activity()` and `denials()` don't list the sites they read.
+
+Codex and Claude Code can both search the web this way, and both start with that search turned on. To turn it off, set `websearch` to `false` in the agent's profile when you create the sandbox:
+
+{/* sandbox-proof: skip Continues the client from the programs above */}
+
+```ts
+const box = await client.create({
+  backend: {
+    type: "codex", // or "claude-code"
+    profile: { name: "no-web-search", tools: { websearch: false } },
+  },
+  egressPolicy: { mode: "strict", allowDomains: [] },
+});
+```
+
+| Agent | What the profile sets |
+|---|---|
+| Codex | `web_search = "disabled"` |
+| Claude Code | `WebSearch` under `permissions.deny` |
+
+This turns off web search for these two agents only. Under `blocked` without `allowControlPlane`, no model call leaves the sandbox, so an agent inside it can't use provider tools either.
 
 ## REST routes
 
