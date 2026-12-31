@@ -1,11 +1,11 @@
 ---
 title: Zero Data Retention
-description: Route requests only through providers with verified zero data retention agreements.
+description: Route requests only to providers and endpoints that are listed as zero retention.
 ---
 
 # Zero Data Retention (ZDR)
 
-When ZDR is on, Router sends the request only to a provider or endpoint that is listed as not keeping request data. If none can serve the model, the request fails. Router keeps no prompt or answer either; it still records the model, token counts and cost.
+When ZDR is on, Router sends the request only to a provider that Tangle lists as zero retention, or to an endpoint that OpenRouter lists as zero retention. If none can serve the model, the request fails. Router itself keeps no prompt or answer; it still records the model, token counts and cost.
 
 ## Enable per-request
 
@@ -37,7 +37,7 @@ When ZDR is enabled:
 
 3. **No plugins or server tools.** Zero retention does not cover them, so Router refuses the request with `400 zdr_extensions_not_supported`.
 
-## ZDR-verified providers
+## Providers Tangle lists as zero retention
 
 | Provider       | ZDR | No-Train | Policy                                                                                             |
 | -------------- | --- | -------- | -------------------------------------------------------------------------------------------------- |
@@ -60,13 +60,13 @@ This table can be out of date. The [compliance API](/gateway/api-compliance) ret
 
 | Routing tier            | ZDR behavior                                               |
 | ----------------------- | ---------------------------------------------------------- |
-| **Direct provider**     | Routed only to verified ZDR providers.                     |
+| **Direct provider**     | Only providers Tangle lists as zero retention.             |
 | **OpenRouter**          | Only endpoints it lists as zero retention for that model.  |
 | **BYOK failure**        | Provider error returned; no fallback to platform credentials. |
 
 ## Error responses
 
-If no ZDR-compliant provider is available for the requested model:
+If no listed provider or endpoint can serve the requested model:
 
 ```json
 {

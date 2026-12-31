@@ -7,7 +7,7 @@ description: The zeroDataRetention flag — what it does on one call, and its li
 
 **Do not put patient data (PHI) in a Tangle sandbox or send it through Tangle Router today.** This flag does not change that.
 
-`zeroDataRetention` constrains a **single request** to providers with verified zero data retention agreements. It is a routing and storage constraint, not an agreement, and it is the lightest-weight tool in the [HIPAA protection model](/gateway/hipaa).
+`zeroDataRetention` constrains a **single request** to providers that Tangle lists as zero retention, or endpoints that OpenRouter lists as zero retention. It is a routing and storage constraint, not an agreement, and it is the lightest-weight tool in the [HIPAA protection model](/gateway/hipaa).
 
 ## Usage
 
@@ -33,9 +33,9 @@ Shorthand (equivalent — the canonical shape wins if both are present):
 
 ## What one flagged call changes
 
-- **Routing.** Router calls a verified zero-retention provider directly, or an OpenRouter endpoint that OpenRouter lists as zero retention for that model. If it cannot confirm that, it does not send the request.
+- **Routing.** Router calls a provider that Tangle lists as zero retention directly, or an OpenRouter endpoint that OpenRouter lists as zero retention for that model. If it cannot confirm that, it does not send the request.
 - **Router storage.** The request writes no response-cache row and no prompt/completion content row, a failure row never retains the upstream error body (which can echo prompt fragments), and the router injects no provider prompt-cache markers.
-- **Refusals.** If no ZDR-verified provider serves the requested model, the call fails with a `400` instead of silently relaxing the constraint.
+- **Refusals.** If no listed provider or endpoint serves the requested model, the call fails with a `400` instead of silently relaxing the constraint.
 
 The full provider list and trust model live in [Zero Data Retention](/gateway/zdr).
 
