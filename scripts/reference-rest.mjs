@@ -32,7 +32,7 @@ const OTHER_SERVICES = new Set(['hub', 'keys', 'workflows', 'hooks', 'runs', 'mo
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete'];
 const MAX_NESTED = 10;
 
-const words = (s) => cell(s.replace(/\bcells?\b/g, (w) => (w === 'cells' ? 'regions' : 'region')).replace(/\bsidecar\b(?!_)/g, 'sandbox runtime'));
+const words = (s) => cell(s.replace(/\bcells?\b/g, (w) => (w === 'cells' ? 'regions' : 'region')));
 const isRetired = (op) => /\bretired\b/.test(op.summary ?? '');
 
 function read([doc, sdk]) {

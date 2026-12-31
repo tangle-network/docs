@@ -70,12 +70,12 @@ Class `Sandbox`.
 | `fleets` | `SandboxFleetClient` | Groups of sandboxes under one lifecycle, policy and budget. |
 | `lines` | `LinesClient` | Lines: phone numbers and messaging addresses that Tangle Hub receives on. Create a line from a connected Inkbox identity, then attach it to a sandbox with `sandbox.lines.attach()`. |
 | `runs` | `RunsClient` | Runs: run an AgentProfile on a prompt in the environment its needs require — one inference call, Tangle's sandbox-free agent loop, or a sandbox. `placement: "auto"` (the default) chooses and records why. |
-| `jobs` | `JobsClient` | Jobs: run a repository at a commit with one command in a fresh sandbox that is deleted when the command ends. `jobs.run()` streams the output and resolves with the exit code and a receipt. |
+| `jobs` | `JobsClient` | Run one command on a repository in a fresh sandbox that is deleted afterwards. |
 | `run(options: RunOptions, wait?: RunWaitOptions)` | `Promise<RunRecord>` | Run an AgentProfile on a prompt and wait for the result. |
 | `intelligence` | `IntelligenceClient` | Reports about what a sandbox or fleet did. |
 | `withApiKey(apiKey: string)` | `Sandbox` | A client with this one's settings that authenticates with `apiKey`. |
 | `secrets` | `SecretsManager` | Access the secrets manager for storing and retrieving encrypted secrets. |
-| `volumes` | `VolumesManager` | Account volumes: persistent storage that outlives the sandboxes mounting it. |
+| `volumes` | `VolumesManager` | Storage that outlives the sandboxes that mount it. |
 | `sshKeys` | `SshKeysManager` | SSH public keys stored on your account. |
 | `broadcastSessionEvent(sessionId: string, event: SessionBroadcastEvent)` | `Promise<SessionBroadcastResult>` | Deliver a server-originated event to a mapped product session. |
 | `broadcastSessionAgentEvent(sessionId: string, event: T)` | `Promise<SessionBroadcastResult>` | Deliver a product payload through SessionGateway's `onAgentEvent`. |
@@ -165,7 +165,7 @@ Class `SandboxInstance`. A sandbox instance with methods for interaction.
 | `driveTurn(message: string \| PromptInputPart[], opts: DriveTurnOptions)` | `Promise<TurnDriveResult>` | Drive a detached turn forward by exactly one settle → poll → dispatch pass and report where it stands. Built for tick-based callers — Cloudflare Workflows steps, queue consumers, crons — that re-invoke on their own schedule instead of holding a stream open. The pass does not poll repeatedly or keep a connection alive. Session admission may retry one classified pre-dispatch credential refusal. |
 | `driveConversationTurn(message: string \| PromptInputPart[], opts: ConversationTurnOptions)` | `Promise<ConversationTurnResult>` | Advance exactly the named turn while retaining the native conversation. Admission receipts are independent of expiring event logs. A previous turn's terminal session status cannot settle a newly submitted message. |
 | `registerSessionMapping(opts: { sessionId, runtimeSessionId, sidecarId?, projectRef? })` | `Promise<SessionMappingResult>` | Associate a session ID with this sandbox so the Sandbox API can route subsequent WebSocket connections. |
-| `unregisterSessionMapping(opts: { sessionId })` | `Promise<{ success, sessionId }>` | Remove the sidecar session mapping for an agent session. Sandbox deletion also cleans mappings, so this is only needed to release a mapping while the sandbox stays alive. |
+| `unregisterSessionMapping(opts: { sessionId })` | `Promise<{ success, sessionId }>` | Release a session mapping while the sandbox stays. Deleting the sandbox releases it too. |
 | `session(id: string)` | `SandboxSession` | Get a session reference bound to this sandbox. Lazy: does not hit the network until you call a method on the returned `SandboxSession`. Use sessions to discover existing session ids. |
 | `startInteractive(profile: AgentProfile, options?: InteractiveTerminalOptions)` | `Promise<InteractiveTerminal>` | Start a profile's coding agent in its own native terminal app and attach to it: the live screen arrives on `handlers`, keystrokes go through `stream.write`. The profile's skills, instructions and settings are written where that agent reads them before it starts. If attach fails, the started app is stopped before the error is thrown. |
 | `lines` | `SandboxLines` | Lines attached to this sandbox. `attach()` binds a line so Hub runs each member's messages here, one session per member. |
@@ -192,7 +192,7 @@ Class `SandboxInstance`. A sandbox instance with methods for interaction.
 | `preparePublicProfileRevision(opts: { sessionId, previousRun?, runControlRef?, backend, model? })` | `Promise<{ proxySecretReceipt?, expectedPublicProfileRequestDigest, expectedPublicProfileRevision, conflicts }>` | Ask the initialized provider to prepare this turn's public native profile before admission. Pass both returned expected digests to driveConversationTurn. |
 | `prepareSecretProfileRevision(opts: { sessionId, previousRun?, runControlRef?, backend, model? })` | `Promise<{ proxySecretReceipt?, expectedPublicProfileRequestDigest, expectedSecretProfileReceipt, workspacePlanDigest, conflicts }>` | Prepare a secret-bearing native revision without starting a model turn. |
 | `writeMany(files: WriteManyFile[], options?: WriteManyOptions)` | `Promise<void>` | Write many files through the runtime batch endpoint. Duplicate paths use the sequential write path so the last write of a path wins. |
-| `fs` | `WatchableFileSystem` | File system operations beyond basic read/write: - Binary upload/download - Directory ops (uploadDir, downloadDir, list, mkdir) - Metadata (stat, exists) - Progress reporting for large files |
+| `fs` | `WatchableFileSystem` | Files and directories: read, write, list, upload, download and watch. |
 | `write(path: string, content: string, options?: WriteFileOptions)` | `Promise<FileWriteResult>` | Write a text file. |
 | `read(path: string, options?: { sessionId?, traceId? })` | `Promise<string>` | Read a text file. |
 | `search(pattern: string, options?: SearchOptions)` | `AsyncGenerator<SearchMatch>` | Search for text patterns in files using ripgrep. |
@@ -300,7 +300,7 @@ Class `SandboxFleetClient`.
 | `delete(fleetId: string, options?: Omit<ListSandboxFleetOptions, "fleetId"> & { continueOnError? })` | `Promise<void>` | Delete the fleet and its sandboxes. |
 | `fromInfo(info: SandboxFleetInfo)` | `SandboxFleet` | A handle from a fleet record you already have. Makes no request. |
 | `children(fleetId: string)` | `Promise<SandboxFleet[]>` | Fleets spawned by `fleetId`, from the API's `parent` lineage. |
-| `listBySandboxMetadata(options: ListSandboxFleetOptions)` | `Promise<SandboxFleet>` | List a fleet's machines by the sandbox metadata they carry (the server-side fleet record may be absent — warm-pool and cross-cell listings still resolve). Public since the fleet-harness: a caller that knows only a metadata tag can enumerate its fleet without a fleet id. |
+| `listBySandboxMetadata(options: ListSandboxFleetOptions)` | `Promise<SandboxFleet>` | Find a fleet's machines by the metadata on the sandboxes, when you do not have the fleet record. |
 | `capabilities()` | `Promise<{ drivers }>` | What each driver supports for fleets. |
 | `operations()` | `Promise<SandboxFleetOperationsSummary>` | Summarize the state of your fleets and what needs attention. |
 | `reconcile(options?: ReconcileSandboxFleetsOptions)` | `Promise<ReconcileSandboxFleetsResult>` | Find fleet records whose sandbox no longer exists. |
@@ -400,10 +400,10 @@ Class `SecretsManager`. Encrypted stored values and canonical proxy policy metad
 
 | Member | Returns | Use |
 |---|---|---|
-| `create(name: string, value: string, options?: SecretBindingOptions)` | `Promise<SecretInfo>` | Create once; existing names conflict. Returned metadata never contains the value. |
-| `update(name: string, value: string, options?: SecretBindingOptions & { expectedUpdatedAt? })` | `Promise<SecretInfo>` | Replace the value, preserve its binding, and re-key live sandboxes without restart. |
-| `list()` | `Promise<SecretInfo[]>` | Current names, binding policies and generation stamps. |
-| `delete(name: string, options?: { expectedUpdatedAt? })` | `Promise<void>` | Conditional deletion prevents an old owner deleting a successor's credential. |
+| `create(name: string, value: string, options?: SecretBindingOptions)` | `Promise<SecretInfo>` | Store a secret. |
+| `update(name: string, value: string, options?: SecretBindingOptions & { expectedUpdatedAt? })` | `Promise<SecretInfo>` | Replace a secret. |
+| `list()` | `Promise<SecretInfo[]>` | List your secrets by name. Values are never returned. |
+| `delete(name: string, options?: { expectedUpdatedAt? })` | `Promise<void>` | Delete a secret. |
 
 ## `client.volumes`
 
@@ -412,9 +412,9 @@ Class `VolumesManager`.
 | Member | Returns | Use |
 |---|---|---|
 | `create(options: CreateVolumeOptions)` | `Promise<VolumeInfo>` | Create a volume. |
-| `get(idOrName: string)` | `Promise<VolumeInfo \| null>` | Null when no volume has this id or name. |
+| `get(idOrName: string)` | `Promise<VolumeInfo \| null>` | Load one volume by id or name. |
 | `list()` | `Promise<VolumeInfo[]>` | List your volumes. |
-| `delete(idOrName: string)` | `Promise<void>` | Refused with 409 while a sandbox holds the volume; deletes its stored bytes. |
+| `delete(idOrName: string)` | `Promise<void>` | Delete a volume no sandbox holds, with what is stored in it. |
 
 ## `client.sshKeys`
 
@@ -565,7 +565,7 @@ Class `PreviewLinkManager`. Preview link management.
 | `create(port: number, options?: { protocol?, metadata? })` | `Promise<PreviewLinkInfo & { created }>` | Create a preview link for a port. The server behind it must listen on `0.0.0.0`: a link cannot reach one that listens on localhost only. Returns the preview link with its public URL. If a link already exists for this port, returns the existing one. `created` reports the host's atomic create decision for this request. |
 | `get(previewId: string)` | `Promise<PreviewLinkInfo>` | Refresh one link's public delivery status. |
 | `waitUntilReady(previewId: string, options?: PreviewLinkWaitOptions)` | `Promise<PreviewLinkInfo>` | Wait until the public route reaches the sandbox app. |
-| `list()` | `Promise<PreviewLinkInfo[]>` | List all preview links for this sandbox. |
+| `list()` | `Promise<PreviewLinkInfo[]>` | List preview links. |
 | `remove(previewId: string)` | `Promise<void>` | Remove a preview link by ID. |
 
 ## `box.gpu`
@@ -601,11 +601,11 @@ Class `ProcessManager`. Process manager for spawning and controlling processes. 
 
 | Member | Returns | Use |
 |---|---|---|
-| `jobs` | `ManagedProcessJobs` | Persistent, restartable processes within this sandbox. Commands have at-least-once semantics. |
+| `jobs` | `ManagedProcessJobs` | Processes the platform restarts by a policy. |
 | `ensureDevServer(options?: EnsureDevServerOptions)` | `Promise<DevServerInfo>` | Detect the workspace project and idempotently start its development server. The runtime owns installation, process tracking, port assignment, and stale-Vite compatibility handling. |
 | `spawn(command: string, options?: ProcessSpawnOptions)` | `Promise<Process>` | Spawn a process without blocking. Returns immediately with a Process handle. |
 | `spawnExact(executable: string, args: readonly string[], options?: ExactProcessSpawnOptions)` | `Promise<Process>` | Spawn an executable with exact argument boundaries and no shell parsing. |
-| `list(options?: ProcessListOptions)` | `Promise<ProcessStatus[]>` | List all tracked processes. |
+| `list(options?: ProcessListOptions)` | `Promise<ProcessStatus[]>` | List processes. |
 | `get(pid: number)` | `Promise<Process \| null>` | Get a process by PID. |
 
 ## `box.backend`
@@ -676,10 +676,10 @@ Class `ManagedProcessJobs`.
 
 | Member | Returns | Use |
 |---|---|---|
-| `submit(spec: ManagedProcessSpec, options?: ManagedProcessOptions)` | `Promise<ManagedProcessRecord>` | Returns after durable admission. No caller process or open stream owns execution. |
+| `submit(spec: ManagedProcessSpec, options?: ManagedProcessOptions)` | `Promise<ManagedProcessRecord>` | Start a job the platform keeps running by its restart policy. |
 | `get(id: string, options?: ManagedProcessOptions)` | `Promise<ManagedProcessRecord \| null>` | Load one job, or nothing when it is unknown. |
-| `resume(id: string, options: ManagedProcessResumeOptions)` | `Promise<ManagedProcessRecord \| null>` | Resume an observed failed attempt with the same command, deadline, and attempt budget. A stale/duplicate request conflicts. Reconcile an uncertain response with get(). |
-| `cancel(id: string, options?: ManagedProcessOptions)` | `Promise<ManagedProcessRecord \| null>` | `stopping` means cancellation is recorded but physical termination is not yet confirmed. |
+| `resume(id: string, options: ManagedProcessResumeOptions)` | `Promise<ManagedProcessRecord \| null>` | Retry a failed job. |
+| `cancel(id: string, options?: ManagedProcessOptions)` | `Promise<ManagedProcessRecord \| null>` | Stop a job. |
 
 ## `SandboxWorkspaces`
 
@@ -719,7 +719,7 @@ Returned by `box.session()`. A single agent session inside a sandbox. Created vi
 | `compact(options?: SessionCompactOptions)` | `Promise<void>` | Compact the context of this session's live native session now. Throws `SessionControlUnsupportedError` with the agent's reason when its coding agent cannot compact, and a conflict error when the session has no live native session or its agent could not compact, in the agent's words. A session whose turns run on your own model key needs that key here too. |
 | `setControl(name: SessionControlName, value: string, options?: SessionControlCallOptions)` | `Promise<SessionControlResult>` | Change the `model`, `effort` or permission `mode` of this session's live native session. Throws `SessionControlUnsupportedError` with the agent's reason when its coding agent cannot change that control mid-session. |
 | `commands(options?: SessionControlCallOptions)` | `Promise<SessionCommand[]>` | List the commands this session's agent serves natively. |
-| `cancelRun(request: AgentRunCancellationRequest, options?: { signal? })` | `Promise<AgentRunCancellationAcknowledgement>` | Cancel one exact run through the durable operation contract. Reusing the same request after a lost response returns the sidecar's replayed acknowledgement instead of issuing a second cancellation. |
+| `cancelRun(request: AgentRunCancellationRequest, options?: { signal? })` | `Promise<AgentRunCancellationAcknowledgement>` | Cancel one exact run through the durable operation contract. Reusing the same request after a lost response returns the sandbox runtime's replayed acknowledgement instead of issuing a second cancellation. |
 | `answer(interactionId: string, answers: InteractionData, options?: { signal? })` | `Promise<SandboxInteractionResult>` | Answer one exact question without selecting another outstanding ask. |
 | `plan()` | `Promise<DurablePlan \| null>` | Return the newest plan awaiting a decision for this session. |
 | `approvePlan(planId?: string, options?: DurablePlanDecisionOptions)` | `Promise<DurablePlanDecisionResult>` | Approve a durable plan; caller mode returns admission for fresh preparation. |
@@ -756,7 +756,7 @@ Returned by `box.taskSession()`. A background task session with isolated changes
 | `compact(options?: SessionCompactOptions)` | `Promise<void>` | Compact the context of this session's live native session now. Throws `SessionControlUnsupportedError` with the agent's reason when its coding agent cannot compact, and a conflict error when the session has no live native session or its agent could not compact, in the agent's words. A session whose turns run on your own model key needs that key here too. |
 | `setControl(name: SessionControlName, value: string, options?: SessionControlCallOptions)` | `Promise<SessionControlResult>` | Change the `model`, `effort` or permission `mode` of this session's live native session. Throws `SessionControlUnsupportedError` with the agent's reason when its coding agent cannot change that control mid-session. |
 | `commands(options?: SessionControlCallOptions)` | `Promise<SessionCommand[]>` | List the commands this session's agent serves natively. |
-| `cancelRun(request: AgentRunCancellationRequest, options?: { signal? })` | `Promise<AgentRunCancellationAcknowledgement>` | Cancel one exact run through the durable operation contract. Reusing the same request after a lost response returns the sidecar's replayed acknowledgement instead of issuing a second cancellation. |
+| `cancelRun(request: AgentRunCancellationRequest, options?: { signal? })` | `Promise<AgentRunCancellationAcknowledgement>` | Cancel one exact run through the durable operation contract. Reusing the same request after a lost response returns the sandbox runtime's replayed acknowledgement instead of issuing a second cancellation. |
 | `answer(interactionId: string, answers: InteractionData, options?: { signal? })` | `Promise<SandboxInteractionResult>` | Answer one exact question without selecting another outstanding ask. |
 | `plan()` | `Promise<DurablePlan \| null>` | Return the newest plan awaiting a decision for this session. |
 | `approvePlan(planId?: string, options?: DurablePlanDecisionOptions)` | `Promise<DurablePlanDecisionResult>` | Approve a durable plan; caller mode returns admission for fresh preparation. |
@@ -816,7 +816,7 @@ Returned by `sandboxWorkspaces.named()`.
 
 | Member | Returns | Use |
 |---|---|---|
-| `create()` | `Promise<NamedWorkspaceInfo>` | Create or reopen this workspace as the sandbox owner. |
+| `create()` | `Promise<NamedWorkspaceInfo>` | Create the workspace, or keep it when it exists. |
 | `info()` | `Promise<NamedWorkspaceInfo>` | Read the workspace and your access to it. |
 | `grants()` | `Promise<WorkspaceGrant[]>` | List who has access. |
 | `grant(principal: WorkspacePrincipal, access: WorkspaceGrantAccess)` | `Promise<void>` | Give a person or key read or write access. |
@@ -844,8 +844,8 @@ Returned by `client.fleets.create()`.
 | `collectArtifacts(artifacts: readonly SandboxFleetArtifactSpec[])` | `Promise<SandboxFleetArtifact[]>` | Read files from the machines, each named by machine id and path. |
 | `exec(machineId: FleetMachineId, command: string, options?: ExecOptions)` | `Promise<ExecResult>` | Run a command on one machine. |
 | `dispatchExec(command: string, options?: FleetExecDispatchOptions)` | `Promise<FleetExecDispatchResult[]>` | Run a command on the machines and wait for the results. |
-| `dispatchExecDetailed(command: string, options?: FleetExecDispatchOptions)` | `Promise<SandboxFleetDispatchResponse<FleetExecDispatchResult>>` | Timeout: the larger of `timeoutMs` and `SDK_TIMEOUTS.fleetDispatch`, plus `SDK_TIMEOUTS.margin`. |
-| `prompt(machineId: FleetMachineId, message: string \| PromptInputPart[], options?: PromptOptions)` | `Promise<PromptResult>` | Run one prompt on one machine's default agent through the API's fleet dispatch. For agent fleets, `run()` and `runAll()` run each agent in its own session through the sandbox runtime path. |
+| `dispatchExecDetailed(command: string, options?: FleetExecDispatchOptions)` | `Promise<SandboxFleetDispatchResponse<FleetExecDispatchResult>>` | The same as `dispatchExec`, but returns the whole response. |
+| `prompt(machineId: FleetMachineId, message: string \| PromptInputPart[], options?: PromptOptions)` | `Promise<PromptResult>` | Send a prompt to the agent on one machine. |
 | `dispatchPrompt(message: string \| PromptInputPart[], options?: FleetPromptDispatchOptions)` | `Promise<FleetPromptDispatchResult[]>` | Send a prompt to the agents and wait for the results. |
 | `dispatchPromptDetailed(message: string \| PromptInputPart[], options?: FleetPromptDispatchOptions)` | `Promise<SandboxFleetDispatchResponse<FleetPromptDispatchResult>>` | The same as `dispatchPrompt`, but returns the whole response. |
 | `run(message?: string \| PromptInputPart[] \| ((agent: SandboxFleetAgent) => string \| PromptInputPart[]), options?: FleetRunOptions)` | `AsyncGenerator<FleetRunEvent>` | Run one turn on each selected agent, all at once, and yield each agent's start and result as they happen. Every turn goes through the same per-sandbox runtime path as `box.prompt()`: the managed model credential, access audit, metering and trace id all apply per agent. |
@@ -864,7 +864,7 @@ Returned by `client.fleets.create()`.
 | `reconcileWorkspace()` | `Promise<SandboxFleetWorkspaceReconcileResult>` | Check that every machine mounts the shared workspace. |
 | `dispatchExecStream(command: string, options?: FleetExecDispatchOptions & FleetDispatchStreamOptions)` | `AsyncGenerator<ParsedSSEEvent, any, any>` | Run a command on the machines and receive events as it runs. |
 | `dispatchPromptStream(message: string \| PromptInputPart[], options?: FleetPromptDispatchOptions & FleetDispatchStreamOptions)` | `AsyncGenerator<ParsedSSEEvent, any, any>` | Send a prompt to the agents and receive events as they work. |
-| `delete(options?: { continueOnError? })` | `Promise<void>` | Delete the fleet with its child fleets. The API deprovisions children first, then this fleet's sandboxes, and keeps a fleet's record while any machine of it or its descendants remains, so nothing is left billing without an owner. A failed delete is retried; after the tree is gone the fleet's budgeted key is revoked. Revoking returns only unspent budget: a child's spend stays counted against its parent. |
+| `delete(options?: { continueOnError? })` | `Promise<void>` | Delete the fleet and its sandboxes. |
 | `usage()` | `Promise<SandboxFleetUsage>` | Read the fleet's usage. |
 | `trace(options?: SandboxFleetTraceOptions)` | `Promise<SandboxFleetTraceBundle>` | Export what happened in the fleet. |
 | `intelligence()` | `Promise<NonNullable<SandboxFleetTraceBundle["intelligence"]>>` | Read the analysis part of the fleet's trace. |
@@ -923,14 +923,14 @@ Returned by `box.process.spawn()`. A handle to a spawned process with control me
 
 | Member | Returns | Use |
 |---|---|---|
-| `pid` | `number` | Process ID |
-| `command` | `string` | Command that was executed |
-| `status()` | `Promise<ProcessStatus>` | Get current process status. |
+| `pid` | `number` | The process id. |
+| `command` | `string` | The command it runs. |
+| `status()` | `Promise<ProcessStatus>` | Read whether the process runs, and its exit code. |
 | `wait()` | `Promise<number>` | Wait for the process to exit. |
 | `kill(signal?: ProcessSignal, options?: { tree? })` | `Promise<void>` | Kill the process. |
 | `logs()` | `AsyncIterable<ProcessLogEntry>` | Stream stdout/stderr in real time from the oldest retained output. Output dropped before this reader read it arrives as a `gap` entry with `missedBytes`. |
-| `stdout()` | `AsyncIterable<string>` | Stream only stdout. |
-| `stderr()` | `AsyncIterable<string>` | Stream only stderr. |
+| `stdout()` | `AsyncIterable<string>` | Its standard output, as it is written. |
+| `stderr()` | `AsyncIterable<string>` | Its error output, as it is written. |
 
 ## `AgentInteractiveTerminalSession`
 

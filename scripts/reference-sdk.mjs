@@ -1,7 +1,7 @@
 // The complete member lists of the TypeScript and Python SDKs, from the type declarations and docstrings the packages
 // publish. The other SDK pages explain and show the members people use most; they are written by hand.
 //
-// data/sdk-help.json describes the members the packages say nothing about, by `Class.member` in the TypeScript spelling.
+// data/sdk-help.json describes the members the packages say nothing about, or say in words a reader can't use, by `Class.member` in the TypeScript spelling.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, allPages, cell, writeRegion } from './published.mjs';
@@ -41,13 +41,13 @@ function reachable(types) {
 }
 const camelLower = (s) => s[0].toLowerCase() + s.slice(1);
 
-// The package's own text, else the hand-written one; the fleet client and the fleet share theirs.
+// The hand-written text, else the package's own; Python's docstrings come first there. the fleet client and the fleet share theirs.
 function describe(type, m, { python }) {
   const own = firstParagraph(m.doc.text.split(/\n\s*(?:Args|Returns|Raises|Example|Examples|Usage)s?:/)[0]);
-  if (own) return own;
+  if (own && python) return own;
   const name = python ? camel(m.name) : m.name;
   const plain = type.replace(/^Async/, '');
-  return help[`${plain}.${name}`] ?? (plain === 'SandboxFleet' ? help[`SandboxFleetClient.${name}`] : undefined) ?? '';
+  return help[`${plain}.${name}`] ?? (plain === 'SandboxFleet' ? help[`SandboxFleetClient.${name}`] : undefined) ?? own;
 }
 
 const signature = (m) => `${m.name}${m.method ? `(${m.params.join(', ')})` : ''}`;

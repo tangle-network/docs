@@ -111,6 +111,7 @@ export function writeRegion(page, region, body) {
 
 // The docs say "coding agent", "sandbox" and "Tangle" where the packages say "harness", "box" and "the operator".
 const SITE_WORDS = [
+  [/\bsidecar\b(?!_)/g, 'sandbox runtime'],
   [/(?<![-./<"'\w])\b(H|h)arness(?:(es)|)\b(?![-./:>"=]\S)/g, (_, h, es) => `${h === 'H' ? 'Coding' : 'coding'} agent${es ? 's' : ''}`],
   [/(?<![-./<"'\w])\bbox(?:(es)|)\b(?![-./:>"=]\S)/g, (_, es) => (es ? 'sandboxes' : 'sandbox')],
   [/\b([Aa])sk the operator\b/g, '$1sk support'],
