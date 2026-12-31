@@ -8,7 +8,9 @@ description: REST reference for the current account, usage and egress, billing, 
 Read and update your account, read usage, billing and prices, manage notifications, and sign in.
 
 Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
-The [OpenAPI document](/sandbox-openapi.json) lists every route with its response schemas. It is the current one when this page differs.
+The [OpenAPI document](/sandbox-openapi.json) has the full request and response schemas of every route.
+
+{/* generated:rest by scripts/reference-rest.mjs from the OpenAPI document */}
 
 ## Account
 
@@ -19,7 +21,21 @@ The [OpenAPI document](/sandbox-openapi.json) lists every route with its respons
 | `PATCH /v1/me` | Update the account profile |
 | `GET /v1/me/email-preferences` | Get email preferences |
 | `PUT /v1/me/email-preferences` | Update email preferences |
+| `GET /v1/me/sandbox-defaults` | Get sandbox create defaults |
+| `PUT /v1/me/sandbox-defaults` | Set sandbox create defaults |
+| `GET /v1/model-credentials/connections` | List this app’s personal coding plan connections |
+| `POST /v1/model-credentials/connections` | Verify and connect a personal coding plan |
+| `DELETE /v1/model-credentials/connections/{id}` | Disconnect a coding plan |
+| `GET /v1/model-credentials/connections/{id}/grants` | List apps authorized by the account owner |
+| `POST /v1/model-credentials/connections/{id}/grants` | Allow a named app to use an existing personal plan |
+| `DELETE /v1/model-credentials/connections/{id}/grants/{appId}` | Remove a named app’s future access |
+| `GET /v1/model-credentials/connections/{id}/uses` | Read the last 100 plan dispatch receipts |
+| `GET /v1/model-credentials/providers` | The coding plans this caller can connect, with labels and models |
 | `POST /v1/model-credentials/resolve` | Resolve a model credential for an agent profile |
+| `POST /v1/model-credentials/sign-ins` | Sign in to a coding plan at its vendor |
+| `GET /v1/model-credentials/sign-ins/{id}` | Read a sign-in |
+| `DELETE /v1/model-credentials/sign-ins/{id}` | Give a sign-in up |
+| `POST /v1/model-credentials/sign-ins/{id}/answer` | Send the code the vendor's page gave the person |
 | `POST /v1/signup` | Create an account without sign-in |
 
 ### Get the current account (alias of /v1/me)
@@ -28,7 +44,7 @@ The [OpenAPI document](/sandbox-openapi.json) lists every route with its respons
 
 | Status | Meaning |
 |---|---|
-| 200 | The caller's account |
+| 200 | The caller's account. Fields: `success`, `data`. |
 | 401 | Missing or invalid credential |
 | 404 | The caller has no customer record (NOT_FOUND) |
 
@@ -38,7 +54,7 @@ The [OpenAPI document](/sandbox-openapi.json) lists every route with its respons
 
 | Status | Meaning |
 |---|---|
-| 200 | The caller's account |
+| 200 | The caller's account. Fields: `success`, `data`. |
 | 401 | Missing or invalid credential |
 | 404 | The caller has no customer record (NOT_FOUND) |
 
@@ -52,11 +68,11 @@ Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `name` | string | Yes | Trimmed before it is checked. It cannot contain &lt; or &gt; or control characters. |
+| `name` | string | Yes | Trimmed before it is checked. It cannot contain &lt; or > or control characters. At most 100 characters. |
 
 | Status | Meaning |
 |---|---|
-| 200 | The updated profile |
+| 200 | The updated profile. Fields: `success`, `data`. |
 | 400 | No body, no name, or an invalid name (BAD_REQUEST, VALIDATION_ERROR) |
 | 401 | Missing or invalid credential |
 | 500 | The update failed (INTERNAL_ERROR) |
@@ -67,9 +83,9 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | The caller's email preferences |
+| 200 | The caller's email preferences. Fields: `success`, `data`. |
 | 401 | Missing or invalid credential |
-| 503 | Email preferences are not available on this deployment (UNAVAILABLE) |
+| 503 | Email preferences are not available on this service (UNAVAILABLE) |
 
 ### Update email preferences
 
@@ -86,17 +102,183 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | The preferences after the update |
+| 200 | The preferences after the update. Fields: `success`, `data`. |
 | 400 | No body, or no preference field (BAD_REQUEST) |
 | 401 | Missing or invalid credential |
 | 404 | The account no longer exists (NOT_FOUND) |
-| 503 | Email preferences are not available on this deployment (UNAVAILABLE) |
+| 503 | Email preferences are not available on this service (UNAVAILABLE) |
+
+### Get sandbox create defaults
+
+`GET /v1/me/sandbox-defaults`
+
+| Status | Meaning |
+|---|---|
+| 200 | The account's create defaults. Fields: `success`, `data`. |
+| 401 | No authenticated caller |
+
+### Set sandbox create defaults
+
+`PUT /v1/me/sandbox-defaults`
+
+Applies to creates that name no privilege or no runtime, in every region within 30 seconds. A create that names one keeps its own. Fields left out keep their stored value; runtime null clears the stored runtime.
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `privilege` | "user" \| "rootless" \| "root" | No | Who commands run as when a create names no privilege: user (uid 1000), rootless (root inside the sandbox's own user namespace, Firecracker only) or root. Unset, a sandbox runs as user, except on Firecracker in a region that turns on the rootless default, where a shape no warm pool serves still runs as user (uid 1000) with passwordless sudo into its own user namespace; a stored user keeps uid 1000 without sudo there. |
+| `runtime` | "docker" \| "firecracker" \| null | No | Where a create that names no runtime runs: firecracker (a microVM with its own kernel) or docker (a container on the host's kernel). A create made in a team takes the team's default runtime first (PUT /v1/teams/&#123;id&#125;/sandbox-defaults). A create that names a runtime keeps its own, an elevated privilege always runs on Firecracker, and a create that requires native session capture stays on Docker. Unset, the platform places the create (Firecracker first). |
+
+| Status | Meaning |
+|---|---|
+| 200 | The defaults after the update. Fields: `success`, `data`. |
+| 400 | No valid privilege or runtime (INVALID_REQUEST) |
+| 401 | No authenticated caller |
+| 404 | The account no longer exists |
+| 409 | The privilege cannot run yet (PRIVILEGE_ROOT_UNAVAILABLE, PRIVILEGE_NOT_ENABLED), or cannot run on the default runtime (PRIVILEGE_RUNTIME_UNSUPPORTED) |
+
+### List this app’s personal coding plan connections
+
+`GET /v1/model-credentials/connections`
+
+| Status | Meaning |
+|---|---|
+| 200 | Saved plans and last dispatch time. Fields: `connections`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 503 | Provider or connection store unavailable |
+
+### Verify and connect a personal coding plan
+
+`POST /v1/model-credentials/connections`
+
+With `connection`, the key goes into that saved plan: its id and its apps stay, and running sandboxes that hold it get the new key.
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `provider` | string | Yes |  |
+| `connection` | string | No |  |
+| `displayName` | string | No | At most 100 characters. |
+| `key` | string | Yes | At most 4,096 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The saved plan that `connection` named, with its new key. Fields: `connection`. |
+| 201 | Verified connection. Fields: `connection`. |
+| 400 | Invalid request, or a `connection` of another plan |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | No such saved plan |
+| 422 | Provider could not verify membership |
+| 503 | Provider or connection store unavailable |
+
+### Disconnect a coding plan
+
+`DELETE /v1/model-credentials/connections/{id}`
+
+The account owner takes the plan from every sandbox that holds it, running ones included; `removal` says how far that got. An app gives up its own use for future dispatches, and its sandboxes finish their current work.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Connection revoked. Fields: `revoked`, `appliesTo`, `removal`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | Connection not found |
+| 503 | Provider or connection store unavailable |
+
+### List apps authorized by the account owner
+
+`GET /v1/model-credentials/connections/{id}/grants`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Active app grants. Fields: `grants`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 503 | Provider or connection store unavailable |
+
+### Allow a named app to use an existing personal plan
+
+`POST /v1/model-credentials/connections/{id}/grants`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `appId` | string | Yes | At most 128 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | App grant. Fields: `grant`. |
+| 400 | Invalid app ID |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | Unknown connection |
+| 503 | Provider or connection store unavailable |
+
+### Remove a named app’s future access
+
+`DELETE /v1/model-credentials/connections/{id}/grants/{appId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+| `appId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | App access removed. Fields: `revoked`, `appliesTo`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | Unknown grant |
+| 503 | Provider or connection store unavailable |
+
+### Read the last 100 plan dispatch receipts
+
+`GET /v1/model-credentials/connections/{id}/uses`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Secret-free dispatch receipts. Fields: `uses`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 503 | Provider or connection store unavailable |
+
+### The coding plans this caller can connect, with labels and models
+
+`GET /v1/model-credentials/providers`
+
+| Status | Meaning |
+|---|---|
+| 200 | The catalog an app renders its plan picker from. Fields: `providers`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 503 | Provider or connection store unavailable |
 
 ### Resolve a model credential for an agent profile
 
 `POST /v1/model-credentials/resolve`
 
-Selects a model-credential seat for the profile and returns how to reach it: a CLI auth reference or an API key environment variable with its base URL. The response never holds a raw key and is never cached. Only the principal enrolled for the deployment's account-owner grant can call it; other callers, keys scoped to one sandbox and member-paid line keys get 403. A retained sandbox must be one the caller owns personally.
+Selects a model-credential seat for the profile and returns how to reach it: a CLI auth reference or an API key environment variable with its base URL. The response never holds a raw key and is never cached. An explicit personal coding plan connection requires its original app and owner, and resolves for each coding agent in its `harnesses`: a key route grants its sandbox variable and endpoint, a subscription login (`claude-subscription`) a `cliAuth` reference to the connection's secret. Operator-enrolled seats require the service’s account-owner grant. Sandbox-scoped and member-paid credentials are refused. A retained sandbox must be one the caller owns personally.
 
 Request body (`application/json`):
 
@@ -106,7 +288,7 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | The selected seat and how to reach it |
+| 200 | The selected seat and how to reach it. Fields: `seatId`, `credentials`. |
 | 400 | The selection is invalid, or the seat owner refused it |
 | 401 | Missing or invalid credential, or the seat owner refused the grant |
 | 403 | The caller cannot use this grant, or cannot write the retained sandbox |
@@ -114,27 +296,106 @@ Request body (`application/json`):
 | 429 | The seat owner rate-limited the selection |
 | 503 | The seat owner is unavailable or has no seat to give |
 
+### Sign in to a coding plan at its vendor
+
+`POST /v1/model-credentials/sign-ins`
+
+Opens the vendor's own sign-in. Poll `GET /sign-ins/{id}` until `waiting`, open `open.url`, and poll until `connected`. The saved connection is granted to the calling app, as `POST /connections` grants it. With `connection`, the new login or key goes into that saved plan: its id and its apps stay, and running sandboxes that hold it get the new one. Where the vendor signs people in through its CLI, that runs in a small sandbox of the caller's, billed like any other and deleted when the sign-in ends.
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `provider` | string | Yes |  |
+| `connection` | string | No |  |
+| `returnTo` | string | No | Your page that the vendor sends the person back to, with `code` and `state` in its query. From that page, signed in as the same person, send `code` with `POST /sign-ins/{state}/answer`. Without it the vendor shows the person a code. A vendor that always shows a code ignores it. At most 1,024 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The sign-in this caller already has open. Fields: `id`, `provider`, `state`, `expiresAt`, `open`, `connection`, `problem`. |
+| 201 | A new sign-in. Fields: `id`, `provider`, `state`, `expiresAt`, `open`, `connection`, `problem`. |
+| 400 | Unknown plan, one that takes a key, or a `connection` of another plan |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | No such saved plan |
+
+### Read a sign-in
+
+`GET /v1/model-credentials/sign-ins/{id}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Where the sign-in is. Fields: `id`, `provider`, `state`, `expiresAt`, `open`, `connection`, `problem`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | No such sign-in |
+
+### Give a sign-in up
+
+`DELETE /v1/model-credentials/sign-ins/{id}`
+
+Deletes its sandbox. A connection it already saved stays: `DELETE /connections/{id}` ends that.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Ended. Fields: `ended`. |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | No such sign-in |
+
+### Send the code the vendor's page gave the person
+
+`POST /v1/model-credentials/sign-ins/{id}/answer`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `text` | string | Yes | At most 4,096 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The sign-in, now being checked. Fields: `id`, `provider`, `state`, `expiresAt`, `open`, `connection`, `problem`. |
+| 400 | Not a whole code |
+| 401 | Missing credential |
+| 403 | A personal grant for this app is required |
+| 404 | No such sign-in |
+| 409 | This sign-in takes no code |
+| 503 | Not taken. Send the code again |
+
 ### Create an account without sign-in
 
 `POST /v1/signup`
 
 Needs no credential and is off in production, which answers 410 SIGNUP_DISABLED: sign in through the OAuth provider instead. Where a deployment turns it on, the account is created unverified and no API key is issued.
 
-Authentication: none.
+No key needed.
 
 Request body (`application/json`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `email` | string | Yes |  |
-| `name` | string | No | Trimmed; 1-100 characters without &lt; or &gt; or control characters. A blank name is ignored. |
+| `email` | string | Yes | At least 3 characters. |
+| `name` | string | No | Trimmed; 1-100 characters without &lt; or > or control characters. A blank name is ignored. |
 
 | Status | Meaning |
 |---|---|
-| 201 | The account was created |
+| 201 | The account was created. Fields: `success`, `data`. |
 | 400 | The email or name is invalid (VALIDATION_ERROR) |
 | 409 | The email is already registered (EMAIL_EXISTS) |
-| 410 | Direct sign-up is off on this deployment (SIGNUP_DISABLED) |
+| 410 | Direct sign-up is off on this service (SIGNUP_DISABLED) |
 
 ## Usage
 
@@ -142,9 +403,12 @@ Request body (`application/json`):
 |---|---|
 | `GET /usage` | Get today's usage |
 | `GET /v1/usage` | Get current usage stats |
+| `GET /v1/usage/breakdown` | Get compute usage per hour or day, per sandbox or tag |
 | `GET /v1/usage/egress` | Get sandbox egress for a calendar month |
 | `GET /v1/usage/export` | Export usage data as CSV |
 | `GET /v1/usage/subscription` | Get subscription info |
+| `GET /v1/usage/tags/{sandboxId}` | Get a sandbox's usage tags |
+| `PUT /v1/usage/tags/{sandboxId}` | Set a sandbox's usage tags |
 
 ### Get today's usage
 
@@ -154,7 +418,7 @@ Counts for the billing owner of the credential, not for one sandbox.
 
 | Status | Meaning |
 |---|---|
-| 200 | Usage for the current period |
+| 200 | Usage for the current period. Fields: `computeMinutes`, `activeSandboxes`, `totalSandboxes`, `gpuSeconds`, `gpuCostUsd`, `gpuProviderCostUsd`, `periodStart`, `periodEnd`. |
 | 401 | Missing or invalid credential |
 
 ### Get current usage stats
@@ -163,7 +427,28 @@ Counts for the billing owner of the credential, not for one sandbox.
 
 | Status | Meaning |
 |---|---|
-| 200 | Current usage |
+| 200 | Current usage. Fields: `success`, `data`. |
+| 500 | Internal error |
+
+### Get compute usage per hour or day, per sandbox or tag
+
+`GET /v1/usage/breakdown`
+
+Compute run time and its cost for the credential's billing owner, in hour or day buckets, one row per sandbox, per value of one tag, or per bucket. Filter by tags to bill one of your own customers. Run time a running sandbox has not settled yet (up to one heartbeat) appears on a later read; GPU leases and egress are reported by their own endpoints.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `from` | query | No | string | Window start (inclusive), ISO 8601 with Z or a UTC offset, rounded down to the granularity. Defaults to 24 hours (hour) or 30 days (day) before `to`. |
+| `to` | query | No | string | Window end (exclusive), ISO 8601 with Z or a UTC offset, rounded up to the granularity. Defaults to the end of the current hour or day. |
+| `granularity` | query | No | "hour" \| "day" | Bucket size. An hour window spans at most 31 days, a day window 366. Default `"hour"`. |
+| `groupBy` | query | No | string | `sandbox` (default): one row per sandbox per bucket, with its tags. `tag:<key>`: one row per value of that tag per bucket (null for sandboxes without it). `total`: one row per bucket. Default `"sandbox"`. |
+| `tag` | query | No | string or array of string | `key=value`; repeat to require several. Only sandboxes carrying every pair are counted. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Usage rows for the window. Fields: `success`, `data`. |
+| 400 | Invalid window or tag, a breakdown over 10,000 rows, or a window whose runs would take more than 200,000 run-hours to read |
+| 429 | More than 30 breakdown requests in a minute |
 | 500 | Internal error |
 
 ### Get sandbox egress for a calendar month
@@ -178,7 +463,7 @@ The account's egress for one calendar month (UTC) as the meter recorded it: the 
 
 | Status | Meaning |
 |---|---|
-| 200 | Egress for the month |
+| 200 | Egress for the month. Fields: `success`, `data`. |
 | 500 | Internal error |
 
 ### Export usage data as CSV
@@ -187,7 +472,7 @@ The account's egress for one calendar month (UTC) as the meter recorded it: the 
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `days` | query | No | integer |  |
+| `days` | query | No | integer | 1 to 90. Default `30`. |
 
 | Status | Meaning |
 |---|---|
@@ -200,9 +485,43 @@ The account's egress for one calendar month (UTC) as the meter recorded it: the 
 
 | Status | Meaning |
 |---|---|
-| 200 | Subscription info |
+| 200 | Subscription info. Fields: `success`, `data`. |
 | 404 | No subscription found |
 | 500 | Internal error |
+
+### Get a sandbox's usage tags
+
+`GET /v1/usage/tags/{sandboxId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `sandboxId` | path | Yes | string | At most 200 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The tags recorded, empty when none. Fields: `success`, `data`. |
+
+### Set a sandbox's usage tags
+
+`PUT /v1/usage/tags/{sandboxId}`
+
+Replaces the tags `/v1/usage/breakdown` groups and filters by. Tags apply to the sandbox's whole history and stay readable after it is deleted. Only the billing owner of a live sandbox may set them.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `sandboxId` | path | Yes | string | At most 200 characters. |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `tags` | object | Yes | Up to 20 tags, keys of 1-64 letters, digits or . _ : -, values of at most 256 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The tags now recorded. Fields: `success`, `data`. |
+| 400 | Invalid tags |
+| 404 | No live sandbox of this billing owner |
 
 ## Billing
 
@@ -212,7 +531,6 @@ The account's egress for one calendar month (UTC) as the meter recorded it: the 
 | `GET /v1/billing/balance` | Get the credit balance |
 | `GET /v1/billing/transactions` | List credit transactions |
 | `GET /v1/billing/usage` | Get spend by product |
-| `GET /v1/billing/{path}` | Call a retired billing path |
 
 ### Get the plan, credit and limits
 
@@ -222,9 +540,10 @@ Reports the plan of the billing owner of the credential. Plan changes and top-up
 
 | Status | Meaning |
 |---|---|
-| 200 | Plan, credit and limits |
+| 200 | Plan, credit and limits. Fields: `plan`, `status`, `creditsAvailableUsd`, `creditsUsedUsd`, `monthlyBalanceUsd`, `maxConcurrentSandboxes`, `overageAllowed`, `limits`, `currentPeriodEnd`. |
 | 401 | Missing or invalid credential |
 | 500 | The subscription could not be read |
+| 503 | The credit balance or plan could not be read; send the request again after `Retry-After` |
 
 ### Get the credit balance
 
@@ -238,7 +557,7 @@ Read from id.tangle.tools for the billing owner of the credential; the query str
 
 | Status | Meaning |
 |---|---|
-| 200 | The wallet balance |
+| 200 | The wallet balance. Fields: `success`, `data`. |
 | 401 | Missing or invalid credential |
 | 403 | The caller is not a member of the team |
 | 502 | id.tangle.tools is unreachable (PLATFORM_UNAVAILABLE) |
@@ -257,7 +576,8 @@ Read from id.tangle.tools for the billing owner of the credential; the query str
 | `offset` | query | No | string | Rows to skip. |
 | `sort` | query | No | string | createdAt (default), amount or type. |
 | `sortDirection` | query | No | string | desc (default) or asc. |
-| `groupBy` | query | No | string | resource returns statement lines instead of ledger rows. |
+| `groupBy` | query | No | string | Use resource for daily statement lines or sandbox for posted spend by sandbox ID. |
+| `sandboxId` | query | No | array of string | Repeat for up to 64 sandbox IDs when groupBy=sandbox. At most 64 items. |
 | `type` | query | No | string | Transaction type. |
 | `product` | query | No | string | Product; an empty value matches rows with none. |
 | `keyId` | query | No | string | API key that made the charge. |
@@ -267,7 +587,7 @@ Read from id.tangle.tools for the billing owner of the credential; the query str
 | `attributionActorUserId` | query | No | string | User the charge is attributed to. |
 | `resourceType` | query | No | string | Type of the charged resource. |
 | `resourceId` | query | No | string | Id of the charged resource. |
-| `groupKey` | query | No | string | Statement line key, for example sandbox:&lt;id&gt;. |
+| `groupKey` | query | No | string | Statement line key, for example sandbox:&lt;id>. |
 | `modelId` | query | No | string | Model that was charged. |
 | `dateFrom` | query | No | string | Earliest row, as an ISO date or time. |
 | `dateTo` | query | No | string | Latest row, as an ISO date or time. |
@@ -275,7 +595,7 @@ Read from id.tangle.tools for the billing owner of the credential; the query str
 
 | Status | Meaning |
 |---|---|
-| 200 | A page of the wallet's transactions |
+| 200 | Wallet transactions or their requested grouping. Fields: `success`, `data`. |
 | 401 | Missing or invalid credential |
 | 403 | The caller is not a member of the team |
 | 502 | id.tangle.tools is unreachable (PLATFORM_UNAVAILABLE) |
@@ -295,52 +615,49 @@ Read from id.tangle.tools for the billing owner of the credential; the query str
 
 | Status | Meaning |
 |---|---|
-| 200 | Spend per product |
+| 200 | Spend per product. Fields: `success`, `data`. |
 | 401 | Missing or invalid credential |
 | 403 | The caller is not a member of the team |
 | 502 | id.tangle.tools is unreachable (PLATFORM_UNAVAILABLE) |
 | 504 | id.tangle.tools did not answer in time (PLATFORM_TIMEOUT) |
-
-### Call a retired billing path
-
-`GET /v1/billing/{path}`
-
-Any method on any other path under /v1/billing answers 410: send the same request to https://id.tangle.tools with your Platform API key.
-
-| Parameter | In | Required | Type | Description |
-|---|---|---|---|---|
-| `path` | path | Yes | string |  |
-
-| Status | Meaning |
-|---|---|
-| 410 | Retired path (BILLING_MOVED) |
 
 ## Pricing
 
 | Route | Does |
 |---|---|
 | `GET /v1/pricing/egress` | Get egress pricing |
+| `GET /v1/pricing/limits` | Get each plan's per-sandbox limits |
 | `GET /v1/pricing/sandboxes` | Get the sandbox rate card |
 
 ### Get egress pricing
 
 `GET /v1/pricing/egress`
 
-Each plan's monthly egress allowance and the price beyond it. Public: no credential is required. Outbound bytes from each sandbox are counted per UTC calendar month; inbound traffic is free. Every plan's allowance is per account (`scope: account`), shared by its sandboxes: `overage: billed` plans pay `usdPerGb` per decimal GB (10^9 bytes) beyond `includedBytes`, debited from the account's credit balance; when the balance runs out, new sandboxes and prompts are refused until credits are added. `overage: refused` plans are refused new sandboxes and prompts at it and never charged. Refusal does not cut a running sandbox's network. Computed from the allowances quota admission enforces and the rates this deployment bills.
+Each plan's monthly egress allowance and the price beyond it. Public: no credential is required. Outbound bytes from each sandbox are counted per UTC calendar month; inbound traffic is free. Every plan's allowance is per account (`scope: account`), shared by its sandboxes: `overage: billed` plans pay `usdPerGb` per decimal GB (10^9 bytes) beyond `includedBytes`, debited from the account's credit balance; when the balance runs out, new sandboxes and prompts are refused until credits are added. `overage: refused` plans are refused new sandboxes and prompts at it and never charged. Refusal does not cut a running sandbox's network. Computed from the allowances quota admission enforces and the rates this service bills.
 
 | Status | Meaning |
 |---|---|
-| 200 | Egress terms retrieved |
+| 200 | Egress terms retrieved. Fields: `period`, `metered`, `bytesPerGb`, `plans`. |
+
+### Get each plan's per-sandbox limits
+
+`GET /v1/pricing/limits`
+
+The largest single sandbox each plan can create, and how long one coding-agent run inside it may last, if there is a limit. Public: no credential is required. Every limit is per sandbox (`scope: sandbox`): `cpuCores` vCPU, `memoryGB` and `diskGB` in GB of 1024 MB, `maxSnapshots` stored snapshots of one sandbox (a capture beyond it is refused with 409 SNAPSHOT_LIMIT_REACHED), and `maxAgentRunSeconds` the longest one prompt or task may run, or null for no limit: a run ends when it finishes, at its own `ttlMs`, at the sandbox's `maxSpendUsd`, at the key's budget or when the balance runs out. Where a limit is set, a longer `ttlMs` or `timeoutMs` is refused with 400 EXECUTION_TTL_EXCEEDS_LIMIT. A sandbox's own lifetime has no plan cap; the caller sets it. How many sandboxes an account may run at once is the account plan's `limits.concurrent` at https://id.tangle.tools/v1/plans. Computed from the same ceilings sandbox creation, snapshot capture and agent runs enforce.
+
+| Status | Meaning |
+|---|---|
+| 200 | Plan limits retrieved. Fields: `scope`, `plans`. |
 
 ### Get the sandbox rate card
 
 `GET /v1/pricing/sandboxes`
 
-USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly minimum, for the pool this deployment bills sandboxes in. A sandbox is billed vcpu*cpuCoreHourUsd + memoryGB*memoryGBHourUsd + diskGB*diskGBHourUsd per hour, floored at minChargeHourUsd. `source` is `pool-derived` when the numbers come from the configured pool's own host cost and sellable capacity, and `reference-constants` when no pool cost is configured and the deployment prices on the pricing engine's reference server instead. Public: no credential is required.
+USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly minimum, for the pool this service bills sandboxes in. A sandbox is billed vcpu\*cpuCoreHourUsd + memoryGB\*memoryGBHourUsd + diskGB\*diskGBHourUsd per hour it runs, floored at minChargeHourUsd. A sandbox created with `resources.cpu: dedicated` (whole physical cores no other process on its host runs on) bills its vCPU at dedicatedCpuCoreHourUsd instead of cpuCoreHourUsd; memory, disk and the minimum are the same. A stopped sandbox accrues none of it: neither its disk nor the minimum. `source` is `pool-derived` when the vCPU and memory rates come from the configured pool's own host cost and sellable capacity, and `reference-constants` when no pool cost is configured and the service prices them on the pricing engine's reference server instead; the disk and dedicated vCPU rates are set prices either way. `volumeStorage` is the price of the bytes account volumes store, charged hourly, and `imageStorage` the same price for the bytes the image store keeps, charged daily, with pulls free. `firstTopupMinUsd` is the smallest first credit top-up a new account is offered. Public: no credential is required.
 
 | Status | Meaning |
 |---|---|
-| 200 | Rate card retrieved |
+| 200 | Rate card retrieved. Fields: `pools`, `volumeStorage`, `imageStorage`, `firstTopupMinUsd`. |
 
 ## Notifications
 
@@ -356,12 +673,12 @@ USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly mi
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `unread` | query | No | boolean or null |  |
-| `limit` | query | No | integer |  |
+| `unread` | query | No | boolean or null | Default `false`. |
+| `limit` | query | No | integer | 1 to 100. Default `50`. |
 
 | Status | Meaning |
 |---|---|
-| 200 | List of notifications |
+| 200 | List of notifications. Fields: `notifications`, `unreadCount`. |
 | 500 | Internal error |
 
 ### Mark all notifications as read
@@ -370,7 +687,7 @@ USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly mi
 
 | Status | Meaning |
 |---|---|
-| 200 | All marked as read |
+| 200 | All marked as read. Fields: `success`. |
 | 500 | Internal error |
 
 ### Mark a notification as read
@@ -383,7 +700,7 @@ USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly mi
 
 | Status | Meaning |
 |---|---|
-| 200 | Marked as read |
+| 200 | Marked as read. Fields: `success`. |
 | 500 | Internal error |
 
 ## Sign-in
@@ -393,8 +710,8 @@ USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly mi
 | `DELETE /auth/account` | Delete the account |
 | `GET /auth/callback` | Finish browser sign-in |
 | `GET /auth/cli/callback` | Forward a CLI sign-in return |
-| `GET /auth/cli/device` | Show the device approval page |
-| `POST /auth/cli/device/authorize` | Approve a device sign-in |
+| `GET /auth/cli/device` | Show the page that takes a device code |
+| `POST /auth/cli/device/authorize` | Look at, approve or end a device sign-in |
 | `POST /auth/cli/device/poll` | Poll a device sign-in |
 | `POST /auth/cli/device/start` | Start device sign-in |
 | `POST /auth/cli/exchange` | Exchange a CLI grant for credentials |
@@ -402,8 +719,8 @@ USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly mi
 | `GET /auth/cli/login` | Start CLI browser sign-in |
 | `GET /auth/login` | Start browser sign-in |
 | `POST /auth/login` | Start browser sign-in from a form |
-| `POST /auth/logout` | Sign out |
 | `GET /auth/logout` | Sign out and redirect |
+| `POST /auth/logout` | Sign out |
 | `GET /auth/providers` | List sign-in methods |
 | `GET /auth/session` | Get the current session |
 | `POST /auth/session` | Exchange an API key for a browser session |
@@ -412,13 +729,13 @@ USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly mi
 
 `DELETE /auth/account`
 
-Takes the `session` cookie, or its token as a Bearer token, from a browser sign-in; an API key, CLI token or runtime token gets 403 `SESSION_AUTH_REQUIRED`. It also needs the `recent_auth` cookie that sign-in sets, which expires soon after. Marks the account deleted, revokes the API keys Sandbox created for it, except a team's keys, and clears the `session` cookie.
+Takes the `session` cookie, or its token as a Bearer token, from a browser sign-in; an API key, a session an API key opened, a CLI token or a runtime token gets 403 `SESSION_AUTH_REQUIRED`. It also needs the `recent_auth` cookie that sign-in sets, which expires soon after. Marks the account deleted, revokes the API keys Sandbox created for it, except a team's keys, and clears the `session` cookie.
 
 Authentication: a browser session cookie.
 
 | Status | Meaning |
 |---|---|
-| 200 | Account deleted |
+| 200 | Account deleted. Fields: `success`, `data`. |
 | 401 | No valid credential, or no `recent_auth` cookie from a recent sign-in |
 | 403 | Key verification refused the credential, or an API key, CLI token or runtime token called a route that needs a browser sign-in (`SESSION_AUTH_REQUIRED`) |
 | 500 | The account could not be deleted |
@@ -429,9 +746,9 @@ Authentication: a browser session cookie.
 
 `GET /auth/callback`
 
-Takes the one-time `code` from Tangle sign-in and the `oauth_state` cookie set when sign-in started. Always answers with a redirect. On success it sets the `session` and `recent_auth` cookies and redirects to the `redirect_to` target from sign-in, by default `/dashboard`. A CLI sign-in redirects to its loopback `callback_url` with `grant_token`, `expires_at` and `session_expires_at`; exchange the `grant_token` at `POST /auth/cli/exchange`. On failure it redirects to `/login?error=<reason>` on the dashboard, or to the loopback `callback_url` with `error=<reason>`. Reasons include `missing_code`, `csrf_mismatch`, `auth_failed`, `email_verification_required` and `paid_access_required`.
+Takes the one-time `code` from Tangle sign-in and the `oauth_state_<nonce>` cookie set when sign-in started. Always answers with a redirect. On success it sets the `session` and `recent_auth` cookies and redirects to the `redirect_to` target from sign-in, by default `/dashboard`. A CLI sign-in redirects to its loopback `callback_url` with `grant_token`, `expires_at` and `session_expires_at`; exchange the `grant_token` at `POST /auth/cli/exchange`. A browser sign-in that is older than 10 minutes, or that another browser started, begins once more at Tangle sign-in with the same `redirect_to`. On failure it redirects to `/login?error=<reason>` on the dashboard, or to the loopback `callback_url` with `error=<reason>`. Reasons include `missing_code`, `csrf_mismatch`, `auth_failed`, `email_verification_required` and `paid_access_required`.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -452,7 +769,7 @@ Authentication: none.
 
 Takes no credential. Redirects to `GET /auth/callback` on the API origin with the same `code`, `state`, `error` and `error_description`.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -467,33 +784,32 @@ Authentication: none.
 | 429 | Too many requests from this address; wait `Retry-After` seconds |
 | 503 | The rate limiter is unavailable; retry shortly |
 
-### Show the device approval page
+### Show the page that takes a device code
 
 `GET /auth/cli/device`
 
-Takes no credential; it reads the `session` cookie to see who is signed in. With a `user_code` and no session it redirects to `GET /auth/login`. When the dashboard runs on another origin it redirects to the dashboard's device page. Otherwise it answers an HTML page where the person approves the code.
+Takes no credential; it reads the `session` cookie to see who is signed in. Without a session it redirects to `GET /auth/login`. It answers an HTML page with an empty code field.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
-| `user_code` | query | No | string | Eight letters and digits from the CLI, with or without the hyphen. |
 | `provider` | query | No | string | `github`, `google` or `microsoft`. Any other value is ignored. |
 
 | Status | Meaning |
 |---|---|
-| 200 | Approval page |
-| 302 | Redirect to sign-in, or to the dashboard's device page |
+| 200 | Code page |
+| 302 | Redirect to sign-in |
 | 429 | Too many requests from this address; wait `Retry-After` seconds |
 | 503 | The rate limiter is unavailable; retry shortly |
 
-### Approve a device sign-in
+### Look at, approve or end a device sign-in
 
 `POST /auth/cli/device/authorize`
 
-Takes the `session` cookie of the person approving the code. Without a session it redirects to `GET /auth/login`. Approving lets the CLI's next poll succeed. Answers an HTML page, or a 303 redirect to the dashboard's device page when `result_redirect` is `frontend` and the dashboard runs on another origin.
+Takes the `session` cookie of the person approving the code, and an `Origin` header that names the device page's own origin; any other or none answers 403. Without a session it redirects to `GET /auth/login`. Without a `decision` it answers a page that says what asks to sign in and offers both. `connect` lets the CLI's next poll succeed; `end` ends the code.
 
-Authentication: none.
+No key needed.
 
 Request body (`application/x-www-form-urlencoded`):
 
@@ -501,16 +817,16 @@ Request body (`application/x-www-form-urlencoded`):
 |---|---|---|---|
 | `user_code` | string | Yes | Eight letters and digits from the CLI, with or without the hyphen. |
 | `provider` | string | No | `github`, `google` or `microsoft`. Any other value is ignored. |
-| `result_redirect` | string | No | `frontend` to get a redirect instead of an HTML page. |
+| `decision` | "connect" \| "end" | No |  |
 
 | Status | Meaning |
 |---|---|
-| 200 | Code approved, or already approved |
+| 200 | What asks to sign in, or that it was connected or ended |
 | 302 | Redirect to sign-in because there is no session |
-| 303 | Redirect to the dashboard's device page with the result |
-| 400 | `user_code` is missing, invalid or expired |
+| 400 | `user_code` is not eight letters and digits |
 | 401 | The session no longer passes key verification; sign in again |
-| 403 | Key verification refused the session: no key binding, email not verified, paid access required, or the key belongs to another product |
+| 403 | The form did not come from the device page, or key verification refused the session: no key binding, email not verified, paid access required, or the key belongs to another product |
+| 404 | The code is wrong, used or expired |
 | 429 | Too many requests from this address; wait `Retry-After` seconds |
 | 502 | Key verification returned an incomplete identity |
 | 503 | Key verification or the rate limiter is unavailable; retry shortly |
@@ -521,7 +837,7 @@ Request body (`application/x-www-form-urlencoded`):
 
 Takes the `device_code` from `POST /auth/cli/device/start`. Answers 428 `AUTHORIZATION_PENDING` until the person approves the code. The approved answer is returned once; the device code is spent after it.
 
-Authentication: none.
+No key needed.
 
 Request body (`application/json`):
 
@@ -531,11 +847,11 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | Approved; the CLI credentials |
+| 200 | Approved; the CLI credentials. Fields: `success`, `data`. |
 | 400 | `device_code` is missing |
 | 401 | The device code is invalid or expired, or the approving session no longer passes key verification |
 | 403 | Key verification refused the approving session: no key binding, email not verified, paid access required, or the key belongs to another product |
-| 428 | The person has not approved the code |
+| 428 | The person has not approved the code yet |
 | 429 | Too many requests from this address; wait `Retry-After` seconds |
 | 500 | The approved grant lacks its credentials |
 | 502 | Key verification returned an incomplete identity |
@@ -545,9 +861,9 @@ Request body (`application/json`):
 
 `POST /auth/cli/device/start`
 
-Takes no credential. Show `user_code` to the person, open `verification_uri_complete` in a browser, and poll `POST /auth/cli/device/poll` with `device_code` every `interval` seconds until `expires_in` seconds have passed.
+Takes no credential. Show `user_code` to the person, open `verification_uri_complete` in a browser where they type it, and poll `POST /auth/cli/device/poll` with `device_code` every `interval` seconds until `expires_in` seconds have passed.
 
-Authentication: none.
+No key needed.
 
 Request body (`application/json`):
 
@@ -557,7 +873,7 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | Device code issued |
+| 200 | Device code issued. Fields: `success`, `data`. |
 | 429 | Too many requests from this address; wait `Retry-After` seconds |
 | 503 | The rate limiter is unavailable; retry shortly |
 
@@ -567,7 +883,7 @@ Request body (`application/json`):
 
 Takes the `grant_token` that `GET /auth/callback` appended to the CLI's loopback `callback_url`. A grant token is short-lived.
 
-Authentication: none.
+No key needed.
 
 Request body (`application/json`):
 
@@ -577,7 +893,7 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | CLI credentials |
+| 200 | CLI credentials. Fields: `success`, `data`. |
 | 400 | `grant_token` is missing |
 | 401 | The grant token is invalid or expired, or its session no longer passes key verification |
 | 403 | Key verification refused the session: no key binding, email not verified, paid access required, or the key belongs to another product |
@@ -589,7 +905,7 @@ Request body (`application/json`):
 
 `POST /auth/cli/hub-key`
 
-Takes the `session` cookie, a session token as a Bearer token, or an account API key as a Bearer token. Returns an API key for Hub; `expires_at` says when it stops working. Minting again for the same `device_id` revokes that device's previous key.
+Takes the `session` cookie, a session token as a Bearer token, or an API key you made yourself as a Bearer token. Returns an API key for Hub; `expires_at` says when it stops working. Minting again for the same `device_id` revokes that device's previous key.
 
 Authentication: an API key as a bearer token or a browser session cookie.
 
@@ -601,11 +917,11 @@ Request body (`application/json`):
 
 | Status | Meaning |
 |---|---|
-| 200 | Hub key minted |
+| 200 | Hub key minted. Fields: `success`, `data`. |
 | 400 | `device_id` is missing or malformed |
 | 401 | No valid credential, or no customer for it |
-| 402 | The key this request used has spent its budget and cannot fund a new key |
-| 403 | Key verification refused the credential, or it carries no verified key |
+| 402 | The key this request used has spent its budget and cannot fund a new key, or the account has no credit for anything but sandboxes |
+| 403 | Key verification refused the credential, it carries no verified key, or a service made the key |
 | 502 | The key could not be minted, or key verification returned an incomplete identity |
 | 503 | This deployment has no Tangle sign-in configured, or key verification is unavailable |
 
@@ -613,9 +929,9 @@ Request body (`application/json`):
 
 `GET /auth/cli/login`
 
-Takes no credential. Sets the `oauth_state` cookie and redirects the browser to Tangle sign-in. After sign-in the browser returns to `callback_url` with a `grant_token` for `POST /auth/cli/exchange`.
+Takes no credential. Sets the `oauth_state_<nonce>` cookie and redirects the browser to Tangle sign-in. After sign-in the browser returns to `callback_url` with a `grant_token` for `POST /auth/cli/exchange`.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -632,9 +948,9 @@ Authentication: none.
 
 `GET /auth/login`
 
-Takes no credential. Sets the `oauth_state` cookie and redirects the browser to Tangle sign-in, which returns it to `GET /auth/callback`.
+Takes no credential. Sets the `oauth_state_<nonce>` cookie and redirects the browser to Tangle sign-in, which returns it to `GET /auth/callback`.
 
-Authentication: none.
+No key needed.
 
 | Parameter | In | Required | Type | Description |
 |---|---|---|---|---|
@@ -652,11 +968,20 @@ Authentication: none.
 
 `POST /auth/login`
 
-Takes no credential. Accepts a JSON body or a form body. Sets the `oauth_state` cookie and redirects the browser to Tangle sign-in.
+Takes no credential. Accepts a JSON body or a form body. Sets the `oauth_state_<nonce>` cookie and redirects the browser to Tangle sign-in.
 
-Authentication: none.
+No key needed.
 
 Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `provider` | string | No | Sign-in provider, passed to Tangle sign-in unchanged. |
+| `email` | string | No | Address to prefill. Tangle sign-in then asks for a fresh sign-in. |
+| `redirect_to` | string | No | Where to send the browser after sign-in. Accepted on the dashboard origin, or as the CLI device page on the API origin. Anything else becomes the dashboard URL. |
+| `mode` | string | No | Passed to Tangle sign-in unchanged. |
+
+Request body (`application/x-www-form-urlencoded`):
 
 | Field | Type | Required | Description |
 |---|---|---|---|
@@ -670,41 +995,41 @@ Request body (`application/json`):
 | 302 | Redirect to Tangle sign-in |
 | 503 | This deployment has no Tangle sign-in configured |
 
+### Sign out and redirect
+
+`GET /auth/logout`
+
+Takes no credential. Clears the `session` cookie, then redirects to the Tangle sign-out URL, or to the dashboard when no Tangle sign-in is configured. A picture, a frame, a script or another site's link goes to the dashboard and stays signed in.
+
+No key needed.
+
+| Status | Meaning |
+|---|---|
+| 302 | Redirect to Tangle sign-out, or to the dashboard |
+
 ### Sign out
 
 `POST /auth/logout`
 
 Takes no credential. Clears the `session` cookie. To also end the shared Tangle sign-in, send the browser to `signoutUrl`.
 
-Authentication: none.
+No key needed.
 
 | Status | Meaning |
 |---|---|
-| 200 | Cookies cleared |
-
-### Sign out and redirect
-
-`GET /auth/logout`
-
-Takes no credential. Clears the `session` cookie, then redirects to the Tangle sign-out URL, or to the dashboard when no Tangle sign-in is configured.
-
-Authentication: none.
-
-| Status | Meaning |
-|---|---|
-| 302 | Redirect to Tangle sign-out, or to the dashboard |
+| 200 | Cookies cleared. Fields: `success`, `data`. |
 
 ### List sign-in methods
 
 `GET /auth/providers`
 
-Takes no credential. Each flag says whether this deployment offers the method.
+Takes no credential. Each flag says whether this service offers the method.
 
-Authentication: none.
+No key needed.
 
 | Status | Meaning |
 |---|---|
-| 200 | Sign-in methods |
+| 200 | Sign-in methods. Fields: `success`, `data`. |
 
 ### Get the current session
 
@@ -725,15 +1050,15 @@ Authentication: an API key as a bearer token or a browser session cookie.
 
 `POST /auth/session`
 
-Takes an account API key as a Bearer token; a session token or the `session` cookie gets 401. Sets the `session` and `recent_auth` cookies.
+Takes an API key you made yourself as a Bearer token; a session token or the `session` cookie gets 401. Sets the `session` cookie. It is no recent sign-in: closing the account needs one at id.tangle.tools.
 
 Authentication: an API key as a bearer token or a browser session cookie.
 
 | Status | Meaning |
 |---|---|
-| 200 | Session cookies set |
+| 200 | Session cookie set. Fields: `success`, `data`. |
 | 401 | No valid credential, or a session token in place of an API key |
-| 403 | Key verification refused the credential: email not verified, paid access required, or the key belongs to another product |
+| 403 | Key verification refused the credential, or a service made the key |
 | 404 | No customer for this credential |
 | 502 | Key verification returned an incomplete identity |
 | 503 | Key verification is unavailable; retry after the `Retry-After` seconds |
@@ -750,13 +1075,14 @@ Authentication: an API key as a bearer token or a browser session cookie.
 
 `GET /health`
 
-Needs no credential. status is ok while the service answers requests; a billing backlog never changes it and is reported under checks.
+Needs no credential. status is ok while the service answers requests and D1 takes writes; a billing backlog or a low D1 runway never changes it and is reported under checks.
 
-Authentication: none.
+No key needed.
 
 | Status | Meaning |
 |---|---|
-| 200 | The service is answering |
+| 200 | The service is answering. Fields: `status`, `revision`, `checks`. |
+| 503 | D1 refuses writes |
 
 ### Get the deployed revision
 
@@ -764,11 +1090,11 @@ Authentication: none.
 
 Needs no credential. The response is never cached. A 503 means the deploy stamp names a different revision than the running bundle.
 
-Authentication: none.
+No key needed.
 
 | Status | Meaning |
 |---|---|
-| 200 | Revision of the running bundle |
+| 200 | Revision of the running bundle. Fields: `version`, `buildTime`, `d1EgressRunBaselineFinalized`, `workerVersionId`. |
 | 503 | Deploy stamp mismatch |
 
 ### Get the deployed revision (trailing slash)
@@ -777,12 +1103,14 @@ Authentication: none.
 
 Needs no credential. The response is never cached. A 503 means the deploy stamp names a different revision than the running bundle.
 
-Authentication: none.
+No key needed.
 
 | Status | Meaning |
 |---|---|
-| 200 | Revision of the running bundle |
+| 200 | Revision of the running bundle. Fields: `version`, `buildTime`, `d1EgressRunBaselineFinalized`, `workerVersionId`. |
 | 503 | Deploy stamp mismatch |
+
+{/* /generated:rest */}
 
 ## Next steps
 

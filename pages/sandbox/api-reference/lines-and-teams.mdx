@@ -1,0 +1,1551 @@
+---
+title: Line and team routes
+description: REST reference for lines, which give an agent a phone number or mailbox, and for teams, their members, shared secrets and templates.
+---
+
+# Line and team routes
+
+Connect a phone number or mailbox to an agent, send and read its messages, and manage a team, its members and what they share.
+
+Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
+The [OpenAPI document](/sandbox-openapi.json) has the full request and response schemas of every route.
+
+{/* generated:rest by scripts/reference-rest.mjs from the OpenAPI document */}
+
+## Lines
+
+| Route | Does |
+|---|---|
+| `GET /v1/lines` | List lines |
+| `POST /v1/lines` | Create a line from a connection |
+| `GET /v1/lines/context` | Get the current turn's line context |
+| `GET /v1/lines/execution-keys` | List execution keys |
+| `GET /v1/lines/numbers` | List a connection's phone numbers |
+| `GET /v1/lines/providers` | List line providers |
+| `GET /v1/lines/{lineId}` | Get a line |
+| `PATCH /v1/lines/{lineId}` | Turn voice on or off |
+| `DELETE /v1/lines/{lineId}` | Release a line |
+| `PUT /v1/lines/{lineId}/attachment` | Attach a line |
+| `DELETE /v1/lines/{lineId}/attachment` | Detach a line |
+| `PUT /v1/lines/{lineId}/attachment/reauthorize` | Change an attachment's execution key |
+| `DELETE /v1/lines/{lineId}/attachments/{attachmentId}` | Detach one attachment |
+| `GET /v1/lines/{lineId}/captures` | List owner captures |
+| `GET /v1/lines/{lineId}/members` | List line members |
+| `POST /v1/lines/{lineId}/members` | Add a line member |
+| `PATCH /v1/lines/{lineId}/members/{memberId}` | Update a line member |
+| `DELETE /v1/lines/{lineId}/members/{memberId}` | Remove a line member |
+| `GET /v1/lines/{lineId}/members/{memberId}/application` | Get a member's application |
+| `PUT /v1/lines/{lineId}/members/{memberId}/application` | Select a member's application |
+| `DELETE /v1/lines/{lineId}/members/{memberId}/application` | Clear a member's application |
+| `GET /v1/lines/{lineId}/members/{memberId}/reminders` | Get a member's reminder preferences |
+| `GET /v1/lines/{lineId}/messages/{messageId}` | Get a line message |
+| `POST /v1/lines/{lineId}/messages/{messageId}/application-dispatch/current` | Check an application dispatch |
+| `GET /v1/lines/{lineId}/outbox/{messageId}` | Get a send receipt |
+| `POST /v1/lines/{lineId}/remind` | Set a reminder for the current turn |
+| `POST /v1/lines/{lineId}/send` | Send a message to a member |
+| `POST /v1/lines/{lineId}/sender-verifications` | Start a sender verification |
+| `GET /v1/lines/{lineId}/sender-verifications/{testId}` | Get a sender verification |
+| `GET /v1/lines/{lineId}/threads` | List line threads |
+| `GET /v1/lines/{lineId}/threads/{threadId}/approvals` | List pending approvals |
+| `POST /v1/lines/{lineId}/threads/{threadId}/approvals` | Decide a pending approval |
+| `GET /v1/lines/{lineId}/threads/{threadId}/messages` | List thread messages |
+| `GET /v1/lines/{lineId}/whatsapp` | Get a line's WhatsApp number and templates |
+
+### List lines
+
+`GET /v1/lines`
+
+A sandbox key lists only lines attached to its own sandbox. A workspace key lists only its workspace's lines. `profileId` keeps lines attached with that profile and unattached lines whose `clientReference` starts with `profile:<profileId>:`.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `sandboxId` | query | No | string |  |
+| `profileId` | query | No | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The caller's lines. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | This key cannot list lines |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Create a line from a connection
+
+`POST /v1/lines`
+
+The connection must be active and support the transport. A repeated `clientReference` returns the existing line. A 409 that carries `error.details.retryAfterSeconds` can be retried after that many seconds.
+
+Request body (`application/json`), with `transport: "telegram"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `connectionId` | string | Yes | At most 256 characters. |
+| `label` | string | No | At most 80 characters. |
+| `clientReference` | string | No | Idempotency reference: the same value returns the same line. At most 120 characters. |
+| `transport` | "telegram" | Yes |  |
+
+Request body (`application/json`), with `transport: "imessage"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `connectionId` | string | Yes | At most 256 characters. |
+| `label` | string | No | At most 80 characters. |
+| `clientReference` | string | No | Idempotency reference: the same value returns the same line. At most 120 characters. |
+| `transport` | "imessage" | Yes |  |
+| `phoneNumberId` | string | No | Required for a numbered provider. At most 256 characters. |
+
+Request body (`application/json`), with `transport: "email"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `connectionId` | string | Yes | At most 256 characters. |
+| `label` | string | No | At most 80 characters. |
+| `clientReference` | string | No | Idempotency reference: the same value returns the same line. At most 120 characters. |
+| `transport` | "email" | Yes |  |
+| `address` | string | No | At most 320 characters. |
+
+Request body (`application/json`), with `transport: "sms"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `connectionId` | string | Yes | At most 256 characters. |
+| `label` | string | No | At most 80 characters. |
+| `clientReference` | string | No | Idempotency reference: the same value returns the same line. At most 120 characters. |
+| `transport` | "sms" | Yes |  |
+| `phoneNumberId` | string | Yes | At most 256 characters. |
+
+Request body (`application/json`), with `transport: "whatsapp"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `connectionId` | string | Yes | At most 256 characters. |
+| `label` | string | No | At most 80 characters. |
+| `clientReference` | string | No | Idempotency reference: the same value returns the same line. At most 120 characters. |
+| `transport` | "whatsapp" | Yes |  |
+| `phoneNumberId` | string | Yes | At most 128 characters. |
+
+Request body (`application/json`), with `transport: "voice"`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `connectionId` | string | Yes | At most 256 characters. |
+| `label` | string | No | At most 80 characters. |
+| `clientReference` | string | No | Idempotency reference: the same value returns the same line. At most 120 characters. |
+| `transport` | "voice" | Yes |  |
+| `phoneNumberId` | string | Yes |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The line, new or existing. Fields: `success`, `data`. |
+| 400 | The body is invalid, or the connection does not support the transport |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only an owner API key can do this |
+| 404 | The connection is not found (`HUB_CONNECTION_MISSING`) |
+| 409 | The connection is not active, or the reference, address or workspace already names another line |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 422 | The provider refused the line (`HUB_PROVIDER_REJECTED`) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 500 | The connection could not be rechecked after a WhatsApp scope change (`HUB_EXECUTOR_FAILURE`); read the line, then retry |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service, or the provider failed (`HUB_PROVIDER_FAILURE`) |
+
+### Get the current turn's line context
+
+`GET /v1/lines/context`
+
+Send the line token a member's sandbox receives for its current turn. Member addresses are never returned.
+
+| Status | Meaning |
+|---|---|
+| 200 | The turn's member, line, directory, capabilities and quotas. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | No current turn token was sent, or its turn has ended (`HUB_RELAY_DENIED`) |
+| 404 | The token's sandbox no longer serves this line |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### List execution keys
+
+`GET /v1/lines/execution-keys`
+
+Account owner only. Lists the account's active root Sandbox keys that can run an attached line. No key secret is returned.
+
+| Status | Meaning |
+|---|---|
+| 200 | Keys that can run a line. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account's root API key can do this |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### List a connection's phone numbers
+
+`GET /v1/lines/numbers`
+
+Account owner only. Reading inventory never reserves or buys a number. `exhaustive: false` means the provider returned one page, so an owned number can be missing; create the line with its exact ID.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `connectionId` | query | Yes | string | At most 256 characters. |
+| `transport` | query | Yes | "imessage" \| "sms" \| "whatsapp" |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Numbers the connection owns. Fields: `success`, `data`. |
+| 400 | `connectionId` or a phone `transport` is missing, or the provider does not support the transport |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account's root API key can do this |
+| 404 | The connection is not found |
+| 409 | The connection is not active, changed during the lookup, or needs its webhook first |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or number discovery are not configured on this service, or the provider failed |
+
+### List line providers
+
+`GET /v1/lines/providers`
+
+Account owner only: send the account's root API key.
+
+| Status | Meaning |
+|---|---|
+| 200 | Provider and transport pairs this service binds. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account's root API key can do this |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Get a line
+
+`GET /v1/lines/{lineId}`
+
+A sandbox key reads only a line attached to its own sandbox. A released line answers 404.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The line. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | This key cannot read lines |
+| 404 | The line is not found or not visible to this key |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Turn voice on or off
+
+`PATCH /v1/lines/{lineId}`
+
+On a metered or role-policy line, only the account's root key can change voice.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `voice` | object | Yes |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The line with its voice state. Fields: `success`, `data`. |
+| 400 | The body is invalid |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only an owner API key can change a line, and only the account's root key on a metered or role-policy line |
+| 404 | The line or its phone connection is not found |
+| 409 | The line is not active or is application-routed, or its connection is not active |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 422 | The voice provider refused (`HUB_PROVIDER_REJECTED`) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or voice are not configured on this service, or the voice provider failed |
+
+### Release a line
+
+`DELETE /v1/lines/{lineId}`
+
+Detach the line and turn its voice off first. `released` is false when the line was already released.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The release result. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only an owner API key can do this |
+| 404 | The line is not found or not visible to this key |
+| 409 | The line is attached, has voice on, or belongs to a managed number order |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Attach a line
+
+`PUT /v1/lines/{lineId}/attachment`
+
+Pass one execution target: `sandboxId`, `instance`, `placement: "worker"`, a shared line with `respond.application`, or `respond.kind: "none"`. Declare at least one member, unless a shared Telegram line installs its own. The calling API key becomes the execution key. Repeating an identical attach returns the existing attachment with 200. An allowance meter needs a plan on that meter before attaching.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `runAsKeyId` | string | No | Execution key ID; an API key may name only itself. At most 256 characters. |
+| `senderVerificationId` | string | No | A verified sender test, consumed on attach |
+| `ownerProof` | object | No | Instead of `senderVerificationId`, for a contract 2 application on a Meta WhatsApp line |
+| `ownerProof.kind` | "meta_account_access" | Yes |  |
+| `sandboxId` | string | No | The sandbox every member runs in. At most 256 characters. |
+| `instance` | object | No | Run each member in their own named instance instead |
+| `instance.keyPrefix` | string | Yes | Each member's instance key is this prefix plus 32 hex digits |
+| `instance.create` | object | No |  |
+| `placement` | "worker" | No | Run turns without a sandbox, with the profile and `connections` only |
+| `connections` | array of string | No | Connection IDs a worker turn may call. At most 20 items. |
+| `mode` | "personal" \| "shared" | Yes | `personal`: one owner member. `shared`: one thread each |
+| `payer` | "owner" \| "member" | No | Default `"owner"`. |
+| `members` | array of object | Yes | At most 50 items. |
+| `unknownSenders` | "reject" \| "guest" | No | Default `"reject"`. |
+| `roles` | object | No | Keyed by role name: a lowercase word of up to 32 characters |
+| `respond` | object | No |  |
+| `respond.kind` | "agent" \| "none" | Yes | `none` answers asks, coded replies and notices only, and runs no agent |
+| `respond.application` | object | No |  |
+| `respond.profileId` | string | No | Stored agent profile; not with `backend.profile`. At most 256 characters. |
+| `respond.backend` | object | No | Agent backend configuration for member sessions |
+| `respond.rolePolicy` | object | No |  |
+| `respond.telegram` | object | No |  |
+| `respond.gate` | object | No | HTTPS endpoint that checks each agent answer before it is sent |
+| `respond.acknowledgement` | boolean | No | Default `true`. |
+| `respond.readReceipts` | boolean | No | Default `true`. |
+| `limits` | object | No |  |
+| `limits.turnsPerMemberPerDay` | integer | No | 1 to 10,000. |
+| `limits.guestTurnsPerDay` | integer | No | Messages a day answered for all guests of the line together. Default 200, or 1,000 posts for Telegram moderation. 1 to 10,000. |
+| `limits.turnsPerGuestPerDay` | integer | No | Messages a day answered for one guest, counted by sender address. Default 20; Telegram moderation does not use it. 1 to 10,000. |
+| `limits.guestCallMinutesPerDay` | integer | No | Minutes of calls a day for all guests of the line together. Default 60. 1 to 10,000. |
+| `limits.callMinutesPerGuestPerDay` | integer | No | Of those, the minutes for one guest. Default 20. 1 to 10,000. |
+| `limits.noticesPerSenderPerDay` | integer | No | 0 to 100. |
+| `limits.noticesPerLinePerDay` | integer | No | 0 to 10,000. |
+| `limits.allowance` | object | No |  |
+| `clientReference` | string | No | At most 120 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The existing attachment. Fields: `success`, `data`. |
+| 201 | The new attachment. Fields: `success`, `data`. |
+| 400 | The body is invalid, a role is unknown, or the allowance meter has no plan |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | This key cannot attach the line, run the sandbox, name another execution key, or set a role policy or allowance |
+| 404 | The line, sandbox or stored profile is not found |
+| 409 | The line is not active, was attached concurrently, or is attached differently; detach first |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 422 | The line cannot verify senders (`HUB_SENDER_VERIFICATION_UNSUPPORTED`) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or a required service are not configured on this service, or that service failed |
+
+### Detach a line
+
+`DELETE /v1/lines/{lineId}/attachment`
+
+Detaches every attachment the line holds, or with `If-Match: "lat_…"` only that attachment. To detach only an attachment you observed, use `DELETE /v1/lines/{lineId}/attachments/{attachmentId}`.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | `detached` is false when nothing was attached. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A metered or role-policy line needs the account's root key or the line's workspace key |
+| 404 | The line is not found or not visible to this key |
+| 409 | An application callback is still running; retry |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Change an attachment's execution key
+
+`PUT /v1/lines/{lineId}/attachment/reauthorize`
+
+Send the request with the replacement API key, which becomes the execution key. Both expected IDs must match the attachment as last read.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `expectedAttachmentId` | string | Yes |  |
+| `expectedRunAsKeyId` | string | Yes |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The attachment with its new execution key. Fields: `success`, `data`. |
+| 400 | The body is invalid |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only an API key can reauthorize, it cannot run the sandbox, or the line needs the account's root key or its workspace key |
+| 404 | The line or sandbox is not found |
+| 409 | The expected attachment or execution key no longer matches |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or the sandbox service are not configured on this service, or it failed |
+
+### Detach one attachment
+
+`DELETE /v1/lines/{lineId}/attachments/{attachmentId}`
+
+Detaches only this attachment, so a retry never detaches its replacement.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `attachmentId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | `detached` is false when it was already detached. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A metered or role-policy line needs the account's root key or the line's workspace key |
+| 404 | The line or attachment is not found |
+| 409 | An application callback is still running; retry |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### List owner captures
+
+`GET /v1/lines/{lineId}/captures`
+
+Lists the texts the line's declared owner sent as `idea <text>`, oldest first. Pass the last page's `next` as `after` to resume.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `after` | query | No | string | At most 256 characters. |
+| `limit` | query | No | integer | 1 to 200. Default `50`. |
+
+| Status | Meaning |
+|---|---|
+| 200 | A page of captures. Fields: `success`, `data`. |
+| 400 | `after` is not a cursor from this route, or `limit` is not an integer from 1 to 200 |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key or turn token cannot read this |
+| 404 | The line is not found or not visible to this key |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### List line members
+
+`GET /v1/lines/{lineId}/members`
+
+An API key gets the members of the line's current attachment. A turn's line token gets the member directory, which has no addresses.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The members or the turn's directory. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key cannot read members, or the turn token has ended |
+| 404 | The line is not found or not visible to this key |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Add a line member
+
+`POST /v1/lines/{lineId}/members`
+
+Adding a member that exists with the same binding returns that member. A personal line has exactly one member.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `address` | string | Yes | E.164 number or email address the member sends from. 3 to 320 characters. |
+| `role` | string | Yes |  |
+| `label` | string | No | At most 60 characters. |
+| `subjectId` | string | No | Owner-authored customer identity, never a phone number |
+| `allowance` | object | No |  |
+| `allowance.member` | string | Yes |  |
+| `allowance.payer` | string | No |  |
+| `allowance.role` | "owner" \| "member" | No |  |
+| `allowance.payerRole` | "owner" \| "member" | No | Needs `payer` |
+| `allowance.paywallNotice` | string | No | At most 480 characters. |
+| `voiceConsent` | object | No | Owner attestation of the member's consent; voice lines |
+| `voiceConsent.recordedAt` | string | Yes |  |
+| `voiceConsent.sourceRef` | string | Yes | At most 512 characters. |
+| `consent` | object | No | The member's agreement to be messaged; starts with their first message. Contract 2 only |
+| `consent.recordedAt` | string | Yes |  |
+| `consent.sourceRef` | string | Yes | At most 512 characters. |
+| `consent.timezone` | string | Yes | At most 100 characters. |
+| `consent.quietStart` | string | No |  |
+| `consent.quietEnd` | string | No |  |
+
+| Status | Meaning |
+|---|---|
+| 201 | The member, new or existing. Fields: `success`, `data`. |
+| 400 | The body is invalid, the role is unknown, the line is personal, or the address does not fit the transport |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A metered or role-policy line needs the account's root key or the line's workspace key |
+| 404 | The line is not found or not attached |
+| 409 | The address or `subjectId` already belongs to another member binding |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Update a line member
+
+`PATCH /v1/lines/{lineId}/members/{memberId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `role` | string | No |  |
+| `label` | string | No | At most 60 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The updated member. Fields: `success`, `data`. |
+| 400 | The body is invalid, the role is unknown, or the role does not fit the line |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A metered or role-policy line needs the account's root key or the line's workspace key |
+| 404 | The line, attachment or member is not found |
+| 409 | An application callback for the member is still running, or a shared application line's owner changes only with a newly verified sender |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Remove a line member
+
+`DELETE /v1/lines/{lineId}/members/{memberId}`
+
+A personal line's member and a role-policy line's last owner cannot be removed; detach the line instead.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The member is removed. Fields: `success`, `data`. |
+| 400 | This member cannot be removed |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A metered or role-policy line needs the account's root key or the line's workspace key |
+| 404 | The line, attachment or member is not found |
+| 409 | An application callback for the member is still running, or a shared application line's owner changes only with a newly verified sender |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Get a member's application
+
+`GET /v1/lines/{lineId}/members/{memberId}/application`
+
+Account owner only. Pass `memberRevision` as `expectedMemberRevision` when changing the selection.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The member's revision and selection. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account's root API key can do this |
+| 404 | The line or active member is not found |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Select a member's application
+
+`PUT /v1/lines/{lineId}/members/{memberId}/application`
+
+Account owner only. The change applies only while `expectedSelectionId` and `expectedMemberRevision` match. Bindings that start with `line-grant:` are reserved.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `expectedSelectionId` | string or null | Yes |  |
+| `expectedMemberRevision` | string | Yes | At most 64 characters. |
+| `subjectId` | string | Yes |  |
+| `application` | object | Yes |  |
+| `application.url` | string | Yes | At most 2,048 characters. |
+| `application.secret` | string | Yes | Bearer credential the application checks; never returned. 16 to 512 characters. |
+| `application.binding` | string | Yes | At most 1,024 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The new selection. Fields: `success`, `data`. |
+| 400 | The body is invalid, the URL is not public HTTPS, or the binding is reserved |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account's root API key can select, or the member cannot use that application |
+| 404 | The line, active attachment or member is not found |
+| 409 | The selection or member revision changed |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or shared applications are not enabled on this service |
+
+### Clear a member's application
+
+`DELETE /v1/lines/{lineId}/members/{memberId}/application`
+
+Account owner only. The change applies only while both expected values match.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `expectedSelectionId` | string | Yes | At most 128 characters. |
+| `expectedMemberRevision` | string | Yes | At most 64 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | The selection is cleared. Fields: `success`, `data`. |
+| 400 | The body is invalid |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account's root API key can do this |
+| 404 | The line or active member is not found |
+| 409 | The selection or member revision changed |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Get a member's reminder preferences
+
+`GET /v1/lines/{lineId}/members/{memberId}/reminders`
+
+`enabled` is true once the member texts `REMINDERS ON` with a timezone on the current attachment.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The member's reminder preferences. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key or turn token cannot read this |
+| 404 | The line or member is not found |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or the line outbox are not configured on this service |
+
+### Get a line message
+
+`GET /v1/lines/{lineId}/messages/{messageId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `messageId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The message. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key or turn token cannot read this |
+| 404 | The line or message is not found |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Check an application dispatch
+
+`POST /v1/lines/{lineId}/messages/{messageId}/application-dispatch/current`
+
+Send the line application's callback secret as the `Bearer` token, not an API key. `current: false` means the dispatch is stale and must not be admitted.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `messageId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `attachmentId` | string | Yes | At most 128 characters. |
+| `memberId` | string | Yes | At most 128 characters. |
+| `memberRevision` | string | Yes | At most 64 characters. |
+| `senderAddress` | string | Yes | 3 to 320 characters. |
+| `textSha256` | string | Yes |  |
+| `binding` | string | Yes | At most 256 characters. |
+| `dispatchFence` | string | Yes |  |
+| `dispatchDeadline` | string | Yes | 24 to 24 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Whether the dispatch may still be admitted. Fields: `success`, `data`. |
+| 400 | The body is invalid |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | The callback secret is missing or wrong, or the application binding is inactive |
+| 413 | The body is larger than 4 KiB (`HUB_INVALID_INPUT`) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Get a send receipt
+
+`GET /v1/lines/{lineId}/outbox/{messageId}`
+
+`reply.answer` holds the first coded answer once the member replies.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `messageId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The send's receipt. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key or turn token cannot read this |
+| 404 | The line or send is not found |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or the line outbox are not configured on this service, or the send's record is incomplete (`HUB_OUTBOX_MISSING`) |
+
+### Set a reminder for the current turn
+
+`POST /v1/lines/{lineId}/remind`
+
+Needs the line token of an owner's current turn, and the owner must have reminders on. The member's agent wakes at `notBefore` in the same session and writes the reminder.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `text` | string | Yes | At most 4,000 characters. |
+| `notBefore` | string | Yes | A future time |
+| `idempotencyKey` | string | Yes |  |
+
+| Status | Meaning |
+|---|---|
+| 202 | The queued reminder. Fields: `success`, `data`. |
+| 400 | The body is invalid, or `notBefore` is not in the future |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | No owner turn token was sent, or its turn has ended (`HUB_RELAY_DENIED`) |
+| 409 | Reminders are off, the key names another request, or the line's reply gate forbids it |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Send a message to a member
+
+`POST /v1/lines/{lineId}/send`
+
+Queues a proactive message; the receipt is not proof of delivery. The member must have texted `REMINDERS ON` with a timezone. Repeating an `idempotencyKey` returns the first send, and the same key with another request answers 409 `HUB_IDEMPOTENCY_CONFLICT`. An owner API key sends the owner body; a turn's line token sends the turn body.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+Request body (`application/json`), form 1 of 2:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `memberId` | string | Yes | At most 256 characters. |
+| `text` | string | Yes | Up to 1,024 characters when `image` is set. At most 4,000 characters. |
+| `idempotencyKey` | string | Yes | Bound to the whole request, `reply` included |
+| `notBefore` | string | No | Less than seven days away |
+| `image` | object | No | Public HTTPS URL without credentials, query or fragment; native Meta WhatsApp lines only |
+| `image.url` | string | Yes | At most 2,048 characters. |
+| `reply` | object | No | Ask a coded question; a reply that starts with `code` returns to this send |
+| `reply.code` | string | Yes | Compared case-insensitively |
+| `reply.ttlSeconds` | integer | Yes | 60 to 604,800. |
+| `reply.options` | array of string | No | Distinct ignoring case. 1 to 20 items. |
+| `template` | object | No | Send a template Meta approved; `text` is its filled-in words. Contract 2 WhatsApp lines, not with `image` or `reply` |
+| `template.name` | string | Yes |  |
+| `template.language` | "en" \| "es" | Yes |  |
+| `template.category` | "utility" | Yes |  |
+| `template.parameters` | array of object | Yes | At most 10 items. |
+| `template.button` | object | No |  |
+
+Request body (`application/json`), form 2 of 2:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `toMember` | string | Yes | Member ID, member label, or `self`. At most 128 characters. |
+| `text` | string | Yes | At most 4,000 characters. |
+| `notBefore` | string | No |  |
+| `onBehalfOf` | string | No | The turn's sender, by ID or label; required to relay. At most 128 characters. |
+| `idempotencyKey` | string | No |  |
+
+| Status | Meaning |
+|---|---|
+| 202 | The queued send. Fields: `success`, `data`. |
+| 400 | The body is invalid, or `notBefore` is too far away |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only an owner API key or a current turn's line token can send, and the turn's role may not relay |
+| 404 | The line, attachment or member is not found |
+| 409 | The member has not opted in, is not active, or has no retained conversation, or the key, code, image or reply gate conflicts |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests, or a recipient or line send limit is reached (`HUB_OUTBOX_LIMIT`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines or the line outbox are not configured on this service |
+
+### Start a sender verification
+
+`POST /v1/lines/{lineId}/sender-verifications`
+
+Needs an owner API key, and the line must be unattached. Text `testText` to the line from the handset to enroll before `expiresAt`, then answer the private code the line sends back. A new test replaces the open one. Attach with the verified `testId` as `senderVerificationId`.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+
+| Status | Meaning |
+|---|---|
+| 201 | The test to send. Fields: `success`, `data`. |
+| 400 | The body is not empty or `{}` |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only an owner API key can do this |
+| 404 | The line is not found or not visible to this key |
+| 409 | The line is not active (`HUB_LINE_INACTIVE`), is attached, or its connection changed |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 422 | The line's provider or transport cannot verify senders (`HUB_SENDER_VERIFICATION_UNSUPPORTED`) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Get a sender verification
+
+`GET /v1/lines/{lineId}/sender-verifications/{testId}`
+
+Needs the API key that started the test. `approvedSender` is present only in state `verified`; keep it out of browser-visible state.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `testId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The test's state and proof times. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only an owner API key can do this |
+| 404 | The line or test is not found for this key |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### List line threads
+
+`GET /v1/lines/{lineId}/threads`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Threads, most recent message first. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key or turn token cannot read this |
+| 404 | The line is not found or not visible to this key |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### List pending approvals
+
+`GET /v1/lines/{lineId}/threads/{threadId}/approvals`
+
+Account owner only. Lists the agent actions in the thread's session that wait for the owner's decision.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `threadId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The pending requests. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account's root API key can do this |
+| 404 | The line is not attached, or the thread has no current approval session |
+| 409 | The thread's approval session changed |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Approvals are not available on this service |
+
+### Decide a pending approval
+
+`POST /v1/lines/{lineId}/threads/{threadId}/approvals`
+
+Only the account owner's signed-in browser session can decide, so every API key gets 403.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `threadId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `decision` | "approve" \| "deny" | Yes |  |
+| `requestDigest` | string | Yes |  |
+| `csrf` | string | Yes |  |
+
+Request body (`application/x-www-form-urlencoded`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `decision` | "approve" \| "deny" | Yes |  |
+| `requestDigest` | string | Yes |  |
+| `csrf` | string | Yes |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The session's acknowledgement. Fields: `success`, `data`. |
+| 400 | The body is invalid or larger than 4 KiB |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | Only the account owner's signed-in session can decide |
+| 404 | The line is not attached, or the thread has no current approval session |
+| 409 | The request is no longer awaiting approval |
+| 413 | The request body is larger than 256 KiB (PAYLOAD_TOO_LARGE) |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Approvals are not available on this service |
+
+### List thread messages
+
+`GET /v1/lines/{lineId}/threads/{threadId}/messages`
+
+Returns the latest messages, newest first, without paging.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+| `threadId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The messages. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key or turn token cannot read this |
+| 404 | The line or thread is not found |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Lines are not configured on this service |
+
+### Get a line's WhatsApp number and templates
+
+`GET /v1/lines/{lineId}/whatsapp`
+
+As Meta reports them, up to 60 seconds old.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `lineId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | The number and its templates. Fields: `success`, `data`. |
+| 401 | No `Bearer` token was sent (`LINES_API_KEY_REQUIRED`), or it is not valid (`HUB_UNAUTHENTICATED`) |
+| 403 | A sandbox key or turn token cannot read this |
+| 404 | The line is not found |
+| 409 | The line's connection no longer reaches this number |
+| 422 | The line is not a Meta WhatsApp line |
+| 429 | Too many requests (`RATE_LIMITED`) |
+| 502 | Lines did not answer in time, failed or redirected (`PLATFORM_UNAVAILABLE`); retry |
+| 503 | Meta did not answer |
+
+## Teams
+
+| Route | Does |
+|---|---|
+| `GET /v1/teams` | List teams the current user belongs to |
+| `POST /v1/teams` | Create a team owned by the current user |
+| `DELETE /v1/teams/invitations/{id}` | Revoke a pending invitation |
+| `GET /v1/teams/invitations/{token}` | Preview an invitation (team name + inviter) by token |
+| `POST /v1/teams/invitations/{token}/accept` | Accept a team invitation |
+| `GET /v1/teams/{id}` | Get a team the user belongs to |
+| `PATCH /v1/teams/{id}` | Update team metadata |
+| `DELETE /v1/teams/{id}` | Delete a team (owner only) |
+| `GET /v1/teams/{id}/egress` | Get team egress policy |
+| `PUT /v1/teams/{id}/egress` | Set team egress policy |
+| `DELETE /v1/teams/{id}/egress` | Clear team egress policy |
+| `GET /v1/teams/{id}/invitations` | List invitations for the team |
+| `POST /v1/teams/{id}/invitations` | Invite a user to the team by email |
+| `POST /v1/teams/{id}/leave` | Leave a team (non-owner members only) |
+| `GET /v1/teams/{id}/members` | List team members |
+| `PATCH /v1/teams/{id}/members/{memberId}` | Update a team member's role or status |
+| `DELETE /v1/teams/{id}/members/{memberId}` | Remove a team member |
+| `GET /v1/teams/{id}/sandbox-defaults` | Get team sandbox defaults |
+| `PUT /v1/teams/{id}/sandbox-defaults` | Set team sandbox defaults |
+| `GET /v1/teams/{id}/secrets` | List team secret names (values never returned) |
+| `PUT /v1/teams/{id}/secrets/{name}` | Create or replace a team secret |
+| `DELETE /v1/teams/{id}/secrets/{name}` | Delete a team secret |
+| `POST /v1/teams/{id}/secrets/{name}/reveal` | Reveal the plaintext value (owner/admin only, audit-logged) |
+| `GET /v1/teams/{id}/templates` | List team golden-path templates |
+| `POST /v1/teams/{id}/templates` | Create a team golden-path template (owner/admin only) |
+| `DELETE /v1/teams/{id}/templates/{templateId}` | Delete a team golden-path template (owner/admin only) |
+| `POST /v1/teams/{id}/transfer` | Transfer team ownership (current owner only) |
+
+### List teams the current user belongs to
+
+`GET /v1/teams`
+
+| Status | Meaning |
+|---|---|
+| 200 | Teams list. Fields: `teams`. |
+| 500 | Internal error |
+
+### Create a team owned by the current user
+
+`POST /v1/teams`
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | Yes | At most 100 characters. |
+| `orgId` | string | No |  |
+
+| Status | Meaning |
+|---|---|
+| 201 | Team created. Fields: `team`. |
+| 400 | Validation error |
+| 500 | Internal error |
+
+### Revoke a pending invitation
+
+`DELETE /v1/teams/invitations/{id}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Revoked. Fields: `success`. |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 409 | No longer pending |
+| 500 | Internal error |
+
+### Preview an invitation (team name + inviter) by token
+
+`GET /v1/teams/invitations/{token}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `token` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Invitation preview. Fields: `invitation`. |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Accept a team invitation
+
+`POST /v1/teams/invitations/{token}/accept`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `token` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Accepted. Fields: `member`. |
+| 403 | Email mismatch |
+| 404 | Invitation not found |
+| 409 | Invitation terminal state |
+| 500 | Internal error |
+
+### Get a team the user belongs to
+
+`GET /v1/teams/{id}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Team. Fields: `team`. |
+| 403 | Not a team member |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Update team metadata
+
+`PATCH /v1/teams/{id}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | No | At most 100 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Updated. Fields: `team`. |
+| 400 | Validation error |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Delete a team (owner only)
+
+`DELETE /v1/teams/{id}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Deleted. Fields: `success`. |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Get team egress policy
+
+`GET /v1/teams/{id}/egress`
+
+Returns the team's default egress policy, or null if none is set.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Egress policy retrieved. Fields: `policy`. |
+| 403 | Forbidden |
+| 404 | Team not found |
+| 500 | Internal error |
+
+### Set team egress policy
+
+`PUT /v1/teams/{id}/egress`
+
+Set or update the team's default egress policy. Only owners and admins.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `mode` | "open" \| "strict" \| "blocked" | Yes |  |
+| `allowDomains` | array of string or object | No | At most 100 items. |
+| `includeImplicitDomains` | boolean | No |  |
+| `allowControlPlane` | boolean | No |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Policy updated. Fields: `team`. |
+| 400 | Invalid policy |
+| 403 | Forbidden |
+| 404 | Team not found |
+| 500 | Internal error |
+
+### Clear team egress policy
+
+`DELETE /v1/teams/{id}/egress`
+
+Remove the team's custom egress policy. Sandboxes will fall back to platform defaults.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Policy cleared. Fields: `team`. |
+| 403 | Forbidden |
+| 404 | Team not found |
+| 500 | Internal error |
+
+### List invitations for the team
+
+`GET /v1/teams/{id}/invitations`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Invitations. Fields: `invitations`. |
+| 403 | Insufficient permission |
+| 500 | Internal error |
+
+### Invite a user to the team by email
+
+`POST /v1/teams/{id}/invitations`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `email` | string | Yes |  |
+| `role` | "admin" \| "member" \| "viewer" | Yes |  |
+| `ttlHours` | integer | No | 1 to 720. |
+
+| Status | Meaning |
+|---|---|
+| 201 | Invitation created. Fields: `invitation`. |
+| 400 | Validation error |
+| 403 | Insufficient permission |
+| 409 | Duplicate or existing member |
+| 500 | Internal error |
+
+### Leave a team (non-owner members only)
+
+`POST /v1/teams/{id}/leave`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Left. Fields: `success`. |
+| 400 | Validation error |
+| 404 | Not found |
+| 500 | Internal error |
+
+### List team members
+
+`GET /v1/teams/{id}/members`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Member list. Fields: `members`. |
+| 403 | Not a team member |
+| 500 | Internal error |
+
+### Update a team member's role or status
+
+`PATCH /v1/teams/{id}/members/{memberId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `role` | "admin" \| "member" \| "viewer" | No |  |
+| `status` | "active" \| "removed" | No |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Updated. Fields: `member`. |
+| 400 | Validation error |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Remove a team member
+
+`DELETE /v1/teams/{id}/members/{memberId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+| `memberId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Removed. Fields: `success`. |
+| 400 | Validation error |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 500 | Internal error |
+
+### Get team sandbox defaults
+
+`GET /v1/teams/{id}/sandbox-defaults`
+
+The team's default runtime for creates made in the team that name none; any member may read it.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Team sandbox defaults. Fields: `runtime`. |
+| 403 | Not a member of this team |
+| 404 | Team not found |
+| 500 | Internal error |
+
+### Set team sandbox defaults
+
+`PUT /v1/teams/{id}/sandbox-defaults`
+
+Set or clear (runtime null) the team's default runtime. Owners and admins only; every region applies it to the next create.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `runtime` | "docker" \| "firecracker" \| null | Yes | Where a sandbox created in this team runs when its create names no runtime: firecracker (a microVM with its own kernel) or docker (a container on the host's kernel). It wins over the creator's account default. A create that names a runtime keeps its own, an elevated privilege always runs on Firecracker, and a create that requires native session capture stays on Docker. null leaves the creator's account default, then the platform's (Firecracker first). |
+
+| Status | Meaning |
+|---|---|
+| 200 | Team sandbox defaults. Fields: `runtime`. |
+| 400 | No valid runtime |
+| 403 | Not an owner or admin of this team |
+| 404 | Team not found |
+| 500 | Internal error |
+
+### List team secret names (values never returned)
+
+`GET /v1/teams/{id}/secrets`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Secret list. Fields: `secrets`. |
+| 403 | Not a team member |
+| 500 | Internal error |
+| 501 | Team secrets not configured |
+
+### Create or replace a team secret
+
+`PUT /v1/teams/{id}/secrets/{name}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+| `name` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `value` | string | Yes | At most 65,536 characters. |
+| `hosts` | array of string | No | 1 to 8 items. |
+| `header` | string | No |  |
+| `exposeInBox` | true | No |  |
+| `proxySecrets` | array of object | No | At most 1,024 items. |
+| `reason` | string | No |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Upserted. Fields: `secret`. |
+| 400 | Validation error |
+| 403 | Insufficient permission |
+| 409 | Conflict |
+| 500 | Internal error |
+| 501 | Team secrets not configured |
+| 503 | Live re-key not acknowledged |
+
+### Delete a team secret
+
+`DELETE /v1/teams/{id}/secrets/{name}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+| `name` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Deleted. Fields: `success`, `removal`. |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 500 | Internal error |
+| 501 | Team secrets not configured |
+
+### Reveal the plaintext value (owner/admin only, audit-logged)
+
+`POST /v1/teams/{id}/secrets/{name}/reveal`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+| `name` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Plaintext value. Fields: `name`, `value`. |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 500 | Internal error |
+| 501 | Team secrets not configured |
+
+### List team golden-path templates
+
+`GET /v1/teams/{id}/templates`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Template list. Fields: `templates`. |
+| 403 | Not a team member |
+| 500 | Internal error |
+| 501 | Team templates not configured |
+
+### Create a team golden-path template (owner/admin only)
+
+`POST /v1/teams/{id}/templates`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | Yes | At most 64 characters. |
+| `description` | string | No | At most 256 characters. Default `""`. |
+| `snapshotId` | string | Yes |  |
+| `sourceSandboxId` | string | Yes |  |
+| `environment` | string | No | Default `"universal"`. |
+| `config` | object | No |  |
+
+| Status | Meaning |
+|---|---|
+| 201 | Template created. Fields: `template`. |
+| 400 | Validation error |
+| 403 | Insufficient permission |
+| 409 | Conflict |
+| 500 | Internal error |
+| 501 | Team templates not configured |
+
+### Delete a team golden-path template (owner/admin only)
+
+`DELETE /v1/teams/{id}/templates/{templateId}`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+| `templateId` | path | Yes | string |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Deleted. Fields: `success`. |
+| 403 | Insufficient permission |
+| 404 | Not found |
+| 500 | Internal error |
+| 501 | Team templates not configured |
+
+### Transfer team ownership (current owner only)
+
+`POST /v1/teams/{id}/transfer`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string |  |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `newOwnerCustomerId` | string | Yes | At most 100 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Ownership transferred (no content). Fields: `success`. |
+| 400 | Validation error |
+| 403 | Not the current owner |
+| 404 | Target not a member |
+| 500 | Internal error |
+
+{/* /generated:rest */}
+
+## Next steps
+
+- [Lines](/sandbox/lines): give an agent a phone number or mailbox.
+- [Teams](/sandbox/teams): share sandboxes, secrets and templates.
