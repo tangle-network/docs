@@ -1,6 +1,6 @@
 ---
 title: Error codes and how to fix them
-description: Every Tangle Sandbox error code with its HTTP status, what it means, whether to retry, and the fix, for TypeScript, Python, CLI and REST callers.
+description: Tangle Sandbox error codes with their HTTP status, what each means, whether to retry, and the fix, for TypeScript, Python, CLI and REST callers.
 ---
 
 import { Callout, Tabs } from "nextra/components";
@@ -8,7 +8,7 @@ import { Callout, Tabs } from "nextra/components";
 # Error codes and how to fix them
 
 Every failed call carries a code. Branch on the code, not on the message or an error class.
-This page shows where the code appears in each client, which errors to retry, and what every code means.
+This page shows where the code appears in each client, which errors to retry, and what the codes mean. If a code is not listed here, follow the `nextStep` in the error itself.
 
 ## Read the code in your client
 
@@ -207,139 +207,352 @@ curl -s https://sandbox.tangle.tools/v1/sandboxes \
 - **`COMPLIANCE_NOT_ENTITLED` (403).** The create asked for `compliance: { hipaa: true }` and the key has no HIPAA entitlement.
 - **`COMPLIANCE_CAPACITY_UNAVAILABLE`, `COMPLIANCE_CELL_UNAVAILABLE` (503).** No HIPAA capacity can take the sandbox now, and it is never placed anywhere else. Retry the first after `Retry-After`; retry the second later, and contact support if it persists.
 - **`CHILDREN_EXIST` (409) on delete.** The sandbox has live branches. Delete them first, or delete the whole family with `DELETE /v1/sandboxes/{id}?cascade=true` or `client.deleteMatching(filter, { cascade: true })`.
-- **`IMAGE_BUILDS_DISABLED` (403) on `POST /v1/images`.** The hosted service does not build images. Start from an environment or a pushed image reference; see [Templates and images](/sandbox/templates-gallery).
+- **`IMAGE_BUILDS_DISABLED` (403) on `POST /v1/images`.** The build names no `tag`, or a tag without a registry host. A build pushes to a registry you own, so name the full destination, such as `registry.example.com/team/tools:v1`. See [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 - **`GPU_PROVIDER_NOT_CONFIGURED` (503).** No GPU provider is set up for the service you called. Create the sandbox without a GPU.
 - **`PROFILE_INVALID` (CLI exit 65).** `tangle agent profile validate` or a command that loads an AgentProfile found it invalid. The message names the field.
 
 ## Every catalog code
 
-The SDKs, the CLI and the API share this catalog. **What to do** matches the `nextStep` your client receives. **Retry** says whether repeating the same request can succeed.
+The SDKs, the CLI and the API share this catalog. **What to do** follows the `nextStep` your client receives. **Retry** says whether repeating the same request can succeed.
+Each code has its own link: add the code in lower case, as in [`/sandbox/errors#workspace_full`](/sandbox/errors#workspace_full).
 
-| Status | Code | Retry | Meaning | What to do |
-|---|---|---|---|---|
-| 400 | `BACKEND_HARNESS_CONFLICT` | No | Running the turn would run a coding agent other than the one the caller named. | Name one coding agent for the session and its turns. |
-| 400 | `BASE_IMAGE_MISSING_BEFORE_CREATE` | No | The requested image does not exist; the host proved it before creating anything. | Check the image name and tag, then create again. |
-| 400 | `BASE_IMAGE_NOT_FOUND` | No | The requested image does not exist. | Check the image name and tag, then create again. |
-| 400 | `EXECUTION_TTL_EXCEEDS_LIMIT` | No | The requested execution time limit is above this deployment's ceiling. | Send a ttlMs at or below the ceiling the message names. |
-| 400 | `HARNESS_MODEL_UNSUPPORTED` | No | The named coding agent cannot run the named model. | Choose a model the coding agent supports, or another coding agent. |
-| 400 | `interaction_kind_unsupported` | No | The turn asks for an interaction kind this coding agent cannot originate. | Drop the interaction toggle or choose a coding agent that supports it. |
-| 400 | `invalid_attachment` | No | An attachment has no url or path, or content the coding agent cannot take. | Fix the attachment the message names, then send the turn again. |
-| 400 | `INVALID_REQUEST` | No | The request is malformed or a field is invalid. | Fix the field the message names and send the request again. |
-| 400 | `INVALID_TEXT_PART` | No | A text part is missing its text or is not base64-encoded UTF-8. | Base64-encode every text part, then send the request again. |
-| 400 | `MODEL_CALL_LIMIT_REACHED` | No | The bounded turn needed more model calls than it allowed. | Raise the turn's model-call limit or split the task. |
-| 400 | `MODEL_CALL_LIMIT_UNSUPPORTED` | No | This coding agent's model calls cannot be counted, so a call limit cannot hold. | Drop the limit or choose a coding agent that supports it. |
-| 400 | `PUBLIC_PROFILE_PIN_REFUSED` | No | The runtime refused the pinned public profile revision this turn named. | Send the turn with the revision and digest the profile has now. |
-| 400 | `TOOL_DISABLED_TURN_UNSUPPORTED` | No | This coding agent cannot run a turn with its tools disabled. | Allow tools, or choose a coding agent that supports tool-free turns. |
-| 400 | `UNSUPPORTED_EGRESS_POLICY` | No | This runtime cannot enforce the requested egress policy. | Choose a policy the runtime supports, or another runtime. |
-| 400 | `UNSUPPORTED_FOR_RUNTIME` | No | The requested runtime cannot honour a create input. | Remove the input the message names, or choose another runtime. |
-| 400 | `VALIDATION_ERROR` | No | The request is malformed or a field is invalid. | Fix the field the message names and send the request again. |
-| 401 | `UNAUTHORIZED` | No | The credential is missing, invalid or expired. | Sign in again or send a valid API key. |
-| 402 | `PAYMENT_REQUIRED` | No | The account has no balance, credit or plan for this request. | Add credit or a paid seat at https://id.tangle.tools/app/billing, then retry. |
-| 403 | `COMPLIANCE_NOT_ENTITLED` | No | The account is not entitled to the requested compliance placement. | Enable the compliance plan for the account, or create without it. |
-| 403 | `EGRESS_DOMAIN_NOT_ALLOWED` | No | The sandbox egress allowlist does not include this host. | Add the host to egressPolicy.allowDomains with box.egress.update. |
-| 403 | `EGRESS_REQUEST_REFUSED` | No | The sandbox egress policy refused this request. | Read box.egress.denials() for the rule that refused it. |
-| 403 | `FEATURE_DISABLED` | No | This capability is switched off for this deployment or account. | Ask the operator to enable it. |
-| 403 | `FORBIDDEN` | No | The caller is authenticated but not allowed to do this. | Use a credential with the role or scope the message names. |
-| 403 | `model_credential_refused` | No | The account owner refused the model credential for this seat. | Reconnect or replace that seat's credential, or choose another seat. |
-| 403 | `ROOT_USER_FORBIDDEN` | No | The sandbox may not run as root. | Run the workload as a non-root user. |
-| 404 | `NOT_FOUND` | No | The resource does not exist or this account cannot see it. | Check the id and the account or team that owns it. |
-| 404 | `NOT_MANAGED` | No | This host does not manage the named container. | Check the sandbox id; the platform resolves its host again on retry. |
-| 404 | `SIDECAR_NOT_FOUND` | No | The sandbox runtime does not exist or this account cannot see it. | Check the sandbox id, or create the sandbox again. |
-| 404 | `SNAPSHOT_NOT_FOUND` | No | The snapshot does not exist or this account cannot see it. | List the sandbox snapshots and use an id from that list. |
-| 409 | `BRANCH_NOT_MATERIALIZED` | No | The branch parent was removed before any child materialized. | Branch a live sandbox with a new idempotency key. |
-| 409 | `BRANCH_PARENT_NOT_RUNNING` | No | The branch parent is not running. | Resume the parent sandbox, then branch again. |
-| 409 | `CONFLICT` | No | The request conflicts with an existing resource or an earlier request. | Read the existing resource, or use a new name or idempotency key. |
-| 409 | `CONTAINER_NETWORK_MISSING` | No | The stopped sandbox lost its network, so it cannot start in place; its files remain. | Resume the sandbox so the platform recreates it. |
-| 409 | `CONTAINER_RESERVATION_CONFLICT` | Yes | Another lifecycle operation holds this sandbox. | Wait for that operation to finish, then retry. |
-| 409 | `EGRESS_DISABLED` | No | Egress is not enabled on this host. | Place the sandbox on a host with egress enabled. |
-| 409 | `EGRESS_IN_PLACE_RELOAD_UNAVAILABLE` | No | The egress proxy cannot be re-keyed without a restart. | Re-key once no agent turn is streaming, allowing a proxy restart. |
-| 409 | `EGRESS_PROXY_RECOVERY_REQUIRED` | No | The egress proxy lost the credentials it serves. | Recreate the sandbox to rematerialize its egress credentials. |
-| 409 | `EGRESS_PROXY_SECRETS_UNAVAILABLE` | No | The egress proxy rebuild found no value for secrets the box still references. | Send the missing secrets the response names in one retry, or recreate the sandbox. |
-| 409 | `IN_PROGRESS` | Yes | Another operation holds this resource. | Wait for that operation to finish, then retry. |
-| 409 | `INVALID_STATE` | No | The resource is in the wrong state for this operation. | Bring it to the state the message names, then retry. |
-| 409 | `KV_KEY_LIMIT` | No | The workflow has reached its KV key cap. | Delete keys the workflow no longer reads, then write again. |
-| 409 | `KV_VERSION_CONFLICT` | No | Another writer changed the KV key since it was read. | Read the key again and retry the compare-and-swap against its current version. |
-| 409 | `MESSAGE_ADMISSION_EXPIRED` | No | The message's admission deadline passed before the coding agent was invoked. | Dispatch the message again with a new deadline. |
-| 409 | `NATIVE_CAPTURE_UNAVAILABLE` | No | The host cannot prove the native capture image this create requires. | Retry on another host, or create without native capture. |
-| 409 | `NATIVE_CREDENTIAL_SEAT_SWITCH_UNSUPPORTED` | No | The sandbox was created with a different subscription seat; a live box cannot switch seats. | Grant the seat the box was created with, or create a new sandbox naming the new seat. |
-| 409 | `NETWORK_ISOLATION_REQUIRED` | No | The create requires its own network, and the host did not place one. | Retry on a host that supports network isolation. |
-| 409 | `PROFILE_NOT_CACHED` | No | The turn names a profile by hash that this runtime does not hold. | Send the full profile object instead of its hash. |
-| 409 | `SESSION_CLAIM_MISMATCH` | No | The request names a session other than the one bound to this container. | Use the session id the container was created for. |
-| 409 | `SESSION_CREDENTIAL_NOT_RETAINED` | No | A restored session's model credential is not kept in session storage. | Send the model credential with the turn. |
-| 409 | `session_rehydration_failed` | No | The session's stored transcript cannot be replayed into a new coding agent session. | Start a new session; this one cannot resume. |
-| 409 | `SNAPSHOT_NOT_SYNCED` | Yes | The snapshot has not finished uploading. | Retry after the upload completes. |
-| 409 | `STALE_STATE` | No | The caller's view of the resource is stale. | Read the resource again and repeat the request against its current state. |
-| 409 | `WARM_CLAIM_REMOVED` | No | Another lifecycle operation removed the claimed warm sandbox. | Create the sandbox again. |
-| 409 | `WORKSPACE_STORAGE_MISSING` | No | The stopped sandbox storage is gone or replaced, so the host refused to start it. | Restore the sandbox from a snapshot. |
-| 410 | `EXPIRED` | No | The token, decision or grant has expired. | Request a new one. |
-| 410 | `PROCESS_OUTPUT_GAP` | No | A process log reader fell behind the spool, so output was evicted before it was read. | Read faster or redirect output to a file; missedBytes says how much. |
-| 412 | `PRECONDITION_FAILED` | No | The stored version no longer matches the request's precondition. | Read the current version or etag and send it with the request. |
-| 413 | `KV_VALUE_TOO_LARGE` | No | A workflow KV value is over the per-value size cap. | Store a smaller value, or put the data in an artifact and keep its id in KV. |
-| 413 | `PAYLOAD_TOO_LARGE` | No | The body or artifact is over its size limit. | Send a smaller body, or split it. |
-| 413 | `RESTORE_QUOTA_EXCEEDED` | No | The snapshot is larger than the workspace quota. | Create with a larger disk, or restore a smaller snapshot. |
-| 422 | `GIT_CLONE_REFUSED` | No | The repository refused the clone credential, or the credential cannot see it. | Fix the git credential or repository URL, then create again. |
-| 422 | `PROFILE_UNSUPPORTED` | No | The profile asks for controls its coding agent cannot run, so the sandbox is not started. | Remove the controls the message names, or choose a coding agent that runs them. |
-| 422 | `UNPROCESSABLE` | No | The input has nothing usable for this operation. | Record the history the message names, then ask again. |
-| 424 | `NOT_CONNECTED` | No | A required integration connection is missing. | Connect the integration the message names, then retry. |
-| 429 | `provider_quota_exhausted` | No | The coding agent subscription quota is spent until its resetAt. | Wait until resetAt, or send the turn with another credential. |
-| 429 | `QUOTA_EXCEEDED` | No | A plan or concurrency quota is reached. | Stop or delete resources, or raise the quota. |
-| 429 | `rate_limit_error` | Yes | The model provider rate-limited this turn. | Wait for the provider's window, then send the turn again. |
-| 429 | `RATE_LIMIT_EXCEEDED` | Yes | Too many requests in the current window. | Wait for the Retry-After interval, then retry. |
-| 429 | `RATE_LIMITED` | Yes | Too many requests in the current window. | Wait for the Retry-After interval, then retry. |
-| 500 | `AGENT_EXECUTION_FAILED` | No | The agent run failed inside the sandbox. | Read the cause in the message; fix the prompt, model or credential it names. |
-| 500 | `BACKEND_START_FAILED` | No | The agent backend cannot start, and a retry fails the same way. | Fix the configuration, credential or session the cause names. |
-| 500 | `BRANCH_FAILED` | No | The live branch of a running sandbox failed. | Report the request id; branch from a snapshot instead. |
-| 500 | `CONFIGURATION_ERROR` | No | The deployment is missing configuration or has an invalid value. | The operator sets the configuration key the message names. |
-| 500 | `CONTAINER_START_FAILED` | Yes | The host started the sandbox and its runtime failed. | Retry; if it repeats, recreate the sandbox from a snapshot. |
-| 500 | `GIT_CLONE_FAILED` | Yes | Cloning the repository failed. | Retry; if it repeats, check that the repository URL is reachable. |
-| 500 | `GIT_CLONE_TIMEOUT` | Yes | Cloning the repository exceeded its deadline. | Retry, or clone a smaller repository. |
-| 500 | `HOST_CLEANUP_UNCONFIRMED` | Yes | The host cannot prove it removed what a failed create made. | Retry; the platform reconciles the earlier attempt first. |
-| 500 | `HOST_RESERVATION_COMMIT_FAILED` | Yes | The host could not record the create after cleaning it up. | Retry the create. |
-| 500 | `INTERNAL_ERROR` | No | The server failed for a reason it did not classify. | Report the request id; the request itself did not cause it. |
-| 500 | `MEMORY_LIMIT_KILLED` | No | The coding agent ran out of memory and was killed. | Give the sandbox more memory or split the work, then send the turn again. |
-| 500 | `MESSAGE_RETRIEVAL_FAILED` | No | Message storage cannot serve this read. | Report the request id; the stored session needs repair. |
-| 500 | `MISSING_SIDECAR_AUTH_TOKEN` | No | The sandbox has no runtime auth token, so its host cannot route to it. | Recreate the sandbox. |
-| 500 | `OPERATION_FAILED` | No | A server-side operation failed. | Report the request id with the operation the message names. |
-| 500 | `PROCESS_LIMIT_REACHED` | No | The sandbox hit its process limit and the coding agent session ended. | Run fewer processes at once (fewer parallel builds), then send the turn again. |
-| 500 | `SESSION_DIED` | No | The coding agent session process died during the turn; the message says why. | Send the turn again in a new session. |
-| 500 | `SNAPSHOT_RESTORE_FAILED` | No | Restoring the snapshot into the sandbox failed; no empty workspace was served. | Report the request id, or restore another snapshot. |
-| 500 | `VM_START_FAILED` | Yes | The microVM failed to start. | Retry; if it repeats, recreate the sandbox. |
-| 501 | `UNSUPPORTED` | No | This operation is not supported for this runtime, coding agent or driver. | Choose a runtime or option that supports it. |
-| 502 | `empty_visible_output` | Yes | The turn ended without visible output from the model. | Send the turn again; if it repeats, change the model or the prompt. |
-| 502 | `native_api_error` | No | The coding agent's model API refused the turn; the message carries its answer. | Fix what the provider's answer names, then send the turn again. |
-| 502 | `SIDECAR_UPSTREAM_UNAVAILABLE` | Yes | The host could not reach the sandbox runtime. | Retry; the request may have reached the sandbox. |
-| 502 | `UPSTREAM_ERROR` | Yes | An upstream service failed or answered outside its contract. | Retry with backoff; report the request id if it persists. |
-| 503 | `BACKEND_UNAVAILABLE` | Yes | The agent backend did not answer. | Retry after the Retry-After interval. |
-| 503 | `BRANCH_UFFD_UNAVAILABLE` | Yes | The parent host cannot fork live memory now. | Retry, or branch from a snapshot. |
-| 503 | `CAPACITY_EXHAUSTED` | Yes | No host has room for this sandbox now. | Retry after the Retry-After interval. |
-| 503 | `COMPLIANCE_CAPACITY_UNAVAILABLE` | Yes | No verified compliance-scope host can take this sandbox now. | Retry after the Retry-After interval. |
-| 503 | `COMPLIANCE_CELL_UNAVAILABLE` | No | No capacity for the requested compliance placement can take the create, and the sandbox is not placed anywhere else. | Retry later; contact support if it persists, or create without `compliance`. |
-| 503 | `EXECUTION_INTERRUPTED` | Yes | The sandbox runtime restarted during the run, before the run produced a terminal event; the run cannot resume. | Run the turn again. |
-| 503 | `FIRECRACKER_IMAGE_UNAVAILABLE` | No | No host carries the requested Firecracker image. | Choose an image whose runtimes include firecracker in `environments list`, or set runtime: docker. |
-| 503 | `GPU_PROVIDER_NOT_CONFIGURED` | No | No GPU provider is configured for this deployment. | Create the sandbox without a GPU, or ask the operator to configure a provider. |
-| 503 | `HARNESS_RUNTIME_UNAVAILABLE` | Yes | The coding agent's local daemon exited before it could serve the session. | Retry after the Retry-After interval; the message carries the daemon's reason. |
-| 503 | `HOST_AGENT_RESTARTING` | Yes | The sandbox's host agent is inside a planned restart and this request reached nothing; the sandbox and its files remain. | Resend it, whatever its method, after the Retry-After interval until the body's retryUntil. |
-| 503 | `HOST_PRESSURE` | Yes | The host was too busy to create the sandbox and created nothing. | Retry after the Retry-After interval. |
-| 503 | `HOST_UNAVAILABLE` | Yes | The host did not answer; the sandbox and its files remain. | Retry after the Retry-After interval. |
-| 503 | `IN_BOX_DOCKER_UNAVAILABLE` | Yes | Docker inside the sandbox is not available. | Retry, or create the sandbox with in-box Docker enabled. |
-| 503 | `MESSAGE_RETRIEVAL_UNAVAILABLE` | Yes | Message storage did not answer. | Retry after the Retry-After interval. |
-| 503 | `NETWORK_ERROR` | Yes | The request did not reach the platform, or its answer was lost. | Check connectivity, then retry; a keyed create joins its earlier attempt. |
-| 503 | `NO_IP` | Yes | The sandbox has no network address. | Retry after the Retry-After interval. |
-| 503 | `NOT_READY` | Yes | The target is starting, restarting, recovering or draining. | Retry after the Retry-After interval. |
-| 503 | `PLACEMENT_WARMING` | Yes | Placement has just restarted and has not found a host. | Retry after the Retry-After interval. |
-| 503 | `ROUTE_LOOKUP_FAILED` | Yes | The host could not look up the sandbox route. | Retry after the Retry-After interval. |
-| 503 | `SNAPSHOT_STORAGE_UNAVAILABLE` | Yes | Snapshot storage did not answer. | Retry after the Retry-After interval. |
-| 503 | `STREAM_INTERRUPTED` | Yes | The execution's stream ended without its terminal event; its outcome is unknown. | Rejoin with its executionId and lastEventId, or read the session status. |
-| 503 | `THIN_POOL_HEADROOM` | No | The sandbox host cannot grow this workspace. | Recreate the sandbox from a snapshot so it lands on another host. |
-| 503 | `UNAVAILABLE` | Yes | A dependency or capacity is temporarily unavailable. | Retry after the Retry-After interval. |
-| 503 | `UPSTREAM_UNAVAILABLE` | Yes | The sandbox service did not answer, or answered without a code the catalog knows. | Retry after the Retry-After interval. |
-| 503 | `WARM_RECONNECT_MISS` | Yes | The warm restore path is unavailable. | Retry; the platform restores through the cold path. |
-| 503 | `WORKSPACE_IMAGE_BUILDER_BUSY` | Yes | The workspace image builder is busy. | Retry after the Retry-After interval. |
-| 503 | `WORKSPACE_IMAGE_BUILDER_UNAVAILABLE` | Yes | The workspace image builder is unavailable. | Retry after the Retry-After interval. |
-| 504 | `EXECUTION_TTL_EXPIRED` | No | The execution ran past its time limit and was stopped. | Raise ttlMs up to the deployment ceiling, or split the work. |
-| 504 | `SIDECAR_HEALTH_TIMEOUT` | Yes | The sandbox runtime did not become ready within its boot attempts. | Retry; if it repeats, recreate the sandbox. |
-| 504 | `TEMPLATE_PUBLICATION_WAIT_INTERRUPTED` | Yes | The SDK stopped waiting for a template publication; the job keeps running. | Resume the wait with resumeJobId instead of publishing again. |
-| 504 | `TIMEOUT` | Yes | The operation exceeded its deadline. | Retry; if it repeats, raise the timeout or split the work. |
+{/* generated:error-codes by scripts/references.mjs; change data/error-help.json or the SDK's catalog, not these rows */}
+
+232 codes, as published in `@tangle-network/sandbox` version 1.0.1140.
+
+### 400 Bad Request
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="backend_harness_conflict" />`BACKEND_HARNESS_CONFLICT` | No | Running the turn would run a coding agent other than the one the caller named. | Name one coding agent for the session and its turns. |
+| <span id="base_image_missing_before_create" />`BASE_IMAGE_MISSING_BEFORE_CREATE` | No | The requested image does not exist; the host proved it before creating anything. | Check the image name and tag, then create again. |
+| <span id="base_image_not_found" />`BASE_IMAGE_NOT_FOUND` | No | The requested image does not exist. | Check the image name and tag, then create again. |
+| <span id="checksum_declaration_mismatch" />`CHECKSUM_DECLARATION_MISMATCH` | No | The commit digest differs from the digest declared when the upload opened. | Commit the original payload with its declared SHA-256, or start a new upload for different content. |
+| <span id="context_length_exceeded" />`context_length_exceeded` | No | The turn's prompt is longer than the model's context window. | Compact the session or start a new one, or choose a model with a longer context, then send the turn again. |
+| <span id="enable_criu_retired" />`ENABLE_CRIU_RETIRED` | No | driver.enableCriu is retired; CRIU checkpoints are not offered. | Omit enableCriu, or send false. Use stop/resume park or Firecracker branch for process continuity. |
+| <span id="execution_ttl_exceeds_limit" />`EXECUTION_TTL_EXCEEDS_LIMIT` | No | The requested execution time limit is above this service's ceiling. | Send a ttlMs at or below the ceiling the message names. |
+| <span id="harness_model_unsupported" />`HARNESS_MODEL_UNSUPPORTED` | No | The named coding agent cannot run the named model. | Choose a model the coding agent supports, or another coding agent. |
+| <span id="image_pull_credential_invalid" />`IMAGE_PULL_CREDENTIAL_INVALID` | No | The image pull credential is malformed, or the create names no image it can be used for. | Send imagePullCredential as a username and password beside an image reference from your own registry, or remove it. |
+| <span id="interaction_kind_unsupported" />`interaction_kind_unsupported` | No | The turn asks for an interaction kind this coding agent cannot originate. | Drop the interaction toggle or choose a coding agent that supports it. |
+| <span id="invalid_attachment" />`invalid_attachment` | No | An attachment has no url or path, or content the coding agent cannot take. | Fix the attachment the message names, then send the turn again. |
+| <span id="invalid_image_reference" />`INVALID_IMAGE_REFERENCE` | No | An image field is not a container image reference (a file path, a URL, or a value outside Docker's grammar), so nothing was started. | Send [registry/]repository[:tag][@digest], such as ubuntu:22.04, or a catalog environment name. |
+| <span id="invalid_port" />`INVALID_PORT` | No | The port is not a number from 1 to 65535. | Send a port from 1 to 65535. |
+| <span id="invalid_request" />`INVALID_REQUEST` | No | The request is malformed or a field is invalid. | Fix the field the message names and send the request again. |
+| <span id="invalid_session_id" />`INVALID_SESSION_ID` | No | The session ID is not 1-128 letters, digits, dots, underscores or dashes, or it starts with a dot or holds two dots in a row. | Use a session ID that follows the rule the message states, then send the request again. |
+| <span id="invalid_text_part" />`INVALID_TEXT_PART` | No | A text part is missing its text or is not base64-encoded UTF-8. | Base64-encode every text part, then send the request again. |
+| <span id="invalid_volume_name" />`INVALID_VOLUME_NAME` | No | The volume name is not 1-63 letters, digits, dots, underscores or dashes starting with a letter or digit, or it starts with vol_. | Use a volume name that follows the rule the message states, then send the request again. |
+| <span id="missing_part" />`MISSING_PART` | No | The upload session is missing one or more declared parts. | Read the session state, send the missing parts, then commit. |
+| <span id="model_call_limit_reached" />`MODEL_CALL_LIMIT_REACHED` | No | The bounded turn needed more model calls than it allowed. | Raise the turn's model-call limit or split the task. |
+| <span id="model_call_limit_unsupported" />`MODEL_CALL_LIMIT_UNSUPPORTED` | No | This coding agent's model calls cannot be counted, so a call limit cannot hold. | Drop the limit or choose a coding agent that supports it. |
+| <span id="part_size_mismatch" />`PART_SIZE_MISMATCH` | No | A non-final upload part has the wrong length. | Replace the affected parts using the part size returned when the session opened, then commit. |
+| <span id="public_profile_pin_refused" />`PUBLIC_PROFILE_PIN_REFUSED` | No | The runtime refused the pinned public profile revision this turn named. | Send the turn with the revision and digest the profile has now. |
+| <span id="resources_exceed_limit" />`RESOURCES_EXCEED_LIMIT` | No | A requested CPU, memory, disk or process limit is above what this sandbox or account may have, so nothing was started. | Send the field the response names at or below its allowed value. A higher process limit needs more memory; a higher CPU, memory or disk limit needs a higher plan. |
+| <span id="tool_disabled_turn_unsupported" />`TOOL_DISABLED_TURN_UNSUPPORTED` | No | This coding agent cannot run a turn with its tools disabled. | Allow tools, or choose a coding agent that supports tool-free turns. |
+| <span id="unsupported_egress_policy" />`UNSUPPORTED_EGRESS_POLICY` | No | This runtime cannot enforce the requested egress policy. | Choose a policy the runtime supports, or another runtime. |
+| <span id="unsupported_for_runtime" />`UNSUPPORTED_FOR_RUNTIME` | No | The requested runtime cannot honour a create input. | Remove the input the message names, or choose another runtime. |
+| <span id="validation_error" />`VALIDATION_ERROR` | No | The request is malformed or a field is invalid. | Fix the field the message names and send the request again. |
+| <span id="volume_too_large" />`VOLUME_TOO_LARGE` | No | The volume size is above the 10 GiB a volume may hold. | Ask for 10 GiB or less, or leave the size out for 10 GiB. |
+
+### 401 Unauthorized
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="unauthorized" />`UNAUTHORIZED` | No | The credential is missing, invalid or expired. | Sign in again or send a valid API key. |
+
+### 402 Payment Required
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="payment_required" />`PAYMENT_REQUIRED` | No | The account has no balance, credit or plan for this request. | Add credit or a paid seat at https://id.tangle.tools/app/billing, then retry. |
+
+### 403 Forbidden
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="compliance_not_entitled" />`COMPLIANCE_NOT_ENTITLED` | No | The account is not entitled to the requested compliance placement. | Enable the compliance plan for the account, or create without it. |
+| <span id="egress_domain_not_allowed" />`EGRESS_DOMAIN_NOT_ALLOWED` | No | The sandbox egress allowlist does not include this host. | Add the host to `egressPolicy.allowDomains` with `box.egress.update()`. See [Control network access](/sandbox/egress). |
+| <span id="egress_request_refused" />`EGRESS_REQUEST_REFUSED` | No | The sandbox egress policy refused this request. | Read box.egress.denials() for the rule that refused it. |
+| <span id="feature_disabled" />`FEATURE_DISABLED` | No | This capability is switched off for this service or account. | Ask support to enable it. |
+| <span id="forbidden" />`FORBIDDEN` | No | The caller is authenticated but not allowed to do this. | Use a credential with the role or scope the message names. |
+| <span id="image_builds_disabled" />`IMAGE_BUILDS_DISABLED` | No | The image build names no `tag`, or a tag without a registry host. | Set `tag` to a repository in a registry you own; see [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile). |
+| <span id="image_not_permitted" />`IMAGE_NOT_PERMITTED` | No | The image is a private Tangle platform image, which only Tangle's own accounts may run. | Use a public image or one from your own registry. |
+| <span id="image_pull_credential_unavailable" />`IMAGE_PULL_CREDENTIAL_UNAVAILABLE` | No | Creating a sandbox from a private image with imagePullCredential is paused while its access check is reviewed. | Use a public image, or one whose registry allows anonymous pulls, until it returns. |
+| <span id="model_credential_refused" />`model_credential_refused` | No | The account owner refused the model credential for this seat. | Reconnect or replace that seat's credential, or choose another seat. |
+| <span id="root_user_forbidden" />`ROOT_USER_FORBIDDEN` | No | The sandbox may not run as root. | Run the workload as a non-root user. |
+| <span id="sandbox_key_resource_forbidden" />`SANDBOX_KEY_RESOURCE_FORBIDDEN` | No | The credential is restricted to its own sandbox and cannot use this resource. | Use a credential that is not restricted to one sandbox, or call this from inside that sandbox. |
+
+### 404 Not Found
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="not_found" />`NOT_FOUND` | No | The resource does not exist or this account cannot see it. | Check the id and the account or team that owns it. |
+| <span id="not_managed" />`NOT_MANAGED` | No | This host does not manage the named container. | Check the sandbox id; the platform resolves its host again on retry. |
+| <span id="operation_not_found" />`OPERATION_NOT_FOUND` | No | No operation with this id or Idempotency-Key exists on the sandbox for this account. | Check the id or key and the sandbox that started it. |
+| <span id="preview_link_not_found" />`PREVIEW_LINK_NOT_FOUND` | No | The preview link does not exist on this sandbox. | List the sandbox's preview links and use one of their ids. |
+| <span id="sidecar_not_found" />`SIDECAR_NOT_FOUND` | No | The sandbox runtime does not exist or this account cannot see it. | Check the sandbox id, or create the sandbox again. |
+| <span id="snapshot_not_found" />`SNAPSHOT_NOT_FOUND` | No | The snapshot does not exist or this account cannot see it. | List the sandbox snapshots and use an id from that list. |
+| <span id="upload_session_not_found" />`UPLOAD_SESSION_NOT_FOUND` | No | This workspace has no upload session with that ID. | Check the workspace and session ID, or start a new upload. |
+| <span id="volume_not_found" />`VOLUME_NOT_FOUND` | No | The volume does not exist or this account cannot see it. | Check the volume id or name and the account that owns it. |
+
+### 408 Request Timeout
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="process_timeout" />`PROCESS_TIMEOUT` | No | The command was still running when its timeout ended; a server or watcher never exits. | Start a server or watcher with `box.process.spawn()` or `tangle process spawn` (`tangle preview start` for a port), or raise the timeout (timeoutMs, `--timeout`) for a long job. |
+
+### 409 Conflict
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="agentless_sandbox" />`AGENTLESS_SANDBOX` | No | The sandbox was created without an agent, so it runs no agent work. | Use its exec, file and terminal routes, or create a sandbox with an agent. |
+| <span id="branch_child_failed" />`BRANCH_CHILD_FAILED` | No | The branch answered, then its workspace could not be finished, so the host stopped it. | Delete this branch and branch the parent again. |
+| <span id="branch_not_materialized" />`BRANCH_NOT_MATERIALIZED` | No | The branch parent was removed before any child materialized. | Branch a live sandbox with a new idempotency key. |
+| <span id="branch_parent_not_running" />`BRANCH_PARENT_NOT_RUNNING` | No | The branch parent is not running. | Resume the parent sandbox, then branch again. |
+| <span id="children_exist" />`CHILDREN_EXIST` | No | The sandbox has live branches. `children` lists them. | Delete the branches first, or delete the sandbox and its branches together with `cascade=true`. |
+| <span id="conflict" />`CONFLICT` | No | The request conflicts with an existing resource or an earlier request. | Read the existing resource, or use a new name or idempotency key. |
+| <span id="container_generation_mismatch" />`CONTAINER_GENERATION_MISMATCH` | No | The stopped Docker generation differs from the sandbox checkpoint. | Resume the sandbox from its confirmed checkpoint. |
+| <span id="container_network_missing" />`CONTAINER_NETWORK_MISSING` | No | The stopped sandbox lost its network, so it cannot start in place; its files remain. | Resume the sandbox so the platform recreates it. |
+| <span id="container_rebuild_required" />`CONTAINER_REBUILD_REQUIRED` | No | The stopped sandbox predates its host's per-sandbox control scope, so it cannot start in place; its files remain. | Resume the sandbox so the platform recreates it. |
+| <span id="container_reservation_conflict" />`CONTAINER_RESERVATION_CONFLICT` | Yes | Another lifecycle operation holds this sandbox. | Wait for that operation to finish, then retry. |
+| <span id="delete_pending" />`DELETE_PENDING` | No | The sandbox's delete is under way, and it takes no further work. | Create a new sandbox for new work; the deleted one answers 404 once its delete ends. |
+| <span id="egress_disabled" />`EGRESS_DISABLED` | No | Egress is not enabled on this host. | Place the sandbox on a host with egress enabled. |
+| <span id="egress_in_place_reload_unavailable" />`EGRESS_IN_PLACE_RELOAD_UNAVAILABLE` | No | The egress proxy cannot be re-keyed without a restart. | Re-key once no agent turn is streaming, allowing a proxy restart. |
+| <span id="egress_proxy_recovery_required" />`EGRESS_PROXY_RECOVERY_REQUIRED` | No | The egress proxy lost the credentials it serves. | Recreate the sandbox to rematerialize its egress credentials. |
+| <span id="egress_proxy_secrets_unavailable" />`EGRESS_PROXY_SECRETS_UNAVAILABLE` | No | The egress proxy rebuild found no value for secrets the sandbox still references. | Send the missing secrets the response names in one retry, or recreate the sandbox. |
+| <span id="file_already_exists" />`FILE_ALREADY_EXISTS` | No | The upload required a new file, but the destination already exists. | Check the existing file or upload to a different path. |
+| <span id="file_write_conflict" />`FILE_WRITE_CONFLICT` | No | The file changed: its hash is not expectedHash, or it exists under ifAbsent. | Read the file, apply the change to it, and write with its current hash. |
+| <span id="firecracker_image_build_failed" />`FIRECRACKER_IMAGE_BUILD_FAILED` | No | A host could not prepare a Firecracker image from the requested image; `buildError` names the host's error code and, for IMAGE_BUILD_FAILED, the stage it stopped in and its cause. | Create it with runtime: docker. |
+| <span id="firecracker_image_unavailable" />`FIRECRACKER_IMAGE_UNAVAILABLE` | No | No host carries the requested Firecracker image. | Choose an image whose runtimes include `firecracker` in `tangle environments list`, or set `runtime: "docker"`. |
+| <span id="host_storage_booking_refused" />`HOST_STORAGE_BOOKING_REFUSED` | Yes | The stopped sandbox's host could not book its workspace back. | Retry; the platform moves the sandbox to another host. |
+| <span id="image_pull_credential_required" />`IMAGE_PULL_CREDENTIAL_REQUIRED` | No | The image's registry does not serve it without a credential: it is private, or it came from a private registry with a credential the platform does not keep, so a create, restart or move needs that credential again. | Create a sandbox with imagePullCredential for this image. |
+| <span id="in_box_docker_unavailable" />`IN_BOX_DOCKER_UNAVAILABLE` | No | Docker inside the sandbox is not available. | Create without in-box Docker, or use a host that serves it. |
+| <span id="in_progress" />`IN_PROGRESS` | Yes | Another operation holds this resource. | Wait for that operation to finish, then retry. |
+| <span id="invalid_state" />`INVALID_STATE` | No | The resource is in the wrong state for this operation. | Bring it to the state the message names, then retry. A stopped sandbox needs `box.resume()` first. |
+| <span id="kv_key_limit" />`KV_KEY_LIMIT` | No | The workflow has reached its KV key cap. | Delete keys the workflow no longer reads, then write again. |
+| <span id="kv_version_conflict" />`KV_VERSION_CONFLICT` | No | Another writer changed the KV key since it was read. | Read the key again and retry the compare-and-swap against its current version. |
+| <span id="message_admission_expired" />`MESSAGE_ADMISSION_EXPIRED` | No | The message's admission deadline passed before the coding agent was invoked. | Dispatch the message again with a new deadline. |
+| <span id="native_capture_unavailable" />`NATIVE_CAPTURE_UNAVAILABLE` | No | The host cannot prove the native capture image this create requires. | Retry on another host, or create without native capture. |
+| <span id="native_credential_seat_switch_unsupported" />`NATIVE_CREDENTIAL_SEAT_SWITCH_UNSUPPORTED` | No | The sandbox was created with a different subscription seat; a live sandbox cannot switch seats. | Grant the seat the sandbox was created with, or create a new sandbox naming the new seat. |
+| <span id="native_seat_retained_environment_ended" />`NATIVE_SEAT_RETAINED_ENVIRONMENT_ENDED` | No | The retained environment is stopped, failed, expired or gone, so its native session cannot continue there. | Resume the environment, or start the seat in a new environment. |
+| <span id="native_seat_retained_environment_not_running" />`NATIVE_SEAT_RETAINED_ENVIRONMENT_NOT_RUNNING` | Yes | The retained environment is still starting, so it cannot take a native seat yet. | Retry after the Retry-After interval, or once the environment is running. |
+| <span id="native_seat_retained_environment_required" />`NATIVE_SEAT_RETAINED_ENVIRONMENT_REQUIRED` | No | A native seat continues only in the retained environment its session lives in, and the request named none. | Name the retained environment, or start the seat in a new environment. |
+| <span id="network_isolation_required" />`NETWORK_ISOLATION_REQUIRED` | No | The create requires its own network, and the host did not place one. | Retry on a host that supports network isolation. |
+| <span id="no_host_fits_shape" />`NO_HOST_FITS_SHAPE` | No | No host of this pool can hold the requested CPU, memory or disk. | Create with a shape at or below the pool max the response names. |
+| <span id="privilege_not_enabled" />`PRIVILEGE_NOT_ENABLED` | No | Privilege rootless is not enabled in this service yet. | Create without privilege, or ask support to enable it. |
+| <span id="privilege_root_unavailable" />`PRIVILEGE_ROOT_UNAVAILABLE` | No | Privilege root is not available yet. | Create with privilege rootless: commands run as root inside the sandbox's own user namespace on Firecracker, and apt-get works. |
+| <span id="privilege_runtime_unsupported" />`PRIVILEGE_RUNTIME_UNSUPPORTED` | No | Privilege rootless and root run only on the Firecracker runtime. | Create with runtime firecracker, or leave the runtime unset and the sandbox is placed on Firecracker. |
+| <span id="profile_not_cached" />`PROFILE_NOT_CACHED` | No | The turn names a profile by hash that this runtime does not hold. | Send the full profile object instead of its hash. |
+| <span id="runtime_disabled" />`RUNTIME_DISABLED` | No | The requested runtime is not available in this region. | Choose another runtime, or ask support to enable it. |
+| <span id="session_claim_mismatch" />`SESSION_CLAIM_MISMATCH` | No | The request names a session other than the one bound to this container. | Use the session id the container was created for. |
+| <span id="session_credential_not_retained" />`SESSION_CREDENTIAL_NOT_RETAINED` | No | A restored session's model credential is not kept in session storage. | Send the model credential with the turn. |
+| <span id="session_rehydration_failed" />`session_rehydration_failed` | No | The session's stored transcript cannot be replayed into a new coding agent session. | Start a new session; this one cannot resume. |
+| <span id="snapshot_limit_reached" />`SNAPSHOT_LIMIT_REACHED` | No | The sandbox holds as many snapshots as its plan allows. | Delete a snapshot of this sandbox, or move to a plan with a higher snapshot limit. |
+| <span id="snapshot_not_synced" />`SNAPSHOT_NOT_SYNCED` | Yes | The snapshot has not finished uploading. | Retry after the upload completes. |
+| <span id="stale_state" />`STALE_STATE` | No | The caller's view of the resource is stale. | Read the resource again and repeat the request against its current state. |
+| <span id="storage_host_required" />`STORAGE_HOST_REQUIRED` | No | Writable or pinned /home/agent needs a storage-enabled host. | Pin a storage-enabled host, or create without a managed home. |
+| <span id="storage_required" />`STORAGE_REQUIRED` | No | Writable /home/agent needs persistent storage, and this service has none. | Enable storage, or create without a managed home. |
+| <span id="thin_pool_full" />`THIN_POOL_FULL` | Yes | The stopped sandbox's host storage is nearly full; the sandbox is unchanged. | Retry after the Retry-After interval. |
+| <span id="upload_session_committing" />`UPLOAD_SESSION_COMMITTING` | Yes | The upload session already has a commit in progress. | Wait for the commit to finish and check the destination before retrying. |
+| <span id="volume_attached" />`VOLUME_ATTACHED` | No | A sandbox holds the volume, and a volume has one writer at a time. | Delete the sandbox that holds it; the volume is released once its bytes are saved. |
+| <span id="volume_exists" />`VOLUME_EXISTS` | No | The account already has a volume with this name. | Use another name, or use the existing volume. |
+| <span id="volume_limit_reached" />`VOLUME_LIMIT_REACHED` | No | The account holds as many volumes as it may. | Delete a volume you no longer need, then create the new one. |
+| <span id="volume_over_size" />`VOLUME_OVER_SIZE` | No | The sandbox holds a volume with more bytes than its size, so it was not deleted. | Remove files from the volume until it fits its size, then delete the sandbox again. |
+| <span id="warm_claim_removed" />`WARM_CLAIM_REMOVED` | No | Another lifecycle operation removed the claimed warm sandbox. | Create the sandbox again. |
+| <span id="workspace_storage_missing" />`WORKSPACE_STORAGE_MISSING` | No | The stopped sandbox storage is gone or replaced, so the host refused to start it. | Restore the sandbox from a snapshot. |
+
+### 410 Gone
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="expired" />`EXPIRED` | No | The token, decision or grant has expired. | Request a new one. |
+| <span id="process_output_gap" />`PROCESS_OUTPUT_GAP` | No | A process log reader fell behind the spool, so output was evicted before it was read. | Read faster or redirect output to a file; missedBytes says how much. |
+
+### 412 Precondition Failed
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="precondition_failed" />`PRECONDITION_FAILED` | No | The stored version no longer matches the request's precondition. | Read the current version or etag and send it with the request. |
+
+### 413 Payload Too Large
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="kv_value_too_large" />`KV_VALUE_TOO_LARGE` | No | A workflow KV value is over the per-value size cap. | Store a smaller value, or put the data in an artifact and keep its id in KV. |
+| <span id="payload_too_large" />`PAYLOAD_TOO_LARGE` | No | The body or artifact is over its size limit. | Send a smaller body, or split it. |
+| <span id="restore_quota_exceeded" />`RESTORE_QUOTA_EXCEEDED` | No | The snapshot is larger than the workspace quota. | Create with a larger disk, or restore a smaller snapshot. |
+
+### 415 Unsupported Media Type
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="unsupported_media_type" />`UNSUPPORTED_MEDIA_TYPE` | No | The request body uses an unsupported media type. | Send the body using the Content-Type the endpoint requires. |
+
+### 422 Unprocessable Entity
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="checksum_mismatch" />`CHECKSUM_MISMATCH` | No | The payload does not match its expected SHA-256. | Verify the original bytes and resend the affected parts before committing. |
+| <span id="git_clone_refused" />`GIT_CLONE_REFUSED` | No | The repository refused the clone credential, or the credential cannot see it. | Fix the git credential or repository URL, then create again. |
+| <span id="image_pull_refused" />`IMAGE_PULL_REFUSED` | No | The image's registry refused the pull with the credential sent: the credential is wrong or expired, cannot read this repository, or the image does not exist. | Check that docker login with the same username and password can pull this exact reference, then create again. |
+| <span id="profile_unsupported" />`PROFILE_UNSUPPORTED` | No | The profile asks for controls its coding agent cannot run, so the sandbox is not started. | Remove the controls the message names, or choose a coding agent that runs them. |
+| <span id="unprocessable" />`UNPROCESSABLE` | No | The input has nothing usable for this operation. | Record the history the message names, then ask again. |
+
+### 424 Failed Dependency
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="not_connected" />`NOT_CONNECTED` | No | A required integration connection is missing. | Connect the integration the message names, then retry. |
+
+### 429 Too Many Requests
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="provider_quota_exhausted" />`provider_quota_exhausted` | No | The coding agent subscription quota is spent until its resetAt. | Wait until resetAt, or send the turn with another credential. |
+| <span id="quota_exceeded" />`QUOTA_EXCEEDED` | No | A plan or concurrency quota is reached. | Stop or delete resources, or raise the quota. |
+| <span id="rate_limit_error" />`rate_limit_error` | Yes | The model provider rate-limited this turn. | Wait for the provider's window, then send the turn again. |
+| <span id="rate_limit_exceeded" />`RATE_LIMIT_EXCEEDED` | Yes | Too many requests in the current window. | Wait for the Retry-After interval, then retry. |
+| <span id="rate_limited" />`RATE_LIMITED` | Yes | Too many requests in the current window. | Wait for the Retry-After interval, then retry. |
+| <span id="upload_budget_exhausted" />`UPLOAD_BUDGET_EXHAUSTED` | Yes | The workspace has reached its staging byte budget or concurrent upload limit. | Finish or abort other upload sessions before retrying. |
+
+### 500 Internal Server Error
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="agent_execution_failed" />`AGENT_EXECUTION_FAILED` | No | The agent run failed inside the sandbox. | Read the cause in the message; fix the prompt, model or credential it names. |
+| <span id="backend_start_failed" />`BACKEND_START_FAILED` | No | The agent backend cannot start, and a retry fails the same way. | Fix the configuration, credential or session the cause names. |
+| <span id="branch_failed" />`BRANCH_FAILED` | No | The live branch of a running sandbox failed. | Report the request id; branch from a snapshot instead. |
+| <span id="configuration_error" />`CONFIGURATION_ERROR` | No | The service is missing configuration or has an invalid value. | Tangle sets the configuration key the message names. |
+| <span id="container_start_failed" />`CONTAINER_START_FAILED` | Yes | The host started the sandbox and its runtime failed. | Retry; if it repeats, recreate the sandbox from a snapshot. |
+| <span id="git_clone_failed" />`GIT_CLONE_FAILED` | Yes | Cloning the repository failed. | Retry; if it repeats, check that the repository URL is reachable. |
+| <span id="git_clone_timeout" />`GIT_CLONE_TIMEOUT` | Yes | Cloning the repository exceeded its deadline. | Retry, or clone a smaller repository. |
+| <span id="host_cleanup_unconfirmed" />`HOST_CLEANUP_UNCONFIRMED` | Yes | The host cannot prove it removed what a failed create made. | Retry; the platform reconciles the earlier attempt first. |
+| <span id="host_reservation_commit_failed" />`HOST_RESERVATION_COMMIT_FAILED` | Yes | The host could not record the create after cleaning it up. | Retry the create. |
+| <span id="internal_error" />`INTERNAL_ERROR` | No | The server failed for a reason it did not classify. | Report the request id; the request itself did not cause it. |
+| <span id="memory_limit_killed" />`MEMORY_LIMIT_KILLED` | No | The coding agent ran out of memory and was killed. | Give the sandbox more memory or split the work, then send the turn again. |
+| <span id="message_retrieval_failed" />`MESSAGE_RETRIEVAL_FAILED` | No | Message storage cannot serve this read. | Report the request id; the stored session needs repair. |
+| <span id="missing_sidecar_auth_token" />`MISSING_SIDECAR_AUTH_TOKEN` | No | The sandbox has no runtime auth token, so its host cannot route to it. | Recreate the sandbox. |
+| <span id="operation_failed" />`OPERATION_FAILED` | No | A server-side operation failed. | Report the request id with the operation the message names. |
+| <span id="process_limit_reached" />`PROCESS_LIMIT_REACHED` | No | The sandbox hit its process limit and the session ended. | Run fewer processes at once (fewer parallel builds), then send the turn again. |
+| <span id="profile_file_missing" />`PROFILE_FILE_MISSING` | No | A launch flag names a profile file that was not written, so the coding agent was not started. | Send the turn again in a new session; if it repeats, report the path the message names. |
+| <span id="session_died" />`SESSION_DIED` | No | The coding agent session process died during the turn; the message says why. | Send the turn again in a new session. |
+| <span id="sidecar_registry_corrupt" />`SIDECAR_REGISTRY_CORRUPT` | No | The platform's record of the sandbox runtime is corrupt. | Report the request id; Tangle must repair the record. |
+| <span id="sidecar_stuck_starting" />`SIDECAR_STUCK_STARTING` | Yes | The sandbox runtime has been starting past its deadline, and its driver never reported it running. | Retry; if it repeats, recreate the sandbox. |
+| <span id="snapshot_restore_failed" />`SNAPSHOT_RESTORE_FAILED` | No | Restoring the snapshot into the sandbox failed; no empty workspace was served. | Report the request id, or restore another snapshot. |
+| <span id="vm_start_failed" />`VM_START_FAILED` | Yes | The microVM failed to start. | Retry; if it repeats, recreate the sandbox. |
+| <span id="workspace_storage_not_bound" />`WORKSPACE_STORAGE_NOT_BOUND` | No | The host created the runtime without binding its requested workspace. | Report the request id to support. |
+
+### 501 Not Implemented
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="native_seat_grant_unavailable" />`NATIVE_SEAT_GRANT_UNAVAILABLE` | No | This retained environment cannot grant a native seat to this coding agent, or the selected seat carries no native grant. | Start the seat in a new environment, or select a seat the coding agent can continue with. |
+| <span id="unsupported" />`UNSUPPORTED` | No | This operation is not supported for this runtime, coding agent or driver. | Choose a runtime or option that supports it. |
+| <span id="workspace_image_builder_not_configured" />`WORKSPACE_IMAGE_BUILDER_NOT_CONFIGURED` | No | No image builder is available for this sandbox. | Build the image elsewhere, then use its registry reference. |
+
+### 502 Bad Gateway
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="empty_visible_output" />`empty_visible_output` | Yes | The turn ended without visible output from the model. | Send the turn again; if it repeats, change the model or the prompt. |
+| <span id="native_api_error" />`native_api_error` | No | The coding agent's model API refused the turn; the message carries its answer. | Fix what the provider's answer names, then send the turn again. |
+| <span id="provider_refused_egress" />`provider_refused_egress` | No | OpenCode's free models refuse requests from Tangle's network. | Pick another model, or send your own credential. |
+| <span id="sidecar_connection_lost" />`SIDECAR_CONNECTION_LOST` | No | The connection to the sandbox dropped after the request was sent; it may have been applied and was not sent again. | Read the sandbox's state before sending the request again. |
+| <span id="sidecar_health_check_failed" />`SIDECAR_HEALTH_CHECK_FAILED` | Yes | The sandbox runtime refused or failed its health probe, and the platform did not recover it. | Retry; if it repeats, report the request id. |
+| <span id="sidecar_upstream_unavailable" />`SIDECAR_UPSTREAM_UNAVAILABLE` | Yes | The host could not reach the sandbox runtime. | Retry; the request may have reached the sandbox. |
+| <span id="upstream_error" />`UPSTREAM_ERROR` | Yes | An upstream service failed or answered outside its contract. | Retry with backoff; report the request id if it persists. |
+
+### 503 Service Unavailable
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="backend_error" />`BACKEND_ERROR` | Yes | The sandbox's agent backend failed a config or status request. | Retry; if it repeats, report the request id. |
+| <span id="backend_identity_unknown" />`BACKEND_IDENTITY_UNKNOWN` | Yes | The sandbox did not keep the identity of its agent backend. | Retry; if it repeats, recreate the sandbox. |
+| <span id="backend_identity_unsupported" />`BACKEND_IDENTITY_UNSUPPORTED` | Yes | The sandbox's agent backend is not one this platform serves. | Retry; if it repeats, recreate the sandbox with a supported backend. |
+| <span id="backend_unavailable" />`BACKEND_UNAVAILABLE` | Yes | The agent backend did not answer. | Retry after the Retry-After interval. |
+| <span id="branch_child_not_ready" />`BRANCH_CHILD_NOT_READY` | Yes | The branch answered before its workspace was finished, and the workspace is still not ready. | Retry after the Retry-After interval. |
+| <span id="branch_deadline_exceeded" />`BRANCH_DEADLINE_EXCEEDED` | Yes | The branch did not finish before its answer deadline; it kept no child. | Retry; the same idempotency key starts a new branch. |
+| <span id="branch_uffd_unavailable" />`BRANCH_UFFD_UNAVAILABLE` | Yes | The parent host cannot fork live memory now. | Retry, or branch from a snapshot. |
+| <span id="capacity_exhausted" />`CAPACITY_EXHAUSTED` | Yes | No host has room for this sandbox now. | Retry after the Retry-After interval. |
+| <span id="cell_unavailable" />`CELL_UNAVAILABLE` | Yes | The assigned sandbox region is unavailable. | Retry after the Retry-After interval. |
+| <span id="compliance_capacity_unavailable" />`COMPLIANCE_CAPACITY_UNAVAILABLE` | Yes | No verified compliance-scope host can take this sandbox now. | Retry after the Retry-After interval. |
+| <span id="compliance_cell_unavailable" />`COMPLIANCE_CELL_UNAVAILABLE` | No | No capacity for the requested compliance placement can take the create, and the sandbox is not placed anywhere else. | Retry later; contact support if it persists, or create without `compliance`. |
+| <span id="compliance_snapshot_scope_unverified" />`COMPLIANCE_SNAPSHOT_SCOPE_UNVERIFIED` | Yes | No verified compliance-scope host can restore this snapshot now. | Retry after the Retry-After interval. |
+| <span id="controller_restarting" />`CONTROLLER_RESTARTING` | Yes | The controller is restarting. | Retry reads or repeat with the same operation key. Check unkeyed writes before repeating them. |
+| <span id="cpu_features_unavailable" />`CPU_FEATURES_UNAVAILABLE` | No | No verified host has capacity with the required CPU features. | Retry when matching capacity is available; the platform does not substitute an incompatible CPU. |
+| <span id="declared_secret_host_unsupported" />`DECLARED_SECRET_HOST_UNSUPPORTED` | Yes | The host cannot hold a declared proxy secret; nothing was created. | Retry after the Retry-After interval. |
+| <span id="declared_secret_not_held" />`DECLARED_SECRET_NOT_HELD` | Yes | The host does not hold a declared secret this create needs; nothing was created. | Retry after the Retry-After interval. |
+| <span id="egress_probe_indeterminate" />`EGRESS_PROBE_INDETERMINATE` | Yes | The host could not prove egress readiness for this create; nothing was created. | Retry after the Retry-After interval. |
+| <span id="execution_interrupted" />`EXECUTION_INTERRUPTED` | Yes | The sandbox runtime restarted during the run, before the run produced a terminal event; the run cannot resume. | Run the turn again. |
+| <span id="firecracker_image_building" />`FIRECRACKER_IMAGE_BUILDING` | Yes | The requested Firecracker image is being prepared on a host and is not ready yet; the build keeps running. | Send the same create again after the Retry-After interval, which is the remaining build estimate. |
+| <span id="golden_seed_spent" />`GOLDEN_SEED_SPENT` | No | A prepared sandbox was retired before anyone used it. Your own sandboxes don't return this. | Nothing to do. |
+| <span id="gpu_lease_attach_rollback_failed" />`GPU_LEASE_ATTACH_ROLLBACK_FAILED` | No | A GPU attach failed and sandbox cleanup is incomplete. | Check the sandbox and lease status before starting another create. |
+| <span id="gpu_provider_not_configured" />`GPU_PROVIDER_NOT_CONFIGURED` | No | No GPU provider is configured for this service. | Create the sandbox without a GPU, or ask support to configure a provider. |
+| <span id="harness_runtime_unavailable" />`HARNESS_RUNTIME_UNAVAILABLE` | Yes | The coding agent's local daemon exited before it could serve the session. | Retry after the Retry-After interval; the message carries the daemon's reason. |
+| <span id="host_agent_restarting" />`HOST_AGENT_RESTARTING` | Yes | The sandbox's host agent is inside a planned restart and this request reached nothing; the sandbox and its files remain. | Resend it, whatever its method, after the Retry-After interval until the body's retryUntil. |
+| <span id="host_lost" />`HOST_LOST` | Yes | The sandbox's host was destroyed; any run unfinished on it is gone. | Resume the sandbox or create another, then run the turn again. |
+| <span id="host_pressure" />`HOST_PRESSURE` | Yes | The host was too busy to create the sandbox and created nothing. | Retry after the Retry-After interval. |
+| <span id="host_unavailable" />`HOST_UNAVAILABLE` | Yes | The host did not answer; the sandbox and its files remain. | Retry after the Retry-After interval. |
+| <span id="hub_credential_refresh_failed" />`HUB_CREDENTIAL_REFRESH_FAILED` | Yes | The sandbox's Hub credential could not be refreshed, so the request was not sent. | Retry; if it repeats, send the request with your own model credential. |
+| <span id="hub_credential_refresh_unavailable" />`HUB_CREDENTIAL_REFRESH_UNAVAILABLE` | Yes | The platform could not refresh the sandbox's Hub credential now, so the request was not sent. | Retry after the Retry-After interval. |
+| <span id="message_retrieval_unavailable" />`MESSAGE_RETRIEVAL_UNAVAILABLE` | Yes | Message storage did not answer. | Retry after the Retry-After interval. |
+| <span id="model_credential_fence_failed" />`MODEL_CREDENTIAL_FENCE_FAILED` | Yes | The sandbox could not validate its current model credential, so the request was not sent. | Retry after the Retry-After interval. |
+| <span id="model_credential_persist_failed" />`MODEL_CREDENTIAL_PERSIST_FAILED` | Yes | The sandbox could not keep its current model credential, so the request was not sent. | Retry after the Retry-After interval. |
+| <span id="model_credential_refresh_failed" />`MODEL_CREDENTIAL_REFRESH_FAILED` | Yes | The sandbox's model credential was not installed, so the turn did not run. | Retry after the Retry-After interval. |
+| <span id="model_credential_superseded" />`MODEL_CREDENTIAL_SUPERSEDED` | Yes | A newer model credential is being installed in the sandbox. | Retry after the Retry-After interval. |
+| <span id="model_send_budget_host_unsupported" />`MODEL_SEND_BUDGET_HOST_UNSUPPORTED` | Yes | The host's egress proxy cannot meter a model send budget; nothing was created. | Retry after the Retry-After interval. |
+| <span id="network_error" />`NETWORK_ERROR` | Yes | The request did not reach the platform, or its answer was lost. | Check your connection and retry. For a sandbox create, reuse the original Idempotency-Key and request body. |
+| <span id="network_isolation_unadvertised" />`NETWORK_ISOLATION_UNADVERTISED` | Yes | The host does not advertise the per-sandbox network a sandbox that is not open needs; nothing was created. | Retry after the Retry-After interval. |
+| <span id="no_hosts" />`NO_HOSTS` | Yes | No host is registered for this create. | Retry after the Retry-After interval. |
+| <span id="no_ip" />`NO_IP` | Yes | The sandbox has no network address yet. | Retry after the Retry-After interval. |
+| <span id="not_ready" />`NOT_READY` | Yes | The target is starting, restarting, recovering or draining. | Retry after the Retry-After interval. |
+| <span id="owner_cell_unavailable" />`OWNER_CELL_UNAVAILABLE` | Yes | The sandbox API could not read the owner's region assignment. | Retry after the Retry-After interval. |
+| <span id="placement_warming" />`PLACEMENT_WARMING` | Yes | Placement has just restarted and has not found a host. | Retry after the Retry-After interval. |
+| <span id="port_watcher_disabled" />`PORT_WATCHER_DISABLED` | No | The sandbox has port discovery disabled. | Enable the port watcher in the sandbox runtime to collect a port snapshot. |
+| <span id="provisioning_paused" />`PROVISIONING_PAUSED` | Yes | Creating sandboxes is paused in this region. | Retry after the Retry-After interval. |
+| <span id="route_lookup_failed" />`ROUTE_LOOKUP_FAILED` | Yes | The host could not look up the sandbox route. | Retry after the Retry-After interval. |
+| <span id="sandbox_cache_policy_unadmitted" />`SANDBOX_CACHE_POLICY_UNADMITTED` | Yes | This host's Docker engine is not admitted for the sandbox cache policy; it created nothing. | Retry after the Retry-After interval. |
+| <span id="sidecar_busy" />`SIDECAR_BUSY` | Yes | The sandbox runtime is busy with admitted work and missed its health probe. | Retry after the Retry-After interval. |
+| <span id="sidecar_busy_unhealthy" />`SIDECAR_BUSY_UNHEALTHY` | Yes | The sandbox runtime missed its health probe while its container still runs. | Retry after the Retry-After interval. |
+| <span id="sidecar_not_ready" />`SIDECAR_NOT_READY` | Yes | The sandbox runtime is not serving: it is starting, parked or between hosts, as the body's reason names. | Retry after the Retry-After interval; if the reason is project_suspended, resume the sandbox first. |
+| <span id="sidecar_recovering" />`SIDECAR_RECOVERING` | Yes | The sandbox runtime crashed and the platform is recovering it. | Retry after the Retry-After interval. |
+| <span id="sidecar_restarting" />`SIDECAR_RESTARTING` | Yes | The host is restarting the sandbox runtime and did not send this request; the sandbox and its files remain. | Retry after the Retry-After interval. |
+| <span id="sidecar_resume_failed" />`SIDECAR_RESUME_FAILED` | Yes | Resuming the sandbox runtime failed. | Retry; if it repeats, report the request id. |
+| <span id="sidecar_wedged" />`SIDECAR_WEDGED` | Yes | The sandbox runtime missed its health probe past the recovery window, and the platform is recovering it. | Retry after the Retry-After interval. |
+| <span id="snapshot_storage_unavailable" />`SNAPSHOT_STORAGE_UNAVAILABLE` | Yes | Snapshot storage did not answer. | Retry after the Retry-After interval. |
+| <span id="spare_capacity_unavailable" />`SPARE_CAPACITY_UNAVAILABLE` | Yes | No spare capacity is free now for a sandbox paid by Sandbox compute credit, which runs only on spare capacity. | Retry after the Retry-After interval, or add credit at https://id.tangle.tools/app/billing and create without Sandbox compute credit. |
+| <span id="storage_full" />`STORAGE_FULL` | Yes | The Sandbox database refused the write because it is full. | Retry after the Retry-After interval, at least five minutes; Tangle is freeing space. |
+| <span id="storage_not_ready" />`STORAGE_NOT_READY` | Yes | The host is recovering its storage inventory. | Retry after the host can prove the workspace. |
+| <span id="storage_unavailable" />`STORAGE_UNAVAILABLE` | Yes | The Sandbox database did not answer, or refused the call while overloaded (reason overloaded: calls spent its load budget, and it serves again within seconds). | Retry after the Retry-After interval; the SDKs retry idempotent calls themselves. |
+| <span id="stream_interrupted" />`STREAM_INTERRUPTED` | Yes | The execution's stream ended without its terminal event; its outcome is unknown. | Rejoin with its executionId and lastEventId, or read the session status. |
+| <span id="thin_pool_headroom" />`THIN_POOL_HEADROOM` | No | The sandbox host cannot grow this workspace. | Recreate the sandbox from a snapshot so it lands on another host. |
+| <span id="transport_lost" />`TRANSPORT_LOST` | Yes | The native upstream request lost its transport; the session remains retained. | Continue that session after the upstream recovers. |
+| <span id="turn_preempted" />`TURN_PREEMPTED` | Yes | The sandbox's host was preempted mid-turn; the sandbox resumed on another host with its files and this session. | Send a new turn on the same session to continue it; streamPrompt does this unless continueOnPreemption is false. |
+| <span id="unavailable" />`UNAVAILABLE` | Yes | A dependency or capacity is temporarily unavailable. | Retry after the Retry-After interval. |
+| <span id="upstream_unavailable" />`UPSTREAM_UNAVAILABLE` | Yes | The sandbox service did not answer, or answered without a code the catalog knows. | Retry after the Retry-After interval. |
+| <span id="volume_save_failed" />`VOLUME_SAVE_FAILED` | Yes | The sandbox holds a volume whose bytes could not be saved, so it was not deleted. | Retry the delete. |
+| <span id="warm_reconnect_miss" />`WARM_RECONNECT_MISS` | Yes | The warm restore path is unavailable. | Retry; the platform restores through the cold path. |
+| <span id="workspace_image_builder_busy" />`WORKSPACE_IMAGE_BUILDER_BUSY` | Yes | The workspace image builder is busy. | Retry after the Retry-After interval. |
+| <span id="workspace_image_builder_unavailable" />`WORKSPACE_IMAGE_BUILDER_UNAVAILABLE` | Yes | The workspace image builder is unavailable. | Retry after the Retry-After interval. |
+| <span id="workspace_storage_identity_unverified" />`WORKSPACE_STORAGE_IDENTITY_UNVERIFIED` | No | The host could not prove the mounted workspace belongs to this sandbox and refused to start it. | Contact support to verify the workspace before retrying. |
+
+### 504 Gateway Timeout
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="execution_ttl_expired" />`EXECUTION_TTL_EXPIRED` | No | The execution ran past its time limit and was stopped. | Raise ttlMs up to the service ceiling, or split the work. |
+| <span id="sidecar_health_timeout" />`SIDECAR_HEALTH_TIMEOUT` | Yes | The sandbox runtime did not become ready within its boot attempts. | Retry; if it repeats, recreate the sandbox. |
+| <span id="sidecar_metrics_timeout" />`SIDECAR_METRICS_TIMEOUT` | Yes | The sandbox's telemetry request timed out. | Retry after the Retry-After interval. |
+| <span id="template_publication_wait_interrupted" />`TEMPLATE_PUBLICATION_WAIT_INTERRUPTED` | Yes | The SDK stopped waiting for a template publication; the job keeps running. | Resume the wait with resumeJobId instead of publishing again. |
+| <span id="timeout" />`TIMEOUT` | Yes | The operation exceeded its deadline. | Retry; if it repeats, raise the timeout or split the work. |
+
+### 507 Insufficient Storage
+
+| Code | Retry | Meaning | What to do |
+|---|---|---|---|
+| <span id="upload_disk_full" />`UPLOAD_DISK_FULL` | No | The workspace has insufficient storage for the upload. | Free space in the workspace or create a sandbox with a larger disk before retrying. |
+| <span id="workspace_full" />`WORKSPACE_FULL` | No | This sandbox's workspace volume is full, so a write to it failed. | Free space in the workspace, or create the sandbox with a larger disk. |
+
+{/* /generated:error-codes */}
 
 ## Other codes the API sends
 
@@ -347,33 +560,29 @@ These codes come from specific routes. The SDKs map each to the nearest catalog 
 
 | Status | Code | Meaning | What to do |
 |---|---|---|---|
-| 400 | `ACCELERATOR_LIMIT_EXCEEDED` | The create asks for more GPU devices than your plan allows per sandbox. | Ask for fewer devices or change plan. |
-| 400 | `BACKEND_MODEL_REQUIRED` | OpenCode on your own credential needs a model name. | Set `backend.model.model` to a model your provider serves. |
-| 400 | `HARNESS_REQUIRES_CALLER_CREDENTIAL` | This coding agent calls its vendor's service and cannot run on the Tangle Router. | Send your own credential in `backend.model.apiKey`, `apiKeyEnv` or `cliAuth`. |
-| 400 | `HARNESS_UNAVAILABLE` | The coding agent you named is not available on this service. | Pick another `backend.type` from `GET /v1/backends`. |
-| 400 | `MANAGED_MODEL_UNAVAILABLE` | The Tangle Router cannot serve the model you named. | Pick a model from `GET /v1/router-models`, or send your own key. |
-| 400 | `NATIVE_AUTH_INVALID` | The subscription credential for Claude Code or Codex could not be read. | Check the stored secret named in `cliAuth`. |
-| 400 | `RESOURCES_EXCEED_LIMIT` | The size you named is above your account's ceiling. | Ask for less, or omit `resources` to get the clamped default. |
-| 400 | `SECRET_NOT_FOUND` | The create names a stored secret that does not exist. `missingSecrets` lists them. | Create the secret, or remove it from `secrets`. |
-| 402 | `ACCELERATOR_REQUIRES_PAID_PLAN` | GPU sandboxes need a paid plan with usage billing. | Change plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
-| 402 | `INSUFFICIENT_BALANCE` | The account owes money or has no balance. | Add credit at [id.tangle.tools](https://id.tangle.tools/app/billing). |
-| 402 | `SUBSCRIPTION_INACTIVE` | The account has no active subscription. | Choose a plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
-| 403 | `IMAGE_BUILDS_DISABLED` | The hosted service does not build images through the API. | Use an environment or a pushed image reference. |
-| 403 | `TIER_REQUIRED` | A startup script with `runAsRoot` needs a Pro or Enterprise plan. | Remove `runAsRoot` or change plan. |
-| 404 | `PUBLIC_TEMPLATE_NOT_FOUND` | The public template does not exist. | Check the id or slug with `GET /v1/public-templates`. |
-| 404 | `TEMPLATE_NOT_FOUND` | The template does not exist or belongs to another account. | Check the id with `GET /v1/templates`. |
-| 409 | `CHILDREN_EXIST` | The sandbox has live branches. `children` lists them. | Delete the branches first, or pass `cascade=true`. |
-| 409 | `FINAL_SUSPEND_UNCONFIRMED` | The delete needs a confirmed final save of the sandbox, and there is none. | Retry the delete. Contact support with the request id if it repeats. |
-| 409 | `IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` already names a different delete of this sandbox. | Use a new key for a different request. |
-| 409 | `IDEMPOTENT_CREATE_CONFLICT` | An earlier create with this key still holds the sandbox. | Inspect that sandbox, or create with a new `Idempotency-Key`. |
-| 409 | `RETENTION_HOLD` | A retention hold blocks this delete. The response names the hold and its `expiresAt`, when it has one. | Delete after the hold expires, or contact support. |
-| 429 | `CONCURRENT_LIMIT` | Your plan's limit of running sandboxes is reached. | Stop or delete sandboxes, or raise your plan. |
-| 429 | `PLATFORM_RATE_LIMITED` | Account checks for this create were rate-limited. | Retry after `Retry-After`. |
-| 502 | `SANDBOX_CREATE_READINESS_FAILED` | TypeScript SDK: the sandbox was created but did not reach `running` in time. The error carries the sandbox id. | Read or delete that sandbox, or create again with the same `idempotencyKey`. |
-| 502 | `router_catalog_unavailable` | The Tangle Router refused or failed the model list. | Retry later. |
-| 503 | `IDEMPOTENT_CREATE_IN_PROGRESS` | An earlier create with this key is still running. | Retry after `Retry-After`; you get the same sandbox. |
-| 503 | `SANDBOX_BILLING_STATE_UNAVAILABLE` | The sandbox's billing state could not be read. | Retry the request. |
-| 503 | `SPARE_CAPACITY_UNAVAILABLE` | A create limited to spare capacity found none free. It is not placed elsewhere. | Retry later. |
+| 400 | <span id="accelerator_limit_exceeded" />`ACCELERATOR_LIMIT_EXCEEDED` | The create asks for more GPU devices than your plan allows per sandbox. | Ask for fewer devices or change plan. |
+| 400 | <span id="backend_model_required" />`BACKEND_MODEL_REQUIRED` | OpenCode on your own credential needs a model name. | Set `backend.model.model` to a model your provider serves. |
+| 400 | <span id="harness_requires_caller_credential" />`HARNESS_REQUIRES_CALLER_CREDENTIAL` | This coding agent calls its vendor's service and cannot run on the Tangle Router. | Send your own credential in `backend.model.apiKey`, `apiKeyEnv` or `cliAuth`. |
+| 400 | <span id="harness_unavailable" />`HARNESS_UNAVAILABLE` | The coding agent you named is not available on this service. | Pick another `backend.type` from `GET /v1/backends`. |
+| 400 | <span id="managed_model_unavailable" />`MANAGED_MODEL_UNAVAILABLE` | The Tangle Router cannot serve the model you named. | Pick a model from `GET /v1/router-models`, or send your own key. |
+| 400 | <span id="native_auth_invalid" />`NATIVE_AUTH_INVALID` | The subscription credential for Claude Code or Codex could not be read. | Check the stored secret named in `cliAuth`. |
+| 400 | <span id="secret_not_found" />`SECRET_NOT_FOUND` | The create names a stored secret that does not exist. `missingSecrets` lists them. | Create the secret, or remove it from `secrets`. |
+| 402 | <span id="accelerator_requires_paid_plan" />`ACCELERATOR_REQUIRES_PAID_PLAN` | GPU sandboxes need a paid plan with usage billing. | Change plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
+| 402 | <span id="insufficient_balance" />`INSUFFICIENT_BALANCE` | The account owes money or has no balance. | Add credit at [id.tangle.tools](https://id.tangle.tools/app/billing). |
+| 402 | <span id="subscription_inactive" />`SUBSCRIPTION_INACTIVE` | The account has no active subscription. | Choose a plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
+| 403 | <span id="tier_required" />`TIER_REQUIRED` | A startup script with `runAsRoot` needs a Pro or Enterprise plan. | Remove `runAsRoot` or change plan. |
+| 404 | <span id="public_template_not_found" />`PUBLIC_TEMPLATE_NOT_FOUND` | The public template does not exist. | Check the id or slug with `GET /v1/public-templates`. |
+| 404 | <span id="template_not_found" />`TEMPLATE_NOT_FOUND` | The template does not exist or belongs to another account. | Check the id with `GET /v1/templates`. |
+| 409 | <span id="final_suspend_unconfirmed" />`FINAL_SUSPEND_UNCONFIRMED` | The delete needs a confirmed final save of the sandbox, and there is none. | Retry the delete. Contact support with the request id if it repeats. |
+| 409 | <span id="idempotency_key_reused" />`IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` already names a different delete of this sandbox. | Use a new key for a different request. |
+| 409 | <span id="idempotent_create_conflict" />`IDEMPOTENT_CREATE_CONFLICT` | An earlier create with this key still holds the sandbox. | Inspect that sandbox, or create with a new `Idempotency-Key`. |
+| 409 | <span id="retention_hold" />`RETENTION_HOLD` | A retention hold blocks this delete. The response names the hold and its `expiresAt`, when it has one. | Delete after the hold expires, or contact support. |
+| 429 | <span id="concurrent_limit" />`CONCURRENT_LIMIT` | Your plan's limit of running sandboxes is reached. | Stop or delete sandboxes, or raise your plan. |
+| 429 | <span id="platform_rate_limited" />`PLATFORM_RATE_LIMITED` | Account checks for this create were rate-limited. | Retry after `Retry-After`. |
+| 502 | <span id="sandbox_create_readiness_failed" />`SANDBOX_CREATE_READINESS_FAILED` | TypeScript SDK: the sandbox was created but did not reach `running` in time. The error carries the sandbox id. | Read or delete that sandbox, or create again with the same `idempotencyKey`. |
+| 502 | <span id="router_catalog_unavailable" />`router_catalog_unavailable` | The Tangle Router refused or failed the model list. | Retry later. |
+| 503 | <span id="idempotent_create_in_progress" />`IDEMPOTENT_CREATE_IN_PROGRESS` | An earlier create with this key is still running. | Retry after `Retry-After`; you get the same sandbox. |
+| 503 | <span id="sandbox_billing_state_unavailable" />`SANDBOX_BILLING_STATE_UNAVAILABLE` | The sandbox's billing state could not be read. | Retry the request. |
 
 ## CLI exit codes
 

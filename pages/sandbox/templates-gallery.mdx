@@ -53,6 +53,10 @@ The list holds `universal`, the default, and each of your saved templates as `te
 
 ## Start from a public template
 
+<Callout type="warning">
+The public gallery can be empty, and it was on 31 December 2026. The two programs below then stop at `No matching public Python template` before they create a sandbox. Start from a [template you saved](#install-packages-and-save-a-personal-template) or a [container image](#bring-a-container-image) instead.
+</Callout>
+
 {/* sandbox-proof: skip Requires a published public Python template and a non-isolated template-backed allocation; this proof's catalog query returned no matching entry */}
 
 ```ts
@@ -307,23 +311,7 @@ const box = await client.create({ environment: image.id, runtime: "docker" });
 
 ### Publish an image from a running sandbox
 
-`box.images.publish` builds the sandbox's workspace with a Dockerfile and pushes it to your registry. The registry credentials go to the builder, never into the sandbox.
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-await box.write("Dockerfile", "FROM python:3.12-slim\nRUN pip install duckdb\n");
-const image = await box.images.publish({
-  repository: "ghcr.io/acme/agent-base",
-  auth: { username: "acme-bot", password: process.env.GHCR_TOKEN! },
-  platform: "linux/amd64",
-});
-console.log(image.image, image.digest);
-
-const next = await client.create({ environment: image.image, runtime: "docker" });
-```
-
-`contextPath` and `dockerfilePath` default to `.` and `Dockerfile`. Where no builder is available, the call fails with `WORKSPACE_IMAGE_BUILDER_UNAVAILABLE` or `IN_BOX_DOCKER_UNAVAILABLE`.
+`box.images.publish` needs a deployment with an image builder. `sandbox.tangle.tools` has none, so the call fails there with a `501`. Build the image from its Dockerfile with `Image`, as above.
 
 ## Python and REST
 

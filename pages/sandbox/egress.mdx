@@ -11,6 +11,8 @@ Decide which hosts a sandbox can reach, change that while it runs, and see what 
 | `blocked` | Nothing. No outbound request leaves the sandbox, Tangle's control plane included. |
 | `blocked` with `allowControlPlane: true` | Tangle's control plane only. |
 
+A policy controls only the requests that leave the sandbox. If an agent can reach its model, `strict` does not stop a web search that the model provider runs on its own servers.
+
 `open` and `strict` reach the Tangle control plane without listing it: `sandbox.tangle.tools` and its exec origins, `router.tangle.tools` for model calls, and the Hub and workflow routes on `id.tangle.tools`. Through it the egress proxy redeems the credentials the platform placed in the sandbox: its Router key, which spends inference on your account, and its Hub key, which reads the accounts you connected.
 
 Under `blocked` those keys reach nothing: an agent in the sandbox cannot call Router, and code in it cannot publish a preview link. Set `allowControlPlane: true` for a blocked sandbox that runs an agent or creates other sandboxes:
@@ -25,6 +27,8 @@ From the CLI, `tangle sandbox create --block-egress --allow-control-plane` does 
 
 Inbound calls work in every mode: `exec`, file reads and writes, and `fs.upload` reach the sandbox from your client, not from inside it.
 
+Outgoing mail ports 25, 465 and 587 are closed in every mode, `open` included. Send mail through a provider's HTTPS API.
+
 A sandbox's own key cannot create sandboxes, whatever its policy. Code in a sandbox creates sibling sandboxes only with a key that can: the key a workflow `script.run` sandbox is handed, or a key you put in the sandbox yourself. Either way it needs a policy that reaches the Sandbox API.
 
 From inside a sandbox, the control plane accepts only its owner's credentials: the sandbox's own key, any key of the owner's account, and for a team sandbox the team's keys. A key of any other account gets a `403` with code `EGRESS_REQUEST_REFUSED` and policy `sandbox-owner`, in every mode that reaches it.
@@ -33,9 +37,12 @@ From inside a sandbox, the control plane accepts only its owner's credentials: t
 
 A sandbox that runs only your code (`agent: false` or `bare: true`) gets open egress unless you or your team set a policy; a sandbox with an agent gets the platform's strict default, which is `strict` plus a built-in list of developer hosts:
 
-- package registries: npm, Yarn, PyPI, crates.io, RubyGems and the Go proxy;
+- package registries: npm, Yarn, PyPI, conda, crates.io, RubyGems, Maven, Gradle and the Go proxy;
 - git hosts: GitHub (including `codeload.github.com` and `**.githubusercontent.com`), GitLab and Bitbucket;
 - container registries: GitHub Packages, `ghcr.io` and Docker Hub;
+- Linux package mirrors: Debian, Ubuntu and Alpine;
+- downloads for language toolchains, browsers and developer tools;
+- Hugging Face and Google Cloud Storage;
 - CDNs: `*.cloudflare.com` and `**.fastly.net`;
 - the model endpoints the platform provisioned.
 
@@ -434,6 +441,6 @@ with Sandbox(
 ## Next
 
 - [Store secrets and give sandboxes credentials](/sandbox/secrets)
-- [How Tangle keeps credentials out of the agent](/sandbox/credentials-and-egress): the threat model and a measured boundary test.
+- [Secrets](/sandbox/secrets#what-the-agent-can-and-cannot-see): what the agent can see of a key it uses.
 - [Isolation, privacy and compliance](/sandbox/security)
 - [Run a coding agent in a sandbox](/sandbox/cloud-agents)

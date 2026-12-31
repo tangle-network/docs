@@ -1,0 +1,301 @@
+---
+title: Run code you don't trust
+description: Run a script from a stranger on a throwaway machine with no internet, none of your secrets and a spending cap, then read its output.
+---
+
+import { Tabs } from "nextra/components";
+
+# Run code you don't trust
+
+Use this page when someone else wrote the code: a script a user uploaded, a pull request from outside your team, or a program a model wrote. The code runs on a separate machine with no internet and none of your account's secrets. You get back its output, and the machine is deleted.
+
+## Before you start
+
+- **Access:** you need a Sandbox key in `TANGLE_API_KEY` and prepaid credit. The [quickstart](/sandbox/quickstart#get-an-api-key) covers both.
+- **Cost:** you pay for [compute by the second](/sandbox/cost). No model is called. The programs below can spend at most 10 US cents.
+- **Side effect:** each program creates one sandbox and deletes it at the end.
+
+## Run a stranger's script
+
+Suppose a user of your app sends you this file. It adds up some sales, then tries to reach the internet. Save it as `submission.py`:
+
+{/* sandbox-proof: skip Input file for the programs below */}
+
+```python filename="submission.py"
+import urllib.request
+
+print("total", sum([1200, 950, 300]))
+try:
+    urllib.request.urlopen("https://example.com", timeout=5)
+    print("network open")
+except OSError:
+    print("network blocked")
+```
+
+Save the program for your language next to it and run it.
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```ts filename="run-submission.mts"
+import { readFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.createIsolated({
+  agent: false,
+  runtime: "firecracker",
+  egressPolicy: { mode: "blocked" },
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  deleteAfterStoppedSeconds: 300,
+});
+try {
+  await box.write("submission.py", await readFile("submission.py", "utf8"));
+  const run = await box.exec("python3 submission.py", { timeoutMs: 10_000 });
+  console.log("exit code", run.exitCode);
+  console.log(run.stdout);
+} finally {
+  await box.delete();
+}
+```
+
+Run it with `npx tsx run-submission.mts`.
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+
+```python filename="run_submission.py"
+from pathlib import Path
+
+from tangle_sandbox import EgressPolicy, Sandbox
+
+with Sandbox() as client, client.create_isolated(  # reads TANGLE_API_KEY
+    agent=False,
+    runtime="firecracker",
+    egress_policy=EgressPolicy(mode="blocked"),
+    max_spend_usd=0.1,
+    max_lifetime_seconds=300,
+    delete_after_stopped_seconds=300,
+) as box:
+    box.write("submission.py", Path("submission.py").read_text())
+    run = box.exec("python3 submission.py", timeout_ms=10_000)
+    print("exit code", run.exit_code)
+    print(run.stdout)
+```
+
+Run it with `python3 run_submission.py`. The sandbox is deleted when the `with` block ends, even after an error.
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip CLI mutation requires an installed authenticated tangle client */}
+
+```bash
+tangle sandbox create --name submission --runtime firecracker \
+  --block-egress --max-spend-usd 0.10 --lifetime 300
+tangle fs upload submission submission.py /home/agent/submission.py
+tangle exec submission --timeout 10000 -- python3 /home/agent/submission.py
+echo "exit code $?"
+tangle sandbox delete submission --force
+```
+
+The CLI can't create an [isolated sandbox](/sandbox/security#isolated-sandboxes). This one still has a coding agent installed, and your own startup scripts run in it first. If those scripts write anything private to disk, use an SDK. `--block-egress` works on personal sandboxes only.
+</Tabs.Tab>
+</Tabs>
+
+The SDK programs print something like:
+
+{/* sandbox-proof: skip Shape of the output */}
+
+```text
+exit code 0
+total 2450
+network blocked
+```
+
+The CLI prints the script's two lines first, then the exit code.
+
+If you see `network open`, stop: the sandbox was created without the network setting. Delete it and check the create call.
+
+## What each setting does
+
+Every line of the create call closes one door. Leave one out and that door is open.
+
+| Setting | What it does | If you leave it out |
+|---|---|---|
+| `createIsolated` | Keeps your account out of the sandbox. | It can receive your secrets and use your [connections](/sandbox/connections). |
+| `agent: false` | Installs no coding agent and no model access. | The code shares the machine with an agent that can make paid model calls. |
+| `runtime: "firecracker"` | Gives the code a small virtual machine with its own kernel. | Your account's or team's default applies. Without one you can get a container, which shares its kernel with the host. |
+| `egressPolicy: { mode: "blocked" }` | Stops every outgoing connection. Your own `exec` and file calls still work. | With `agent: false`, the code can reach the whole internet, unless your team set a policy. |
+| `timeoutMs` | Ends the command after this long. | The command gets the default on [Limits](/sandbox/limits#commands-and-code). |
+| `maxSpendUsd` | Caps what this sandbox can cost over its life. | Only your key's budget and your credit limit it. |
+| `maxLifetimeSeconds` | Stops the sandbox after this long, busy or not. | The platform's default applies. |
+| `deleteAfterStoppedSeconds` | Deletes a stopped sandbox after this long. 300 is the smallest value. | If your program crashes before its delete, the stopped sandbox and the stranger's files stay on your account. [Create, stop and delete](/sandbox/lifecycle) says for how long. |
+
+Python uses the same names in snake case, such as `max_spend_usd`.
+
+Give each customer a separate sandbox. Everything inside one sandbox can read everything else in it.
+
+## When the code needs packages
+
+Let the sandbox reach the package registry, install, then close the network before the stranger's script runs. Installing a package can run that package's code, so only the registry is open while it happens.
+
+Add a `requirements.txt` next to `submission.py`. These lines replace the create call and the file steps above:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Replaces the create call and file steps of the preceding program */}
+
+```ts
+const box = await client.createIsolated({
+  agent: false,
+  runtime: "firecracker",
+  egressPolicy: { mode: "strict", allowDomains: ["pypi.org", "files.pythonhosted.org"] },
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  deleteAfterStoppedSeconds: 300,
+});
+try {
+  await box.write("requirements.txt", await readFile("requirements.txt", "utf8"));
+  const install = await box.exec("pip install -r requirements.txt", { timeoutMs: 120_000 });
+  if (install.exitCode !== 0) throw new Error(install.stderr);
+
+  await box.egress.update({ mode: "blocked" }); // before the script arrives
+  await box.write("submission.py", await readFile("submission.py", "utf8"));
+  const run = await box.exec("python3 submission.py", { timeoutMs: 10_000 });
+  console.log(run.exitCode, run.stdout);
+} finally {
+  await box.delete();
+}
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Replaces the create call and file steps of the preceding program */}
+
+```python
+with Sandbox() as client, client.create_isolated(
+    agent=False,
+    runtime="firecracker",
+    egress_policy=EgressPolicy(
+        mode="strict", allow_domains=["pypi.org", "files.pythonhosted.org"]
+    ),
+    max_spend_usd=0.1,
+    max_lifetime_seconds=300,
+    delete_after_stopped_seconds=300,
+) as box:
+    box.write("requirements.txt", Path("requirements.txt").read_text())
+    install = box.exec("pip install -r requirements.txt", timeout_ms=120_000)
+    if install.exit_code != 0:
+        raise RuntimeError(install.stdout)  # Python puts errors in stdout too
+
+    box.egress_update(EgressPolicy(mode="blocked"))  # before the script arrives
+    box.write("submission.py", Path("submission.py").read_text())
+    run = box.exec("python3 submission.py", timeout_ms=10_000)
+    print(run.exit_code, run.stdout)
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip CLI mutation requires an installed authenticated tangle client */}
+
+```bash
+tangle sandbox create --name submission --runtime firecracker \
+  --allow-domain pypi.org files.pythonhosted.org --max-spend-usd 0.10 --lifetime 300
+tangle fs upload submission requirements.txt /home/agent/requirements.txt
+tangle exec submission --timeout 120000 -- pip install -r /home/agent/requirements.txt
+tangle sandbox egress submission --block
+tangle fs upload submission submission.py /home/agent/submission.py
+tangle exec submission --timeout 10000 -- python3 /home/agent/submission.py
+tangle sandbox delete submission --force
+```
+</Tabs.Tab>
+</Tabs>
+
+If the install fails because a host is missing from the list, [read which hosts were refused](/sandbox/egress#build-an-allowlist-from-what-was-refused) and add only the ones you recognize.
+
+With the CLI, `--allow-domain` keeps the [built-in list of developer hosts](/sandbox/egress#what-a-sandbox-reaches-by-default) open as well, until you run `--block`.
+
+## If the run doesn't finish
+
+| What you see | What happened | What to do |
+|---|---|---|
+| An exit code other than 0 | The script ran and failed. This is a result, not an error in your program. | Show the user `stdout` and `stderr`. |
+| An error with code `PROCESS_TIMEOUT` | The script was still running when `timeoutMs` ended. | Report "took too long". Raise the limit only if you expect long runs. |
+| An error on your next call, and a sandbox marked `stopped` | It reached `maxLifetimeSeconds` or `maxSpendUsd`. A sandbox over its cap usually stops within 2 to 4 minutes. | Delete it. Run the script again in a new sandbox. |
+| `create` is refused | The call asked for something an isolated sandbox can't have. | See [the list](/sandbox/security#isolated-sandboxes). |
+
+To treat a script that takes too long as a normal outcome, catch that one code. In TypeScript the error also carries what the script had printed:
+
+{/* sandbox-proof: skip Wraps the exec call of the preceding program */}
+
+```ts
+import { SandboxError } from "@tangle-network/sandbox";
+
+try {
+  const run = await box.exec("python3 submission.py", { timeoutMs: 10_000 });
+  console.log(run.exitCode, run.stdout);
+} catch (error) {
+  if (!(error instanceof SandboxError) || error.code !== "PROCESS_TIMEOUT") throw error;
+  console.log("Stopped after 10 seconds. It had printed:", error.stdout);
+}
+```
+
+In Python, catch `SandboxError` from `tangle_sandbox` and compare `error.code` in the same way.
+
+## Run a pull request from a stranger
+
+For a public repository, pass `git: { url, ref }` to `createIsolated` as usual, or in Python `git=GitConfig(url=..., ref=...)`. The clone and the install need the network. So begin with a `strict` policy that allows only the git host and the package registry, install, then block it as shown above and run the tests.
+
+## Make a virtual machine the default
+
+So that nobody on your team has to remember `runtime: "firecracker"`, set it once. A create that names a runtime still wins.
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Changes the account's default for every later sandbox */}
+
+```ts
+await client.setSandboxDefaults({ runtime: "firecracker" });
+await client.teams.setSandboxDefaults(teamId, { runtime: "firecracker" }); // owners and admins
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Changes the account's default for every later sandbox */}
+
+```python
+client.set_sandbox_defaults(runtime="firecracker")
+```
+
+A team's default is set from TypeScript or the CLI.
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip CLI mutation requires an installed authenticated tangle client */}
+
+```bash
+tangle sandbox defaults --runtime firecracker
+tangle sandbox defaults --team my-team --runtime firecracker # owners and admins
+```
+
+</Tabs.Tab>
+</Tabs>
+
+`box.runtime` says what a sandbox got.
+
+## What this doesn't cover
+
+- **Files you copy out are still a stranger's files.** Check their names, types and sizes before you open or unpack them.
+- **Output is still a stranger's text.** Escape it before you show it on a web page or give it to a model.
+- **A cap limits cost, not damage.** The network setting is what keeps data in. Never copy a file into the sandbox that its code may not read.
+
+## Next
+
+- [Give each user their own sandbox](/sandbox/instances), when the same person comes back
+- [Control network access](/sandbox/egress)
+- [Move files in and out](/sandbox/files)
+- [What separates your sandbox from others](/sandbox/security)

@@ -1,55 +1,70 @@
 ---
-title: POST /v1/chat/completions
-description: OpenAI-compatible chat completion endpoint with gateway extensions.
+title: Router API
+description: The chat completions endpoint, its fields and limits, every providerOptions.gateway option, and the OpenAI Responses and Anthropic Messages endpoints.
 ---
 
-# POST /v1/chat/completions
+# Router API
 
-[Send one request from TypeScript, Python or curl](/gateway/getting-started).
-Use the generation ID to [look up what you paid](/gateway/api-generation).
+Router answers three kinds of request, so you can keep the client you have. All take your [key](/platform/authentication) as a bearer token and a [model ID](/gateway/models) in `model`.
+
+| Endpoint | Use it with |
+| --- | --- |
+| `POST https://router.tangle.tools/v1/chat/completions` | OpenAI's Chat Completions format. [Send one from TypeScript, Python or curl](/gateway/getting-started). |
+| `POST https://router.tangle.tools/v1/responses` | OpenAI's Responses format, with `input`. |
+| `POST https://router.tangle.tools/v1/messages` | Anthropic's Messages format, with `messages` and `max_tokens`. |
+
+The [OpenAPI document](https://router.tangle.tools/openapi.json) lists every field and the endpoints for models and providers. The rest of this page is about chat completions.
 
 ## Request
 
-Send a POST to `https://router.tangle.tools/v1/chat/completions`.
-Use your [Router key](/gateway/authentication) as a bearer token and
-`application/json` as the content type.
+| Field         | Rule                                                                                               |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| `model`       | Required. At most 128 characters: letters, digits and `/`, `-`, `.`, `:`, `_`.                                   |
+| `messages`    | Required. At least one, each with a `role`. Put the text in `content`.                             |
+| `max_tokens`  | 1 to 128,000. At most 8,192 are sent on to the provider. Default: 4,096.                            |
+| `temperature` | 0 to 2. Default: 1.                                                                                |
+| `stream`      | `true` sends the answer as server-sent events.                                                     |
+| `tools`, `tool_choice`, `response_format` | Tool calls and structured output. Check that the model supports them. |
+| Whole body    | At most 4 MB. Over that, the answer is `413 body_too_large`.                                       |
 
-### Body
+To refuse an answer from another model, send the header `X-Tangle-Require-Model: true`.
 
-Supply a [model ID](/gateway/models) and a nonempty `messages` array.
-Each message needs a `role`. For a text message, put the text in `content`.
+## Response
 
-- Set `stream` to `true` for server-sent events.
-- Use `tools` and `tool_choice` for tool calls, and `response_format` for structured output. Check support on the selected model.
-- Set [`providerOptions.gateway`](/gateway/provider-options) for [fallbacks](/gateway/fallbacks), [timeouts](/gateway/timeouts) and other routing controls.
+- **Not streamed:** the text is in `choices[0].message.content`, and `choices[0].finish_reason` says why it stopped.
+- **Streamed:** read each event until `data: [DONE]`. The last one before it holds `usage`.
 
-### Routing header (optional)
+`usage` holds the token counts and, when known, the charge in `usage.cost`. The headers say [which model answered and what it cost](/gateway/generation-lookup#response-headers). When a request fails, see [errors](/gateway/errors).
 
-| Header                   | Effect                                             |
-| ------------------------ | -------------------------------------------------- |
-| `X-Tangle-Require-Model` | Set to `true` to refuse a switch to another model. |
+## providerOptions.gateway
 
-### Validation
+These options are for Router. It removes them before the request goes to a provider.
 
-| Field         | Constraint                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------- |
-| `model`       | Required. Alphanumeric + `/-.:\\_`, max 128 chars.                                                |
-| `messages`    | Required. Non-empty array. Each must have `role`.                                                 |
-| `max_tokens`  | Optional. Accepted range 1-128,000; the effective ceiling sent upstream is 8,192. Default: 4,096. |
-| `temperature` | Optional. 0-2. Default: 1.                                                                        |
-| Body size     | Max 4MB. Over the limit returns 413 `body_too_large`.                                             |
+| Option                   | Type                               | Default  | What it does                                                   |
+| ------------------------ | ---------------------------------- | -------- | -------------------------------------------------------------- |
+| `order`                  | `string[]`                         | -        | [Providers](/gateway/how-routing-works#choose-a-provider) to try, in order. |
+| `only`                   | `string[]`                         | -        | Use these providers and no others.                             |
+| `models`                 | `string[]`                         | -        | [Backup models](/gateway/how-routing-works#name-backup-models), in order. |
+| `timeout`                | `number \| Record<string, number>` | -        | How long to wait for a provider, in ms. [All time limits](/gateway/how-routing-works#set-time-limits). |
+| `firstTokenTimeout`      | `number`                           | `15000`  | Wait for a stream to start before trying the next model.       |
+| `streamIdleTimeout`      | `number`                           | `120000` | Silence allowed in a stream before it ends with an error.      |
+| `byok`                   | `Record<string, Array<{apiKey}>>`  | -        | [Your own provider keys](/gateway/byok) for this request.      |
+| `zeroDataRetention`      | `boolean`                          | `false`  | Route only to ZDR-verified providers. [Details](/gateway/zdr)  |
+| `disallowPromptTraining` | `boolean`                          | `false`  | Route only to no-train providers. [Details](/gateway/no-train) |
+| `caching`                | `'auto'`                           | -        | Mark the prompt for the [provider's cache](/gateway/caching).  |
+| `cache`                  | `false`                            | -        | `false` skips Router's [own response cache](/gateway/caching#response-caching). |
 
-## Response (non-streaming)
-
-Read `choices[0].message.content` for a text answer and
-`choices[0].finish_reason` for why generation stopped. The `usage` object
-holds token counts and, when known, the charge in `usage.cost`.
-
-## Response (streaming)
-
-Read each server-sent event until `data: [DONE]`. Check the final
-usage chunk for the [charge](/gateway/pricing#cost-per-request).
-
-## Response headers
-
-See [Response Headers](/gateway/response-headers) for the full list.
+```json
+{
+  "model": "anthropic/claude-sonnet-5-6",
+  "messages": [{ "role": "user", "content": "Hello" }],
+  "providerOptions": {
+    "gateway": {
+      "models": ["deepseek/deepseek-v4.1-flash"],
+      "order": ["anthropic", "openai"],
+      "timeout": { "anthropic": 10000, "openai": 5000 },
+      "caching": "auto"
+    }
+  }
+}
+```

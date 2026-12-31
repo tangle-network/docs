@@ -23,7 +23,7 @@ const meta: Meta = {
     type: "page",
   },
   "release-notes": {
-    title: "Release Notes",
+    title: "Release notes",
     type: "page",
   },
 };

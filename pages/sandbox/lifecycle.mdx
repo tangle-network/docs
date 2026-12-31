@@ -129,7 +129,7 @@ Both SDKs retry capacity and rate-limit refusals inside the create's time budget
 
 | Option | What happens |
 |---|---|
-| `maxLifetimeSeconds` | The sandbox stops when the interval ends. Create and each resume start a new interval; activity does not extend it. The workspace is kept. |
+| `maxLifetimeSeconds` | The sandbox stops when the interval ends. Create and each resume start a new interval. An agent in the middle of a turn, or a job started with `process.jobs`, gets up to 2 hours more; other programs do not. The workspace is kept. |
 | `idleTimeoutSeconds` | The sandbox stops after this much inactivity. The workspace is kept. |
 | `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. Omit it for the platform default. |
 
@@ -154,19 +154,17 @@ try {
   const result = await box.exec("printf 'bounded lifetime\\n'");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.trim(), "bounded lifetime");
-  // expiresAt is not reported yet; keep the deadline yourself.
-  console.log("expiresAt", box.expiresAt ?? "not reported");
   console.log("stops no later than", stopsNoLaterThan.toISOString());
 } finally {
   await box.delete();
 }
 ```
 
-The sandbox does not report its stop deadline yet: `expiresAt` stays empty
-even when you set `maxLifetimeSeconds`. To know the latest time it can run,
-note when create or resume returns and add the interval. `maxLifetimeSeconds`
-is a ceiling, not guaranteed uptime: the idle timeout or a stop can end the
-sandbox earlier.
+A running sandbox reports its deadline: `box.lifetime` holds `maxSeconds`,
+`startedAt` and `endsAt`, as of the last read. The [REST answer](/sandbox/api-reference/sandboxes)
+has the same field; the Python SDK does not have it yet. `expiresAt` is a
+different field and can be empty. `maxLifetimeSeconds` is not guaranteed
+uptime: the idle timeout or a stop can end the sandbox earlier.
 
 The CLI flags are `--lifetime` and `--idle-timeout`. Each takes seconds or a duration such as `90m`. Their defaults are in the [CLI reference](/sandbox/cli/sandboxes#tangle-sandbox-create).
 

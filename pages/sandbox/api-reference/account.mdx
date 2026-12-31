@@ -8,7 +8,7 @@ description: REST reference for the current account, usage and egress, billing, 
 Read and update your account, read usage, billing and prices, manage notifications, and sign in.
 
 Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
-This page is generated from the [OpenAPI document](/sandbox-openapi.json), which also has every response schema.
+The [OpenAPI document](/sandbox-openapi.json) lists every route with its response schemas. It is the current one when this page differs.
 
 ## Account
 
@@ -404,12 +404,6 @@ USD per vCPU-hour, per GB-hour of memory, per GB-hour of disk, and the hourly mi
 | `POST /auth/login` | Start browser sign-in from a form |
 | `POST /auth/logout` | Sign out |
 | `GET /auth/logout` | Sign out and redirect |
-| `POST /auth/mfa/backup-codes` | Replace backup codes |
-| `POST /auth/mfa/challenge` | Complete a two-factor sign-in |
-| `POST /auth/mfa/disable` | Turn off two-factor sign-in |
-| `POST /auth/mfa/enroll` | Start two-factor enrollment |
-| `GET /auth/mfa/status` | Get two-factor status |
-| `POST /auth/mfa/verify` | Finish two-factor enrollment |
 | `GET /auth/providers` | List sign-in methods |
 | `GET /auth/session` | Get the current session |
 | `POST /auth/session` | Exchange an API key for a browser session |
@@ -435,7 +429,7 @@ Authentication: a browser session cookie.
 
 `GET /auth/callback`
 
-Takes the one-time `code` from Tangle sign-in and the `oauth_state` cookie set when sign-in started. Always answers with a redirect. On success it sets the `session` and `recent_auth` cookies and redirects to the `redirect_to` target from sign-in, by default `/dashboard`. When the account has two-factor sign-in on, it sets the `mfa_challenge` cookie and redirects to the dashboard `/mfa` page instead. A CLI sign-in redirects to its loopback `callback_url` with `grant_token`, `expires_at` and `session_expires_at`; exchange the `grant_token` at `POST /auth/cli/exchange`. On failure it redirects to `/login?error=<reason>` on the dashboard, or to the loopback `callback_url` with `error=<reason>`. Reasons include `missing_code`, `csrf_mismatch`, `auth_failed`, `email_verification_required` and `paid_access_required`.
+Takes the one-time `code` from Tangle sign-in and the `oauth_state` cookie set when sign-in started. Always answers with a redirect. On success it sets the `session` and `recent_auth` cookies and redirects to the `redirect_to` target from sign-in, by default `/dashboard`. A CLI sign-in redirects to its loopback `callback_url` with `grant_token`, `expires_at` and `session_expires_at`; exchange the `grant_token` at `POST /auth/cli/exchange`. On failure it redirects to `/login?error=<reason>` on the dashboard, or to the loopback `callback_url` with `error=<reason>`. Reasons include `missing_code`, `csrf_mismatch`, `auth_failed`, `email_verification_required` and `paid_access_required`.
 
 Authentication: none.
 
@@ -448,7 +442,7 @@ Authentication: none.
 
 | Status | Meaning |
 |---|---|
-| 302 | Redirect to the dashboard, the two-factor page, the CLI loopback URL, or the login page with an error |
+| 302 | Redirect to the dashboard, the CLI loopback URL, or the login page with an error |
 | 429 | Too many requests from this address; wait `Retry-After` seconds |
 | 503 | The rate limiter is unavailable; retry shortly |
 
@@ -680,7 +674,7 @@ Request body (`application/json`):
 
 `POST /auth/logout`
 
-Takes no credential. Clears the `session` and `mfa_challenge` cookies. To also end the shared Tangle sign-in, send the browser to `signoutUrl`.
+Takes no credential. Clears the `session` cookie. To also end the shared Tangle sign-in, send the browser to `signoutUrl`.
 
 Authentication: none.
 
@@ -692,148 +686,13 @@ Authentication: none.
 
 `GET /auth/logout`
 
-Takes no credential. Clears the `session` and `mfa_challenge` cookies, then redirects to the Tangle sign-out URL, or to the dashboard when no Tangle sign-in is configured.
+Takes no credential. Clears the `session` cookie, then redirects to the Tangle sign-out URL, or to the dashboard when no Tangle sign-in is configured.
 
 Authentication: none.
 
 | Status | Meaning |
 |---|---|
 | 302 | Redirect to Tangle sign-out, or to the dashboard |
-
-### Replace backup codes
-
-`POST /auth/mfa/backup-codes`
-
-Takes the `session` cookie, or its token as a Bearer token, from a browser sign-in; an API key, CLI token or runtime token gets 403 `SESSION_AUTH_REQUIRED`. It also needs the `recent_auth` cookie that sign-in sets, which expires soon after. Needs a current code. The old backup codes stop working.
-
-Authentication: a browser session cookie.
-
-Request body (`application/json`):
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `code` | string | Yes | Current code from the authenticator app, or an unused backup code. |
-
-| Status | Meaning |
-|---|---|
-| 200 | New backup codes |
-| 400 | `code` is wrong |
-| 401 | No valid credential, or no `recent_auth` cookie from a recent sign-in |
-| 403 | Key verification refused the credential, or an API key, CLI token or runtime token called a route that needs a browser sign-in (`SESSION_AUTH_REQUIRED`) |
-| 404 | Two-factor sign-in is not on |
-| 500 | The two-factor change failed |
-| 502 | Key verification returned an incomplete identity |
-| 503 | Key verification is unavailable; retry after the `Retry-After` seconds |
-
-### Complete a two-factor sign-in
-
-`POST /auth/mfa/challenge`
-
-Takes the `mfa_challenge` cookie that sign-in sets when the account has two-factor sign-in on, and a current code or an unused backup code. On success it sets the `session` and `recent_auth` cookies and clears `mfa_challenge`. Each correct submission uses up the cookie. A wrong code sets a fresh `mfa_challenge` cookie with the same expiry; use it for the retry. For a CLI sign-in, `redirect_to` is the loopback `callback_url` carrying the `grant_token` for `POST /auth/cli/exchange`.
-
-Authentication: the two-factor challenge cookie from sign-in.
-
-Request body (`application/json`):
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `code` | string | Yes | Current code from the authenticator app, or an unused backup code. |
-
-| Status | Meaning |
-|---|---|
-| 200 | Signed in |
-| 400 | `code` is wrong |
-| 401 | No challenge cookie, an expired one, or the sign-in no longer passes key verification |
-| 403 | The sign-in has no key binding, or key verification refused it |
-| 409 | Another challenge is in progress for this account, or this cookie was already used |
-| 429 | Too many requests from this address; wait `Retry-After` seconds |
-| 502 | Key verification returned an incomplete identity |
-| 503 | Key verification or the rate limiter is unavailable; retry shortly |
-
-### Turn off two-factor sign-in
-
-`POST /auth/mfa/disable`
-
-Takes the `session` cookie, or its token as a Bearer token, from a browser sign-in; an API key, CLI token or runtime token gets 403 `SESSION_AUTH_REQUIRED`. It also needs the `recent_auth` cookie that sign-in sets, which expires soon after. Needs a current code, so a stolen session cannot remove the second factor.
-
-Authentication: a browser session cookie.
-
-Request body (`application/json`):
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `code` | string | Yes | Current code from the authenticator app, or an unused backup code. |
-
-| Status | Meaning |
-|---|---|
-| 200 | Two-factor sign-in is off |
-| 400 | `code` is wrong |
-| 401 | No valid credential, or no `recent_auth` cookie from a recent sign-in |
-| 403 | Key verification refused the credential, or an API key, CLI token or runtime token called a route that needs a browser sign-in (`SESSION_AUTH_REQUIRED`) |
-| 404 | Two-factor sign-in is not on |
-| 500 | The two-factor change failed |
-| 502 | Key verification returned an incomplete identity |
-| 503 | Key verification is unavailable; retry after the `Retry-After` seconds |
-
-### Start two-factor enrollment
-
-`POST /auth/mfa/enroll`
-
-Takes the `session` cookie, or its token as a Bearer token, from a browser sign-in; an API key, CLI token or runtime token gets 403 `SESSION_AUTH_REQUIRED`. It also needs the `recent_auth` cookie that sign-in sets, which expires soon after. Returns a new secret and backup codes. Two-factor sign-in stays off until `POST /auth/mfa/verify` accepts a code from the secret.
-
-Authentication: a browser session cookie.
-
-| Status | Meaning |
-|---|---|
-| 200 | Enrollment started |
-| 401 | No valid credential, or no `recent_auth` cookie from a recent sign-in |
-| 403 | Key verification refused the credential, or an API key, CLI token or runtime token called a route that needs a browser sign-in (`SESSION_AUTH_REQUIRED`) |
-| 500 | Enrollment could not start |
-| 502 | Key verification returned an incomplete identity |
-| 503 | Key verification is unavailable; retry after the `Retry-After` seconds |
-
-### Get two-factor status
-
-`GET /auth/mfa/status`
-
-Takes the `session` cookie, or its token as a Bearer token, from a browser sign-in; an API key, CLI token or runtime token gets 403 `SESSION_AUTH_REQUIRED`.
-
-Authentication: a browser session cookie.
-
-| Status | Meaning |
-|---|---|
-| 200 | Two-factor status |
-| 401 | No valid credential in the request |
-| 403 | Key verification refused the credential, or an API key, CLI token or runtime token called a route that needs a browser sign-in (`SESSION_AUTH_REQUIRED`) |
-| 500 | The status could not be read |
-| 502 | Key verification returned an incomplete identity |
-| 503 | Key verification is unavailable; retry after the `Retry-After` seconds |
-
-### Finish two-factor enrollment
-
-`POST /auth/mfa/verify`
-
-Takes the `session` cookie, or its token as a Bearer token, from a browser sign-in; an API key, CLI token or runtime token gets 403 `SESSION_AUTH_REQUIRED`. It also needs the `recent_auth` cookie that sign-in sets, which expires soon after. Turns on two-factor sign-in when `code` matches the secret from `POST /auth/mfa/enroll`.
-
-Authentication: a browser session cookie.
-
-Request body (`application/json`):
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `code` | string | Yes | Current code from the authenticator app. |
-| `backup_codes` | array of string | Yes | The `backup_codes` that `/enroll` returned, unchanged. |
-
-| Status | Meaning |
-|---|---|
-| 200 | Two-factor sign-in is on |
-| 400 | `code` is wrong, or `backup_codes` is not the list `/enroll` returned |
-| 401 | No valid credential, or no `recent_auth` cookie from a recent sign-in |
-| 403 | Key verification refused the credential, or an API key, CLI token or runtime token called a route that needs a browser sign-in (`SESSION_AUTH_REQUIRED`) |
-| 404 | No enrollment is pending, or it expired; start again with `/enroll` |
-| 500 | The two-factor change failed |
-| 502 | Key verification returned an incomplete identity |
-| 503 | Key verification is unavailable; retry after the `Retry-After` seconds |
 
 ### List sign-in methods
 
@@ -866,7 +725,7 @@ Authentication: an API key as a bearer token or a browser session cookie.
 
 `POST /auth/session`
 
-Takes an account API key as a Bearer token; a session token or the `session` cookie gets 401. Sets the `session` and `recent_auth` cookies. When the account has two-factor sign-in on, sets the `mfa_challenge` cookie instead and answers 403 `MFA_REQUIRED`; finish with `POST /auth/mfa/challenge`.
+Takes an account API key as a Bearer token; a session token or the `session` cookie gets 401. Sets the `session` and `recent_auth` cookies.
 
 Authentication: an API key as a bearer token or a browser session cookie.
 
@@ -874,7 +733,7 @@ Authentication: an API key as a bearer token or a browser session cookie.
 |---|---|
 | 200 | Session cookies set |
 | 401 | No valid credential, or a session token in place of an API key |
-| 403 | Two-factor verification required, or key verification refused the credential |
+| 403 | Key verification refused the credential: email not verified, paid access required, or the key belongs to another product |
 | 404 | No customer for this credential |
 | 502 | Key verification returned an incomplete identity |
 | 503 | Key verification is unavailable; retry after the `Retry-After` seconds |

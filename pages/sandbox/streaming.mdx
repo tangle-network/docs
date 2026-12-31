@@ -134,62 +134,7 @@ The iterator ends when the session reaches `completed`, `failed` or `cancelled`,
 
 ### A server route that resumes from `Last-Event-ID`
 
-This Cloudflare Worker serves server-sent events to a browser. When the browser reconnects with `Last-Event-ID`, the route replays from that event.
-
-{/* sandbox-proof: skip Continues the graph, profile, provider, or session setup shown earlier on this page */}
-
-```ts
-import { Sandbox } from "@tangle-network/sandbox/core";
-
-interface Env {
-  TANGLE_API_KEY: string;
-  SANDBOX_ID: string;
-}
-
-export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
-    const url = new URL(req.url);
-    if (req.method !== "POST" || url.pathname !== "/chat") {
-      return new Response("Not found", { status: 404 });
-    }
-    // Authenticate your user here and derive these from your own session.
-    const sessionId = req.headers.get("x-conversation-id")!;
-    const turnId = req.headers.get("x-turn-id")!;
-
-    const client = new Sandbox({ apiKey: env.TANGLE_API_KEY, baseUrl: "https://sandbox.tangle.tools" });
-    const box = await client.get(env.SANDBOX_ID);
-    if (!box) return new Response("Sandbox not found", { status: 404 });
-
-    const cached = await box.findCompletedTurn(turnId, { sessionId });
-    if (cached) return Response.json({ cached: true, ...cached });
-
-    await box.dispatchPrompt(await req.text(), { sessionId, turnId });
-
-    const lastEventId = req.headers.get("last-event-id") ?? undefined;
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream({
-      async start(controller) {
-        try {
-          for await (const event of box.session(sessionId).events({ since: lastEventId, signal: req.signal })) {
-            controller.enqueue(
-              encoder.encode(`id: ${event.id ?? ""}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
-            );
-          }
-          controller.close();
-        } catch (err) {
-          if ((err as Error).name === "AbortError") return controller.close();
-          controller.error(err);
-        }
-      },
-    });
-    return new Response(stream, {
-      headers: { "content-type": "text/event-stream", "cache-control": "no-cache" },
-    });
-  },
-};
-```
-
-The run keeps going if the browser or the Worker drops the response. A reconnect with the same conversation id, turn id and `Last-Event-ID` picks up where it stopped.
+[Chat with an agent from a Cloudflare Worker](/sandbox/examples/cloudflare-worker-chat) is a complete route that serves these events to a browser. It gives each user their own sandbox and goes on after a reload or a dropped connection. The run keeps going if the browser or the Worker drops the response.
 
 ## Stream to a browser
 
