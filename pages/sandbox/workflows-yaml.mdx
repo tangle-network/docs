@@ -44,6 +44,8 @@ Unknown keys are rejected everywhere, so a misspelled field is an error rather t
 
 ## Triggers (`on`)
 
+<span id="multiple-triggers--on-as-a-list" />
+
 ### Several triggers in a list
 
 `on` accepts a list of up to 10 trigger objects. Whichever entry a delivery matches, the single `do` body runs once, even when one delivery matches several of your triggers.
@@ -70,6 +72,8 @@ on:
         value: "@agent"
 ```
 
+<span id="switching-one-entry-off--enabled" />
+
 ### Switch one trigger off with `enabled`
 
 Every `on` entry takes its own optional `enabled`, default `true`. It turns that one trigger off while the others keep firing, so you can silence a noisy `pull_request` entry and keep the nightly schedule without deleting the entry.
@@ -92,6 +96,8 @@ on:
 - It combines with the workflow's own `enabled`: an entry fires only while both are on. Pausing the workflow silences every trigger, and resuming restores each entry to what you wrote here.
 - A disabled entry still counts. It counts toward the 10-entry and 100-trigger limits, a duplicate of it is still rejected, and its cron and connection are still checked, so turning it back on cannot fail on something unchecked.
 - A `schedule` that is off keeps its next time but never fires. Turning it back on waits for the next cron slot instead of firing at the old time.
+
+<span id="provider_event--a-connected-provider-fires-the-run" />
 
 ### `provider_event`: a connected provider starts the run
 
@@ -132,6 +138,8 @@ Common GitHub events and where to read their fields (`trigger.payload` is the ra
 
 Every GitHub payload also carries `repository.full_name` and `repository.owner.login`. GitHub delivers more events than this table lists.
 
+<span id="schedule--cron" />
+
 ### `schedule`: cron
 
 {/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
@@ -154,6 +162,8 @@ If the key has an expiry, every schedule must set an `until` no later than it; o
 A schedule turned off this way reads `enabled: false`, `authoredEnabled: true`, and resuming the workflow is refused with `409 WORKFLOW_SCHEDULE_LAPSED` until you save it again with a later `until` or a valid key.
 A workflow saved from a signed-in session can schedule with no end.
 
+<span id="webhook--the-workflows-own-inbound-hook" />
+
 ### `webhook`: the workflow's own URL
 
 {/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
@@ -166,6 +176,8 @@ on:
 No provider connection is needed. Creating the workflow returns its hook URL, `POST /v1/hooks/{workflowId}`, and a bearer token, shown once; rotate the token with `POST /v1/workflows/{id}/hook-token/rotate`.
 Callers post a JSON object with `Authorization: Bearer <token>`, and the body becomes `${trigger.*}`: `${trigger.brief}` reads a posted `brief` field.
 Limits: 256 KiB body, 120 requests a minute per workflow, and a repeat with the same `Idempotency-Key` header within 24 hours is dropped.
+
+<span id="action-kinds-do" />
 
 ## Steps (`do`)
 
@@ -355,6 +367,8 @@ Starts a sandbox and returns its id as `${steps[N].sandboxId}`. It does not run 
 
 `fromSnapshot` and `fromSandboxId`, together, restore a named snapshot instead of starting fresh. `resume` and `fromSnapshot` cannot be combined.
 
+<span id="sandboxsnapshot--resume" />
+
 ### `sandbox.snapshot` and `resume`
 
 Saves a started sandbox's disk in the workflow's snapshot list, so later runs restore it instead of starting cold:
@@ -463,6 +477,8 @@ Each key is bound to its receiver's URL when you mint it, and a step that posts 
 **Without `secret`**, the delivery is signed with a key the service shares across every receiver and never gives out, so you cannot verify it. Give the step a `secret`.
 Until you do, treat a delivery as a signal only and read the real state back from the API before acting. An unguessable path segment narrows who can reach the endpoint, but it is still a credential in a URL: keep it out of query strings and logs.
 
+<span id="minting-a-signing-key" />
+
 #### Mint a signing key
 
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
@@ -502,6 +518,8 @@ The query is compared exactly as written, order included, so spell it the same w
 A step whose `url` builds its path from a `${...}` expression names no single receiver, so it cannot name a key. A `${...}` in the host is refused outright, because the URL must resolve to a checked address when you save.
 
 `GET /v1/workflows/notify-secrets` lists your keys with the workflows that name each one, never the values. `DELETE /v1/workflows/notify-secrets/{id}` removes a key no workflow names; while one does, the delete is refused, because a step whose key is gone fails rather than using another key.
+
+<span id="rotating-a-signing-key" />
 
 #### Rotate a signing key
 
@@ -803,6 +821,8 @@ Like `parallel`, a failed item is recorded, an empty list does nothing, and the 
 `parallel` and `foreach` nest one level only. Their child is always one of `sandbox.spawn`, `sandbox.snapshot`, `integration.invoke`, `notify`, `agent.run`, `script.run` or `trace.analyze`, never another `parallel` or `foreach`, a `decision` or a wait.
 When each item needs several operations, do the whole job in one `agent.run` with `connections`.
 
+<span id="graph-topology-id--needs--join" />
+
 ## Graph (`id`, `needs`, `join`)
 
 A plain `do` list is a chain: each step depends on the one before it. `id` and `needs` let you build any graph, including loops with guarded edges:
@@ -855,6 +875,8 @@ do:
 A failed step's output is `{ status: "failed", error }`. A failure goes first to `retry`, then `onError`, then any failure edges; a failure with no step downstream to handle it still fails the run.
 If no dependency can release a step, because every edge is closed or settled without a match, the step is skipped and recorded as skipped.
 
+<span id="guarded-cycles" />
+
 ### Loops with guarded edges
 
 Point a guarded edge back at an earlier step to loop, such as draft, review, steer, draft:
@@ -867,6 +889,8 @@ Point a guarded edge back at an earlier step to loop, such as draft, review, ste
 6. Guard an agent's text with `contains` on a verdict line its prompt asks for, such as `VERDICT: approve` or `VERDICT: revise`.
 
 In a loop, `${steps.<id>}` is always the step's latest visit. The `history` root reads earlier ones: `${history.<id>[0].text}` is the first visit's output, and `${history.<id>}` lists every visit, oldest first.
+
+<span id="control-flow-if--retry--onerror" />
 
 ## Control flow (`if`, `retry`, `onError`)
 
@@ -917,6 +941,8 @@ Any string value in a step can embed `${...}` expressions, resolved when the ste
 Paths use dotted segments, `["quoted-key"]`, `[0]` indexes, and one `[]` per path that maps the rest over each list item (`pull_request.labels[].name`).
 A valid path that finds no data resolves to an empty string, with no error, so use each kind's documented fields exactly. Collection functions accept at most 1000 items; a larger list fails the run.
 
+<span id="string-helpers" />
+
 ### String functions
 
 | Function                       | Result                                             |
@@ -936,6 +962,8 @@ When `integration.invoke` or a decision's `notify` posts to GitHub, Slack, Disco
 | `forComment(value)` | The text for a comment, an issue or a review. It notifies nobody, loads no picture and shows the whole address of every link. Use it for text an agent or another person wrote. |
 | `forChat(value)` | The same for a chat message or `notify`. No address in it is a link, because a chat app opens an address as soon as it is posted. |
 | `asWritten(value)` | The value with everything it does: its pictures load, its links hide their address, its names notify people. Use it only for a value you trust. |
+
+<span id="collection-builtins" />
 
 ### Collection functions
 
@@ -984,6 +1012,8 @@ What each condition can read:
 | Step `if`                           | `trigger.*` and the steps the step is certain to run after, by id or index |
 | `needs[].when`                      | `trigger.*` and any step, by id or index                                   |
 | `wait.event` and `decision` `match` | The delivery (`trigger.*`) only; put step data in `value`                  |
+
+<span id="artifacts-and-kv-state" />
 
 ## Artifacts and state
 
@@ -1042,6 +1072,8 @@ tangle workflows update "$WORKFLOW_ID" wf.yml --note "tighter prompt"
 ```
 
 `tangle workflows get <id> --yaml` prints the current definition. The Platform app shows the same history.
+
+<span id="limits-quick-reference" />
 
 ## Limits
 
