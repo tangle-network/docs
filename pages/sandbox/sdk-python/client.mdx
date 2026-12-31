@@ -31,26 +31,29 @@ with Sandbox(
 
 ```python
 import asyncio
-import os
-from tangle_sandbox import AsyncSandbox, Sandbox
+from tangle_sandbox import AsyncSandbox
 
 async def main():
-    async with AsyncSandbox(
-        api_key=os.environ["TANGLE_API_KEY"],
-        base_url="https://sandbox.tangle.tools",
-        timeout_ms=15_000,
-    ) as client:
-        assert await client.health(), "Async client could not reach the Sandbox API"
-    with Sandbox(
-        api_key=os.environ["TANGLE_API_KEY"],
-        base_url="https://sandbox.tangle.tools",
-        timeout_ms=15_000,
-    ) as client:
-        assert client.health(), "Sync client could not reach the Sandbox API"
-    print("Sync and async clients reached the API with explicit request deadlines")
+    async with AsyncSandbox(timeout_ms=60_000) as client:  # reads TANGLE_API_KEY
+        try:
+            # Two sandboxes at the same time, each with its own limit.
+            boxes = await asyncio.gather(*(
+                client.create(name=name, agent=False, max_spend_usd=0.1, max_lifetime_seconds=300)
+                for name in ("north", "south")
+            ), return_exceptions=True)  # wait for both, also when one fails
+            for box in boxes:
+                if isinstance(box, BaseException):
+                    raise box
+            runs = await asyncio.gather(*(box.exec("nproc") for box in boxes))
+            for box, run in zip(boxes, runs):
+                print(box.name, "has", run.stdout.strip(), "CPUs")
+        finally:
+            await client.delete_created()
 
 asyncio.run(main())
 ```
+
+It prints one line for each sandbox. `delete_created()` deletes what this client made, also when one of the two could not start.
 
 | Parameter | Description |
 | --- | --- |
@@ -67,21 +70,17 @@ Every request carries `Authorization: Bearer <api_key>`.
 {/* sandbox-proof: run */}
 
 ```python
-from tangle_sandbox import CreateSandboxOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create(CreateSandboxOptions(name="environment-example", env={"JOB_LABEL": "daily-report"}, max_lifetime_seconds=300))
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        name="daily-report",
+        env={"REPORT_DAY": "monday"},
+        max_spend_usd=0.1,
+        max_lifetime_seconds=300,
+    )
     try:
-        box.wait_for(SandboxStatus.RUNNING)
-        result = box.exec("printf '%s' \"$JOB_LABEL\"")
-        assert result.exit_code == 0, result.stderr
-        assert result.stdout == "daily-report"
-        print(box.name, result.stdout)
+        print(box.exec('echo "report for $REPORT_DAY"').stdout.strip())  # report for monday
     finally:
         box.delete()
 ```
@@ -94,20 +93,18 @@ Request: `POST /v1/sandboxes`
 {/* sandbox-proof: run */}
 
 ```python
-from tangle_sandbox import BackendConfig, CreateSandboxOptions, GitConfig
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create(CreateSandboxOptions(name="fixer", git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"), backend=BackendConfig(type="claude-code"), max_lifetime_seconds=300))
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        name="fixer",
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type="claude-code"),
+        max_spend_usd=0.5,
+        max_lifetime_seconds=300,
+    )
     try:
-        box.wait_for(SandboxStatus.RUNNING)
-        assert box.name == "fixer"
-        assert box.git.status().is_dirty is False
-        print(box.id, box.git.status().branch)
+        print(box.name, "is on", box.git.status().branch)  # fixer is on main
     finally:
         box.delete()
 ```
@@ -168,39 +165,14 @@ Use `client.create_isolated()` for an [isolated sandbox](/sandbox/security). For
 {/* sandbox-proof: run */}
 
 ```python
-from tangle_sandbox import ListSandboxOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        second_created = client.fetch("POST", "/v1/sandboxes", json={"agent": False, "maxLifetimeSeconds": 300}).raise_for_status().json()
-        try:
-            second = client.get(second_created["id"])
-            assert second is not None
-            second.wait_for(SandboxStatus.RUNNING)
-            first_page = client.list(ListSandboxOptions(limit=1, offset=0))
-            second_page = client.list(ListSandboxOptions(limit=1, offset=1))
-            assert len(first_page) == 1
-            assert len(second_page) == 1
-            assert first_page[0].id != second_page[0].id
-            for item in first_page + second_page:
-                assert item.id
-                assert isinstance(item.status, SandboxStatus)
-            print([item.id for item in first_page], [item.id for item in second_page])
-        finally:
-            client.fetch("DELETE", f"/v1/sandboxes/{second_created['id']}").raise_for_status()
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    offset = 0
+    while page := client.list(limit=100, offset=offset):
+        for box in page:
+            print(box.id, box.status.value, box.name)
+        offset += len(page)
 ```
 
 Lists your sandboxes. `ListSandboxOptions(status=..., limit=..., offset=...)`: `status` is one `SandboxStatus` or a list of them; `limit` is 0 to 1000.
@@ -210,91 +182,38 @@ Request: `GET /v1/sandboxes`
 {/* sandbox-proof: run */}
 
 ```python
-from tangle_sandbox import ListSandboxOptions
-import os
 from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        running = client.list(ListSandboxOptions(status=SandboxStatus.RUNNING, limit=20))
-        assert any(item.id == box.id for item in running)
-        assert all(item.status == SandboxStatus.RUNNING for item in running)
-        print([item.id for item in running])
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    active = client.list(status=[SandboxStatus.PROVISIONING, SandboxStatus.RUNNING], limit=1000)
+    print(len(active), "sandboxes are starting or running")
 ```
 
-`list()` returns personal sandboxes by default. In `ListSandboxOptions`, set `scope` to `team`, `team:<id>` or `all`. Filter on the run label with `run` or the creating key with `created_by_key`. You can also send these filters over HTTP.
+`list()` returns personal sandboxes by default. In `ListSandboxOptions`, set `scope` to `team`, `team:<id>` or `all`. Filter on the run label with `run` or the creating key with `created_by_key`. You can also send these filters over HTTP. This lists the sandboxes of your teams too:
 
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        response = client.fetch("GET", "/v1/sandboxes", params={"scope": "all", "limit": 20})
-        response.raise_for_status()
-        sandboxes = response.json()["sandboxes"]
-        assert any(item["id"] == box.id for item in sandboxes)
-        names = [item["name"] for item in sandboxes]
-        print(names)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    for box in client.list(scope="all", limit=20):
+        print(box.id, box.name)
 ```
 
 ## `get`
 
 `get(sandbox_id: str) -> SandboxInstance | None`
 
-{/* sandbox-proof: skip Production proof adds run metadata, so it cannot verify this example's unchanged metadata round-trip assertion */}
+{/* sandbox-proof: skip Takes the id of one of your sandboxes */}
 
 ```python
-import uuid
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+import sys
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-        "metadata": {"purpose": "lookup-example"},
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        again = client.get(box.id)
-        assert again is not None
-        assert again.id == box.id
-        assert again.status == SandboxStatus.RUNNING
-        assert again.metadata == {"purpose": "lookup-example"}
-        missing = client.get("docs-missing-" + uuid.uuid4().hex)
-        assert missing is None
-        print(again.id, again.metadata)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.get(sys.argv[1])
+    print(box.status.value if box else "There is no sandbox with this id")
 ```
 
 Fetches one sandbox, or `None` when the id does not exist. A deleted sandbox can come back with status `DELETED`.
@@ -308,16 +227,10 @@ Request: `GET /v1/sandboxes/{id}`
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    available = client.health()
-    assert available is True, "Sandbox public health did not answer successfully"
-    print("Sandbox API is available")
+with Sandbox() as client:
+    print("up" if client.health() else "down")
 ```
 
 `True` when `GET /health` answers 2xx; any failure returns `False`. The route needs no key, so `health()` does not check yours.
@@ -329,29 +242,11 @@ with Sandbox(
 {/* sandbox-proof: run */}
 
 ```python
-import math
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        usage = client.usage()
-        assert math.isfinite(usage.compute_minutes)
-        assert usage.active_sandboxes >= 1
-        assert usage.total_sandboxes >= usage.active_sandboxes
-        assert usage.period_end > usage.period_start
-        print(usage.compute_minutes, usage.active_sandboxes, usage.period_start.isoformat())
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    today = client.usage()
+    print(f"{today.compute_minutes:.1f} minutes, {today.active_sandboxes} sandboxes running")
 ```
 
 Compute minutes, active and total sandbox counts, and the reporting period, which is the current day.
@@ -365,21 +260,11 @@ Request: `GET /usage`
 {/* sandbox-proof: run */}
 
 ```python
-import math
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
+with Sandbox() as client:  # reads TANGLE_API_KEY
     plan = client.subscription()
-    assert plan.plan in ("free", "pro", "enterprise")
-    assert math.isfinite(plan.credits_available_usd)
-    assert math.isfinite(plan.credits_used_usd)
-    assert isinstance(plan.overage_allowed, bool)
-    assert isinstance(plan.limits, dict)
-    print(plan.plan, plan.status, plan.credits_available_usd, plan.credits_used_usd)
+    print(plan.plan, plan.status, f"${plan.credits_available_usd:.2f} left")
 ```
 
 Plan, status, credit balance and credits used, monthly balance, maximum concurrent sandboxes, whether overage is on, plan limits and period end.
@@ -393,30 +278,14 @@ Request: `GET /subscription`
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-        "metadata": {"report": "daily"},
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        response = client.fetch("GET", f"/v1/sandboxes/{box.id}", timeout=10)
-        response.raise_for_status()
-        body = response.json()
-        assert body["id"] == box.id
-        assert body["status"] == "running"
-        assert body["metadata"]["report"] == "daily"
-        print(response.status_code, body["metadata"])
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    response = client.fetch("GET", "/v1/startup-scripts", timeout=10)
+    if response.is_success:
+        print([script["name"] for script in response.json()["scripts"]])
+    else:
+        print(response.status_code, response.text)
 ```
 
 Sends an authenticated request to any Sandbox API route the SDK does not wrap. It returns the raw `httpx.Response` and does not raise on a 4xx or 5xx; check `status_code`.
@@ -425,18 +294,10 @@ Connection failures and timeouts still raise `NetworkError` and `TimeoutError`, 
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    response = client.fetch("GET", "/v1/shapes")
-    response.raise_for_status()
-    shapes = response.json()
-    assert shapes["presets"]
-    assert any(preset["name"] == shapes["default"] for preset in shapes["presets"])
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    shapes = client.fetch("GET", "/v1/shapes").raise_for_status().json()
     print(shapes["default"], [preset["name"] for preset in shapes["presets"]])
 ```
 
@@ -451,24 +312,13 @@ small ['nano', 'small', 'medium', 'large']
 {/* sandbox-proof: run */}
 
 ```python
-import os
 from tangle_sandbox import Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
+client = Sandbox()  # reads TANGLE_API_KEY
 try:
-    response = client.fetch("GET", "/v1/environments")
-    response.raise_for_status()
-    assert isinstance(response.json()["environments"], list)
+    print(client.health())
 finally:
     client.close()
-
-closed = False
-try:
-    client.fetch("GET", "/v1/environments")
-except RuntimeError:
-    closed = True
-assert closed, "The closed transport accepted another HTTP request"
-print("Closed the client after reading the environment catalog")
 ```
 
 Closes the connection pool. `with Sandbox(...) as client:` and `async with AsyncSandbox(...) as client:` call it for you.
@@ -496,23 +346,11 @@ Requests: `POST /v1/secrets`, `GET /v1/secrets`, `PUT /v1/secrets/{name}`, `DELE
 {/* sandbox-proof: run */}
 
 ```python
-import uuid
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    environments = client.environments.list()
-    assert environments, "No development environments were returned"
-    selected = environments[0]
-    again = client.environments.get(selected.id)
-    assert again is not None
-    assert again.id == selected.id
-    assert again.runtimes == selected.runtimes
-    assert client.environments.get("docs-missing-" + uuid.uuid4().hex) is None
-    print(selected.id, selected.runtimes)
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    for environment in client.environments.list():
+        print(environment.id, environment.runtimes)
 ```
 
 Environments a create can name: `universal` and your templates as `template:<id>`. Each lists the runtimes it supports in `runtimes`. `get` filters the list.

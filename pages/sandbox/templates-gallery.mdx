@@ -154,24 +154,24 @@ TypeScript creates a personal template with `client.createTemplate({ name, snaps
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  environment: "python:3.12-slim",
+  runtime: "docker",
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
 });
-
-const box = await client.create({ agent: false, environment: "python:3.12-slim", runtime: "docker", maxLifetimeSeconds: 300 });
 try {
-  const result = await box.exec("/usr/local/bin/python3 --version");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert((result.stdout + result.stderr).includes("Python"));
-  console.log(result.stdout || result.stderr);
+  console.log((await box.exec("/usr/local/bin/python3 --version")).stdout.trim());
 } finally {
   await box.delete();
 }
 ```
+
+It prints the version in the image, such as `Python 3.12.12`.
 
 Commands find Tangle's `python3`, `pip` and `node` before the ones in your image. To use the Python your image installed, and the packages in it, call it by its full path as above. `runCode` uses Tangle's Python.
 

@@ -26,19 +26,16 @@ npx tsx browser-check.mts
 
 {/* sandbox-proof: run */}
 ```ts
-import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   capabilities: ["computer_use"],
   resources: { memoryMB: 4096 },
+  maxSpendUsd: 0.1,
   maxLifetimeSeconds: 300,
 });
 const desktop = new Client({ name: "browser-check", version: "1.0.0" });
@@ -57,15 +54,14 @@ import urllib.request
 deadline = time.monotonic() + 10
 while True:
     try:
-        with urllib.request.urlopen("http://127.0.0.1:8000/", timeout=1) as response:
-            assert response.status == 200
+        urllib.request.urlopen("http://127.0.0.1:8000/", timeout=1).close()
         break
     except OSError:
         if time.monotonic() >= deadline:
             raise
         time.sleep(0.1)
 PY`);
-  assert.equal(ready.exitCode, 0, ready.stderr);
+  if (ready.exitCode !== 0) throw new Error(ready.stderr);
 
   const endpoint = await box.getMcpEndpoint();
   await desktop.connect(new StreamableHTTPClientTransport(new URL(endpoint.url), {
@@ -73,7 +69,7 @@ PY`);
   }));
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await desktop.callTool({ name, arguments: args });
-    assert.notEqual(result.isError, true, `MCP tool ${name} failed`);
+    if (result.isError) throw new Error(`MCP tool ${name} failed`);
     return result;
   };
   await call("open_url", { url: "http://127.0.0.1:8000/" });
@@ -83,24 +79,21 @@ PY`);
     .map((part) => part.text)
     .join("\n");
   const button = text.match(/\[([^\]]+)\] button "Generate report"/);
-  assert(button, "Generate report button was absent from the accessibility tree");
-  assert(text.includes('status "Waiting"'), "Waiting status was absent from the accessibility tree");
+  if (!button) throw new Error(`The page has no "Generate report" button:\n${text}`);
   await call("click_element", { ref: button[1] });
   // read_screen includes accessible names; the handler names the status from its rendered text.
   const deadline = Date.now() + 10_000;
   while (true) {
     const changed = await call("read_screen");
     if (changed.content.some((part) => part.type === "text" && part.text.includes("Report ready"))) break;
-    assert(Date.now() < deadline, "The page did not update after clicking");
+    if (Date.now() > deadline) throw new Error("The page did not change after the click");
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
   const captured = await call("computer_use", { action: "screenshot" });
   const image = captured.content.find((part) => part.type === "image");
-  assert(image && image.type === "image" && image.mimeType === "image/png");
-  const png = Buffer.from(image.data, "base64");
-  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-  await writeFile("browser.png", png);
+  if (image?.type !== "image") throw new Error("No screenshot came back");
+  await writeFile("browser.png", Buffer.from(image.data, "base64"));
   console.log("Report ready; saved browser.png.");
 } finally {
   try {
