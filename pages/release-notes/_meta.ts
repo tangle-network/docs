@@ -1,9 +1,7 @@
 import type { Meta } from "nextra";
 
 const meta: Meta = {
-  index: "Overview",
-  all: "All Releases",
-  sandbox: "Sandbox",
+  index: "Release notes",
 };
 
 export default meta;

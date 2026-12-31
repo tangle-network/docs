@@ -44,7 +44,6 @@ const meta: Meta = {
   "api-compliance": "Provider Compliance API",
   "provider-options": "providerOptions.gateway",
   "response-headers": "Response Headers",
-  "feature-flags": "Feature Flags",
   "-- guides": {
     type: "separator",
     title: "Guides",
