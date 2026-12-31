@@ -11,6 +11,17 @@ A fleet is a named set of sandboxes for one job. Give it agents, each with its
 own task, and it creates the sandboxes, runs every agent at once, and reports
 each result. Give it a budget, and the platform refuses any charge past it.
 
+## Choose how to run several agents
+
+| You have | Use | You get |
+|---|---|---|
+| A different task for each agent, and one budget for all | A fleet, on this page | Each agent's answer, and what all of them spent |
+| One task, and you want several tries to choose from | [`tangle lane run`](#try-one-task-several-times) | A patch and a report for each try |
+| One task, and you want to know which coding agent is better at it | [The race program](/sandbox/examples/race-two-agents) | Test result, time, cost and a patch for each agent |
+| Many short questions, and no files to keep | [A batch](/sandbox/runs-and-batch) | One answer per question, with no sandbox to manage |
+
+Agents that should work in the same files share [one sandbox](/sandbox/agents-multiple).
+
 ## Run agents under a budget
 
 Five reviewers, each with one package of the same repository and its own sandbox. All five together can spend $3.
@@ -190,6 +201,32 @@ const files = await fleet.collectArtifacts(
 );
 for (const file of files) console.log(file.label, file.content.length);
 ```
+
+## Try one task several times
+
+The same agent can fail once and succeed on the next try. `tangle lane run` gives several agents the same task, each in its own sandbox. Save a [profile](/sandbox/cloud-agents-profiles#a-profile-in-one-file) that names a coding agent and a model, then run:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle lane run --profile ./profile.json \
+  --repo https://github.com/tangle-network/sandbox-demo@main \
+  --brief 'npm test fails. Find the cause and fix it.' \
+  --lanes 3 --max-run 30m --out ./lanes
+```
+
+You pay for all three. Each one writes `patch.diff`, `report.json` and `events.ndjson`
+under `./lanes`, then its sandbox is deleted. For a different task each, replace
+`--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
+must be public.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every agent finished. This doesn't say the tests pass, so check each patch. |
+| 1 | At least one agent's turn failed. |
+| 2 | A sandbox wasn't created. |
+| 3 | The outcome is unknown. |
+| 4 | A patch couldn't be read. |
 
 ## Run commands across machines
 
