@@ -3,6 +3,8 @@ title: Product examples
 description: Complete programs that put sandbox agents behind a product, with one sandbox per customer, chat routes that survive retries, batches, hosted runs, cost reporting and email or iMessage lines.
 ---
 
+import { Callout } from "nextra/components";
+
 # Product examples
 
 Each program is complete TypeScript. Set `TANGLE_API_KEY`, install
@@ -353,7 +355,11 @@ code through the sandbox tools. Guide: [OpenAI](/sandbox/agents-openai).
 
 ## Chat from a Cloudflare Worker
 
-A `/chat` route that survives retries and reconnects. The browser sends a
+<Callout type="warning">
+Do not put this in front of real users as it is. Every user shares the one sandbox in `SANDBOX_ID`, and the agents in one sandbox can read [each other's files](/sandbox/concepts#the-security-boundary). Give each user a sandbox with [`client.instances`](/sandbox/instances). The route also starts a new session for each turn, so the agent does not remember the last message, and a browser can miss the first events of an answer.
+</Callout>
+
+A `/chat` route that a browser can retry and reconnect to. The browser sends a
 stable `x-conversation-id` and `x-turn-id` with its own bearer token; the
 Worker keeps the account key.
 
@@ -361,7 +367,7 @@ Worker keeps the account key.
 - `dispatchPrompt(prompt, { sessionId, turnId })` starts the turn once. A
   retry with the same `turnId` joins it.
 - `box.session(id).events({ since })` replays the turn's events after the
-  browser's `Last-Event-ID`, so a dropped connection loses nothing.
+  browser's `Last-Event-ID`. Without `since` it starts with the events that come next.
 
 `chat.ts`, the Worker:
 
@@ -431,7 +437,8 @@ export default {
 
 `worker-chat-auth.ts`, the helper module. It checks the browser's token with
 your auth server and derives the session id from the user, conversation and
-turn, so one user can never reach another user's session.
+turn, so a browser cannot name another user's session. The agents still share
+one sandbox and its files.
 
 {/* sandbox-proof: skip Worker authentication module requires the deployed application introspection service */}
 
