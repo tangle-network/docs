@@ -10,7 +10,7 @@
 // the price of one machine from the live rate card.
 // If a source cannot be reached, its committed values are kept and the build says so.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { getJson, npmPackage } from './published.mjs';
 
 const PACKAGE = '@tangle-network/sandbox';
 const OUT = new URL('../data/sandbox-limits.json', import.meta.url);
@@ -37,20 +37,6 @@ export function formatValue(n, kind) {
   if (kind === 'ms') return `${group(n)} ms`;
   for (const [unit, size] of [['GiB', 1024 ** 3], ['MiB', 1024 ** 2], ['KiB', 1024]]) if (n >= size && n % size === 0) return `${group(n / size)} ${unit}`;
   return `${group(n)} bytes`;
-}
-
-// Minimal ustar reader: yields [path, Buffer] for each regular file.
-function* untar(buf) {
-  for (let off = 0; off + 512 <= buf.length;) {
-    const header = buf.subarray(off, off + 512);
-    if (header.every((b) => b === 0)) return;
-    const str = (a, b) => header.subarray(a, b).toString('utf8').replace(/\0.*$/s, '');
-    const size = parseInt(str(124, 136).trim() || '0', 8);
-    const name = [str(345, 500), str(0, 100)].filter(Boolean).join('/');
-    const type = str(156, 157);
-    if (type === '0' || type === '') yield [name, buf.subarray(off + 512, off + 512 + size)];
-    off += 512 + Math.ceil(size / 512) * 512;
-  }
 }
 
 // Evaluates `const NAME = <arithmetic over numbers and other constants>;` from the bundle's JavaScript.
@@ -84,8 +70,6 @@ export function readConstants(files) {
   return evaluate;
 }
 
-const getJson = (url) => fetch(url, { signal: AbortSignal.timeout(30000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-
 // Each plan's monthly price and how many sandboxes it runs at once, in the service's own words.
 export function planValues(plans) {
   const values = {};
@@ -118,14 +102,13 @@ async function main() {
     ...(plans?.data ? planValues(plans.data) : keep(PLANS, /^PLAN_/)),
     ...(card?.pools ? machineValue(card) : keep(RATES, /^MACHINE_/)),
   };
-  const meta = await fetch(`https://registry.npmjs.org/${PACKAGE.replace('/', '%2f')}/latest`, { signal: AbortSignal.timeout(30000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const tarball = meta && await fetch(meta.dist.tarball, { signal: AbortSignal.timeout(60000) }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
-  if (!tarball) {
+  const sdk = await npmPackage(PACKAGE);
+  if (!sdk) {
     writeFileSync(OUT, `${JSON.stringify({ ...kept, values: { ...kept.values, ...live } }, null, 2)}\n`);
     console.warn(`sandbox-limits: npm unreachable; keeping data/sandbox-limits.json from ${PACKAGE}@${kept.version}`);
     return;
   }
-  const files = [...untar(gunzipSync(Buffer.from(tarball)))].filter(([p]) => /^package\/dist\/.*\.js$/.test(p)).map(([, b]) => b.toString('utf8'));
+  const files = [...sdk.files].filter(([p]) => /^dist\/.*\.js$/.test(p)).map(([, text]) => text);
   const evaluate = readConstants(files);
   const values = {};
   const missing = [];
@@ -134,9 +117,9 @@ async function main() {
     if (v === undefined) missing.push(name);
     else values[name] = { value: v, text: formatValue(v, kind) };
   }
-  if (missing.length) throw new Error(`sandbox-limits: ${PACKAGE}@${meta.version} has no ${missing.join(', ')}; update scripts/sandbox-limits.mjs and pages/sandbox/limits.mdx`);
-  writeFileSync(OUT, `${JSON.stringify({ package: PACKAGE, version: meta.version, values: { ...values, ...live } }, null, 2)}\n`);
-  console.log(`sandbox-limits: ${Object.keys(values).length} limits from ${PACKAGE}@${meta.version}`);
+  if (missing.length) throw new Error(`sandbox-limits: ${PACKAGE}@${sdk.version} has no ${missing.join(', ')}; update scripts/sandbox-limits.mjs and pages/sandbox/limits.mdx`);
+  writeFileSync(OUT, `${JSON.stringify({ package: PACKAGE, version: sdk.version, values: { ...values, ...live } }, null, 2)}\n`);
+  console.log(`sandbox-limits: ${Object.keys(values).length} limits from ${PACKAGE}@${sdk.version}`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
