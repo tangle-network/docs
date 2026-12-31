@@ -130,6 +130,12 @@ identical agents.
 Agents on one sandbox share its files, CPU and memory. Give an agent its own
 sandbox when it writes to the repository or runs untrusted code.
 
+`"auto"` counts 180 MiB for the sandbox itself, 570 MiB for each OpenCode agent
+and 256 MiB for each Codex agent, so 4 GiB hold six OpenCode agents. An agent
+whose memory use isn't known gets a sandbox of its own. Two agents that read
+the same instruction file, such as `AGENTS.md`, share a sandbox only when their
+profiles match.
+
 ## Run and watch
 
 `fleet.run()` starts one turn on each agent at once and yields events as they
@@ -186,6 +192,37 @@ const { interrupted, children, failures } = await fleet.cancel();
 `cancel()` aborts the runs this handle started, interrupts every agent's
 session, and cancels child fleets. The sandboxes keep running until
 `delete()`.
+
+**Make the budget much larger than one call for each agent.** Before each model
+call, the most it could cost is set aside. Many agents at once set aside much
+more than they spend, and a small budget then ends turns long before it is spent.
+
+A budget must also cover the longest time its sandboxes can run, or the fleet
+isn't created. For a small budget, set a shorter `maxLifetimeSeconds` or use
+fewer sandboxes.
+
+## Keep a fleet going without your program
+
+`fleet.run()` ends its turns when your program stops. For work that must go on,
+call `fleet.driveTurns()` from a scheduled job until every turn is done. Each
+call starts the turns that haven't started, looks at the others, and returns:
+
+{/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
+
+```ts
+const turns = await fleet.driveTurns(
+  fleet.agents.map((agent) => ({
+    agentId: agent.agentId,
+    message: agent.agentId === "cli" ? "Review packages/cli." : "Review packages/api.",
+    options: { turnId: "review-1" }, // the same id on every call
+  })),
+);
+```
+
+This is for fleets without `budgetUsd`. Only the program that created a budgeted
+fleet can run its agents.
+
+Save the results of finished agents yourself if the work takes hours.
 
 ## Collect files from the agents
 
@@ -251,7 +288,8 @@ try {
 ```
 
 `fleet.dispatchExec(command, { machines })` runs one command on many machines
-and returns a result per machine.
+and returns a result per machine. A command can run for 10 minutes at most, and six
+machines run at once; the others wait.
 `client.fleets.createWithCoordinator({ coordinator, workers })` creates a
 coordinator machine plus workers.
 
