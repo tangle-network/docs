@@ -38,7 +38,7 @@ maxRunCostUsd: 5                     # optional; spend cap for one run, at most 
 | `on`            | One trigger object (`provider_event`, `schedule` or `webhook`), or a list of 1 to 10. A list means any of them: whichever entry fires, the one `do` body runs once, even when one delivery matches several entries.                                                            |
 | `do`            | Ordered list of steps, 1 to 50. The cap counts work at run time: a `foreach` counts as its largest fan-out of 50, a `parallel` counts its branches, and a `retry` multiplies its step.                                                                                         |
 | `maxNodeVisits` | Optional, default 25, at most 100. Each entry into a step counts as one visit; a run that exceeds the budget fails with `CYCLE_BUDGET_EXCEEDED`. It matters only for graphs with loops; set it to a small multiple of the rounds you expect.                                   |
-| `maxRunCostUsd` | Optional, a positive number up to 10000. Before each further billable step, the run compares the spend booked so far with the cap and fails with `RUN_COST_CAP_EXCEEDED` once the cap is reached. Without it, the service default applies; with no default the run has no cap. |
+| `maxRunCostUsd` | Optional, a positive number up to 10000. Before each further billable step, the run compares the spend booked so far with the cap and fails with `RUN_COST_CAP_EXCEEDED` once the cap is reached. Without it, the service default applies; with no default the run has no cap. A step already running finishes, so a run can end slightly above the cap. When a model call has no price yet and could reach the cap, the run waits up to 30 seconds and stops with `RUN_COST_PENDING`; rerun it from that step. |
 
 Unknown keys are rejected everywhere, so a misspelled field is an error rather than ignored config.
 
@@ -230,6 +230,37 @@ Field rules:
 - `timeout`: this step's time budget, as a duration (`20m`, `45m`) or milliseconds, from 1 second to 1 hour, default 10 minutes. A value out of range fails the save.
   A step that runs past its budget is stopped and returns nothing, so give long work the budget it needs. The service can enforce a lower maximum; a longer budget is then cut to it, and the timeout error names both numbers.
   Inside `parallel` or `foreach`, a branch sets its own `timeout`, and the group's budget still bounds the whole group. An interactive run ignores `timeout` and uses the interactive session limit. The budget applies to each attempt, so a step with `retry` can use it once per attempt.
+
+#### Propose the files an agent edits
+
+With `source.changes: true` the agent edits its checkout, and the platform reads the edited files back as the step's `changes`. The sandbox never holds a credential that can write to the repository. A later step proposes the files on a new branch:
+
+{/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
+
+```yaml
+- id: fix
+  agent.run:
+    topology: { single: {} }           # required with changes
+    profile: { name: fixer, prompt: { systemPrompt: "You fix failing tests." } }
+    prompt: "Run the tests. If one fails, fix it with the smallest change."
+    source: { repo: owner/name, ref: main, changes: true }
+- id: propose
+  if: { path: steps.fix.changes, op: truthy }   # skipped when nothing changed
+  integration.invoke:
+    path: github.pulls.propose
+    input:
+      owner: owner
+      repo: name
+      base: main
+      branch: "fix/tests-${trigger.payload.after}"
+      title: Fix the failing tests
+      body: "${forComment(steps.fix.finalMessage)}"
+      files: "${steps.fix.changes}"
+```
+
+`finalMessage` is the agent's last message. `changes` is a list of `{ path, content, mode? }` and `{ path, delete: true }`, or `[]` when the agent changed nothing. Files git ignores are left out. The step fails and names the file when a change is not text, is a link or submodule, or contains one of the run's credentials. It also fails above 50 files or 512 KiB in all.
+
+`github.pulls.propose` opens a draft and refuses a branch that already exists. It writes whole files onto the current head of `base`. If someone merged a change to the same file while the agent worked, the draft shows that change as removed.
 
 #### Topologies
 
@@ -895,6 +926,16 @@ A valid path that finds no data resolves to an empty string, with no error, so u
 | `upper(value)`, `lower(value)` | Upper or lower case.                               |
 | `slice(value, start, end)`     | A substring.                                       |
 | `join(value, ", ")`            | A list joined with a separator.                    |
+
+### Text you post
+
+When `integration.invoke` or a decision's `notify` posts to GitHub, Slack, Discord, Telegram, Microsoft Teams, Linear or Jira, each `${...}` in the text appears as it was written. It notifies nobody, loads no picture and hides no address. What you type around it works as usual. Three functions choose something else:
+
+| Function | Result |
+| --- | --- |
+| `forComment(value)` | The text for a comment, an issue or a review. It notifies nobody, loads no picture and shows the whole address of every link. Use it for text an agent or another person wrote. |
+| `forChat(value)` | The same for a chat message or `notify`. No address in it is a link, because a chat app opens an address as soon as it is posted. |
+| `asWritten(value)` | The value with everything it does: its pictures load, its links hide their address, its names notify people. Use it only for a value you trust. |
 
 ### Collection functions
 
