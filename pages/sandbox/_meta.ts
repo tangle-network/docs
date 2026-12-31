@@ -121,7 +121,7 @@ const meta: Meta = {
   "web-app": "Dashboard",
   "release-notes": {
     title: "Release notes",
-    href: "/release-notes/sandbox",
+    href: "/release-notes",
   },
   "-- compare": {
     type: "separator",
