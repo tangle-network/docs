@@ -60,6 +60,8 @@ Codex reads only the name, so let the name say when to use the skill.
 
 Put each part of an agent in its own field and keep the prompt short.
 
+Agents differ in what they accept. A create with a setting its agent can't take fails with `HARNESS_SETTING_UNSUPPORTED`, which names the setting. The SDK's README lists [what each agent takes](https://www.npmjs.com/package/@tangle-network/sandbox#what-each-agent-takes).
+
 ## Start an agent from the profile
 
 Use a [Sandbox key and prepaid credit](/sandbox/quickstart#get-an-api-key).
@@ -149,7 +151,19 @@ or a [coding plan](/sandbox/cloud-agents-coding-plans) through OpenCode.
 
 `tangle sandbox create --profile <value>` reads a file when the value starts
 with `.` or `/` or ends in `.json`. Any other value is a profile name from the
-platform catalog: built-in profiles plus the ones you stored.
+platform catalog: built-in profiles, such as `code-reviewer`, plus the ones you stored.
+
+To change a built-in profile, save it as a file and edit that. A later change in the catalog doesn't reach your copy:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+curl -fsS https://id.tangle.tools/v1/agent-profiles/code-reviewer \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq .data.definition > agents/code-reviewer.json
+```
+
+`https://id.tangle.tools/v1/agent-profiles` lists the names: the built-in ones and yours.
 
 Use `--profile-stdin` to read a profile from standard input.
 For a single turn, `tangle agent prompt --profile` accepts a local JSON file,
@@ -196,7 +210,25 @@ const reviewerAgent = await box.agents.start({
 ```
 
 [Several agents in one sandbox](/sandbox/agents-multiple) covers shared and
-isolated workspaces.
+isolated workspaces. In a shared one, two profiles for the same coding agent can
+have a skill with the same name. The later profile then replaces it.
+
+### Start in a named folder
+
+`workspace: { name: "alice" }` in a profile starts the agent in a folder of that name.
+Tangle chooses the path. The name gives nobody access to the folder.
+
+{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+
+```ts
+const box = await client.create({
+  backend: { type: "codex", profile: { workspace: { name: "alice" } } },
+  maxSpendUsd: 1,
+});
+await box.workspaces.named("alice").writeFile("input.txt", "Review the latest changes");
+```
+
+If you also set `workspace` on `create`, both names must match.
 
 ## Where a profile can run
 

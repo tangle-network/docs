@@ -48,6 +48,19 @@ tangle workflows events "$WORKFLOW_ID" "$RUN_ID"       # follow a run live
 human `decision` step returns as `waiting`; resolve it with
 `tangle workflows decision-resolve <workflow-id> <run-id> --choice approve`.
 
+### Find a run again after a lost answer
+
+Give a run a key of your own when you start it. If the answer is lost, look the key up to find the run and follow it:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle workflows run "$WORKFLOW_ID" --idempotency-key issue-123 --input text="Login fails"
+tangle workflows run "$WORKFLOW_ID" --lookup-key issue-123 --wait
+```
+
+The lookup starts nothing, and a key it doesn't know is an error. To send the run again, repeat the first command with the same key and input. Without a key, every `run` starts a new one.
+
 Every `workflows` command accepts `--json` for scripts. [Workflow commands](/sandbox/cli/workflows) lists every command and flag.
 
 ## From TypeScript
