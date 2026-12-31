@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Writes llms.txt and llms-full.txt into the built site, from the same source as the HTML pages.
+// Writes llms.txt, llms-full.txt and a plain-text .md beside every page into the built site, from the same source
+// as the HTML pages.
 //
 //   node scripts/build-llms.mjs <outDir>      (yarn build runs it after `next build`, with outDir dist)
 //
@@ -7,10 +8,12 @@
 //               does not link yet, so a new page is listed the day it ships.
 // llms-full.txt = the text of every page under pages/, in llms.txt order, each starting with its Source URL.
 //               It is built from the MDX source on every build, so it cannot drift from the pages.
+// <page>.md    = that page's text from llms-full.txt; the home page is /index.md. _headers names the HTML page as
+//               canonical, so search engines don't list the text copy.
 // The build fails when a page cannot be rendered to text. scripts/check-public.mjs then checks the
 // links in both files against the built site.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 
 const ORIGIN = 'https://docs.tangle.tools';
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -127,7 +130,7 @@ export function build() {
   });
   const byRoute = new Map(pages.map((p) => [p.route, p]));
 
-  const index = readFileSync(join(ROOT, 'llms', 'llms.txt'), 'utf8').trimEnd();
+  const index = inlineValues(readFileSync(join(ROOT, 'llms', 'llms.txt'), 'utf8')).trimEnd();
   if (/^## Optional\b/m.test(index)) throw new Error('llms/llms.txt must not have an Optional section; the build adds it');
   const listed = new Set(linkedPaths(index).filter((p) => byRoute.has(p)));
   const rest = pages.filter((p) => !listed.has(p.route)).sort((a, b) => a.route.localeCompare(b.route));
@@ -144,6 +147,7 @@ export function build() {
     `Pages: ${order.length}. Each page starts with a "Source:" line giving its URL. Code blocks are exactly as published; tabbed examples are labelled with their tab name.`,
   ].join('\n');
   const problems = [];
+  const texts = {};
   const sections = order.map((r) => {
     const p = byRoute.get(r);
     const bad = leftovers(p.text);
@@ -151,11 +155,13 @@ export function build() {
     let text = p.text;
     if (!text || r === '/') text = `# ${p.title}\n\n${p.description || 'The docs home page links to each product section listed in llms.txt.'}`;
     else if (!/^#\s/m.test(text)) text = `# ${p.title}\n\n${text}`;
-    return `Source: ${ORIGIN}${r === '/' ? '/' : r}\n\n${text}`;
+    const section = `Source: ${ORIGIN}${r === '/' ? '/' : r}\n\n${text}`;
+    texts[r] = `${section}\n`;
+    return section;
   });
   if (sections.length !== pages.length) problems.push(`llms-full.txt has ${sections.length} pages; pages/ has ${pages.length}`);
   if (problems.length) throw new Error(`llms files not built:\n- ${problems.join('\n- ')}`);
-  return { llms, full: `${head}\n\n---\n\n${sections.join('\n\n---\n\n')}\n`, pages: pages.length, optional: optional.length };
+  return { llms, full: `${head}\n\n---\n\n${sections.join('\n\n---\n\n')}\n`, pages: pages.length, optional: optional.length, texts };
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
@@ -165,7 +171,18 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()
     const r = build();
     writeFileSync(join(outDir, 'llms.txt'), r.llms);
     writeFileSync(join(outDir, 'llms-full.txt'), r.full);
-    console.log(`build-llms: llms.txt (${Buffer.byteLength(r.llms)} bytes, ${r.optional} pages added under Optional), llms-full.txt (${Buffer.byteLength(r.full)} bytes, ${r.pages} pages)`);
+    const headers = [];
+    for (const [page, text] of Object.entries(r.texts)) {
+      const name = `${page === '/' ? '/index' : page}.md`;
+      const file = join(outDir, name);
+      if (existsSync(join(ROOT, 'public', name))) throw new Error(`public${name} already exists; ${page} cannot have a text copy there`);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+      headers.push(`${name}\n  Link: <${ORIGIN}${page}>; rel="canonical"`);
+    }
+    if (existsSync(join(ROOT, 'public', '_headers'))) throw new Error('public/_headers exists; merge it with the headers written here');
+    writeFileSync(join(outDir, '_headers'), `${headers.join('\n')}\n`);
+    console.log(`build-llms: llms.txt (${Buffer.byteLength(r.llms)} bytes, ${r.optional} pages added under Optional), llms-full.txt (${Buffer.byteLength(r.full)} bytes, ${r.pages} pages), and ${Object.keys(r.texts).length} pages as .md`);
   } catch (error) {
     console.error(error.message);
     process.exit(1);

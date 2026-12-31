@@ -48,7 +48,7 @@ navigation.
 
     ```bash
     # create a new folder to get going
-    git clone https://github.com/tangle-network/tangle-docs.git
+    git clone https://github.com/tangle-network/docs.git
     ```
 
 2.  **Install dependencies**
@@ -56,7 +56,7 @@ navigation.
     Navigate into your new site's directory and install all dependencies.
 
     ```bash
-    cd tangle-docs/
+    cd docs/
     yarn install
     ```
 

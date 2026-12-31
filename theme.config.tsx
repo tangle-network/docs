@@ -13,7 +13,7 @@ const SITE_ROOT = "https://docs.tangle.tools";
 // These are the committed, inspected 1200 x 630 PNG cards. Keep an added
 // front-matter image's facts here before advertising it in a social preview.
 const posterAlt: Record<string, string> = {
-  "/og-tangle-v1.png": "Tangle logo beside an indigo knot",
+  "/share-tangle.png": "Tangle logo",
   "/images/og/integrations-hub.png": "Integration Hub: Connect the tools your business uses",
   "/images/og/cloudbeds.png": "Connect Cloudbeds: Property data, housekeeping, and folios",
   "/images/og/pricelabs.png": "Connect PriceLabs: Pricing data, costs, and setup requirements",
@@ -49,7 +49,7 @@ function Head() {
   // rebrand and break every link preview at once.
   const imagePath = typeof frontMatter.image === "string"
     ? frontMatter.image
-    : "/og-tangle-v1.png";
+    : "/share-tangle.png";
   if (!Object.hasOwn(posterAlt, imagePath)) {
     throw new Error(`Add verified social poster facts for ${imagePath}`);
   }
@@ -78,6 +78,8 @@ function Head() {
       <title>{title}</title>
       <meta name="description" content={description} />
       <link rel="canonical" href={social.canonicalUrl} />
+      {/* scripts/build-llms.mjs writes this text copy of every page. */}
+      <link rel="alternate" type="text/markdown" href={`${pathname === "/" ? "/index" : pathname}.md`} />
       {social.tags.map((tag) => (
         <meta key={"property" in tag ? tag.property : tag.name} {...tag} />
       ))}
@@ -99,7 +101,7 @@ const theme: DocsThemeConfig = {
       </ThemeTitle>
     ),
   },
-  docsRepositoryBase: "https://github.com/tangle-network/tangle-docs/tree/main",
+  docsRepositoryBase: "https://github.com/tangle-network/docs/blob/main",
   toc: {
     float: true,
   },
@@ -143,10 +145,11 @@ const theme: DocsThemeConfig = {
     defaultTheme: "light",
   },
   color: {
-    hue: 236,
-    saturation: {
-      light: 80,
-      dark: 40,
+    hue: 246,
+    saturation: 54,
+    lightness: {
+      light: 56.3,
+      dark: 78,
     },
   },
 };

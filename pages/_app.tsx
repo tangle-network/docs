@@ -1,5 +1,6 @@
 // _app.tsx
 
+import "@fontsource-variable/inter";
 import "../globals.css";
 
 import type { NextPage } from "next";

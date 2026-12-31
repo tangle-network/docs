@@ -1,6 +1,6 @@
 ---
 title: Workflow templates
-description: The eight shipped workflow templates, from pull request review to a senior design audit, with their parameters, and how to create one with tangle workflows init, edit it and turn it on.
+description: The shipped workflow templates, from pull request review and fixing what a merge broke to a senior design audit, with their parameters, and how to create one with tangle workflows init, edit it and turn it on.
 ---
 
 import { Callout } from "nextra/components";
@@ -47,6 +47,7 @@ You can also create a workflow from a template in the [Platform app](https://id.
 | Template id | Name | Trigger | Needs |
 | --- | --- | --- | --- |
 | `pr-review` | PR Review | Pull request opened or marked ready | GitHub |
+| `fix-after-merge` | Fix what a merge broke | Pull request merged into the default branch | GitHub; Slack and Linear are optional |
 | `issue-triage` | Issue Triage | Issue opened | GitHub |
 | `email-security-digest` | Daily digest | Daily schedule | Gmail; GitHub to post to an issue |
 | `ralph-loop` | Ralph loop | Weekday schedule | Nothing |
@@ -68,6 +69,24 @@ A final step joins the four verified lists and posts one review with only the co
 | `model` | The Router model every reviewer, verifier and the final step use; the template sets a default |
 
 It starts up to four sandboxes at once, so your plan must allow that many concurrent sandboxes; on a plan that allows fewer, the extra sandboxes are refused with `CONCURRENT_LIMIT` and those steps fail.
+
+### Fix what a merge broke (`fix-after-merge`)
+
+After each pull request is merged into the default branch, an agent checks what that merge broke or left undone: a build or test that passed before, code or docs that still use something it renamed or removed, or work it describes that is missing.
+
+1. When it finds a problem, the workflow opens one draft pull request with the fix.
+2. A second agent reviews the fix, and the Tangle Hub GitHub App posts that review on it.
+3. Your team gets two sentences in Slack: what broke, who should look, and the link. The same two sentences are added to the Linear ticket the merged pull request names, such as `ENG-123`.
+
+When the merge left nothing to fix, the run ends there: no pull request and no message. The workflow never merges, never pushes to the default branch, opens at most one fix for each merge, and does not start when one of its own fixes is merged.
+
+| Parameter | Values |
+| --- | --- |
+| `repository` | The repository to watch, as `owner/name` |
+| `spendLimit` | US dollars one run may spend, `5` by default. A run that reaches it stops before its next step |
+| `slackChannel` | Optional. The Slack channel ID that gets the message |
+| `linearTeam` | Optional. The letters in your ticket numbers, such as `ENG` |
+| `model` | The Router model both agents use; the template sets a default |
 
 ### Issue Triage (`issue-triage`)
 
