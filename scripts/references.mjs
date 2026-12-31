@@ -19,7 +19,7 @@ const REFERENCES = [errors, cli, rest];
 
 async function main() {
   const packages = new Map();
-  const found = [];
+  const found = [], versions = [];
   for (const ref of REFERENCES) {
     for (const name of ref.packages) if (!packages.has(name)) packages.set(name, await (name.startsWith('https:') ? publishedJson : npmPackage)(name));
     const read = ref.packages.map((name) => packages.get(name));
@@ -30,9 +30,20 @@ async function main() {
     const model = ref.read(read);
     const changed = ref.write(model, read[0].version);
     console.log(`references: ${ref.name} from ${read[0].name}@${read[0].version}; ${changed.length ? `wrote ${changed.join(', ')}` : 'no change'}`);
-    found.push(...ref.problems(model));
+    const wrong = ref.problems(model);
+    if (wrong.length) versions.push(...read.map((p) => `${p.name}@${p.version}`));
+    found.push(...wrong);
   }
-  if (found.length) throw new Error(`references: the pages disagree with the published packages:\n- ${found.join('\n- ')}`);
+  if (!found.length) return;
+  throw new Error([
+    `The site was not built: ${found.length} ${found.length === 1 ? 'place names' : 'places name'} something the published packages do not have. The site online stays as it was.`,
+    `Read from ${[...new Set(versions)].join(', ')}.`,
+    '',
+    ...found.map((line) => `- ${line}`),
+    '',
+    'What to do: open each file at its line and do what the line says. If a release removed the name, change the text around it too.',
+    'Then commit to a pull request: its Netlify preview runs this check again. Never edit between "generated:" markers; the next build writes that part again.',
+  ].join('\n'));
 }
 
 main().catch((error) => { console.error(error.message); process.exit(1); });
