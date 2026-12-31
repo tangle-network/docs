@@ -13,37 +13,48 @@ each result. Give it a budget, and the platform refuses any charge past it.
 
 ## Run agents under a budget
 
-The snippets on this page use a `client` created with
-`new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" })`. The complete
-programs are in [fleet examples](/sandbox/examples/fleets).
+Five reviewers, each with one package of the same repository and its own sandbox. All five together can spend $3.
 
-<Tabs items={["TypeScript", "CLI"]}>
+<Tabs items={["TypeScript", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: skip The release runner's key cannot create fleets */}
 
-```ts
+```ts filename="review.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const packages = ["api", "web", "worker", "cli", "shared"];
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const fleet = await client.fleets.create({
-  agents: [
-    { agentId: "tests", task: "List the three slowest tests and why." },
-    { agentId: "todos", task: "Find every TODO and group them by file." },
-    { agentId: "deps", task: "Say what each dependency is used for." },
-  ],
-  placement: { agentsPerSandbox: 3 },
+  agents: packages.map((name) => ({
+    agentId: name,
+    task:
+      `Review packages/${name} for unhandled promise rejections. ` +
+      "Answer with file:line for each finding, or none.",
+  })),
+  placement: "dedicated",
   defaults: {
     git: { url: "https://github.com/tangle-network/sandbox-demo" },
-    backend: { type: "claude-code" },
-    maxLifetimeSeconds: 900,
+    backend: { type: "codex" },
   },
-  budgetUsd: 1,
+  budgetUsd: 3,
 });
 try {
-  const results = await fleet.runAll();
-  for (const r of results) console.log(r.agentId, r.status, r.result?.response);
-  console.log(await fleet.spend());
+  for await (const event of fleet.run()) {
+    if (event.type === "agent.finished") {
+      const { agentId, status, result } = event.result;
+      console.log(`${agentId}: ${status}\n${result?.response ?? ""}\n`);
+    }
+  }
+  const { spentUsd } = await fleet.spend();
+  console.log(`$${spentUsd} spent`);
 } finally {
   await fleet.delete();
 }
 ```
+
+You see each package's findings as soon as its reviewer is done, then what all of them spent. One agent that fails doesn't stop the others; its status says so.
+
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
@@ -229,32 +240,38 @@ the id.
 Python fleets run commands across machines. Agent fleets with `run()` and
 budgets are TypeScript and CLI only.
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: skip The release runner's key cannot create fleets */}
 
-```python
+```python filename="fleet.py"
+from tangle_sandbox import (
+    CreateSandboxFleetWithCoordinatorOptions,
+    CreateSandboxOptions,
+    FleetExecDispatchOptions,
+    Sandbox,
+    SandboxFleetMachineSpec,
+)
+
+client = Sandbox()  # reads TANGLE_API_KEY
 fleet = client.fleets.create_with_coordinator(
     CreateSandboxFleetWithCoordinatorOptions(
         defaults=CreateSandboxOptions(max_lifetime_seconds=30 * 60),
-        policy=SandboxFleetPolicy(max_machines=3, max_concurrent_creates=2),
         workers=[SandboxFleetMachineSpec(machine_id="worker-1"), SandboxFleetMachineSpec(machine_id="worker-2")],
     )
 )
 try:
-    results = fleet.dispatch_exec("hostname", FleetExecDispatchOptions(machines=fleet.ids))
-    for result in results:
-        print(result["machineId"], result.get("result", {}).get("stdout"))
+    for result in fleet.dispatch_exec("hostname", FleetExecDispatchOptions(machines=fleet.ids)):
+        print(result["machineId"], result.get("result", {}).get("stdout") or result.get("error"))
 finally:
     fleet.delete()
 ```
 
-The Python SDK refuses shared fleet workspaces. The complete Python program is
-in [fleet examples](/sandbox/examples/fleets#run-a-command-across-machines-from-python).
+The Python SDK refuses shared fleet workspaces.
 
 Agents can manage fleets themselves through the fleet tool packs; see
 [Integrations](/sandbox/integrations).
 
 ## Next
 
-- [Fleet examples](/sandbox/examples/fleets): fan out reviews, translate, shard tests, stop at a soft cap.
+- [Split a test suite across machines](/sandbox/examples/shard-a-test-suite)
 - [Pricing and spend](/sandbox/cost)
 - [Agent graphs](/sandbox/agents-graphs)

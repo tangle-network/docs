@@ -108,23 +108,39 @@ const run = await again.prompt("Implement step 2 of your plan.", {
 
 ## Start a turn and collect it later
 
-`dispatchPrompt()` starts a turn and returns at once. The coding agent keeps
-working in the sandbox after your process exits. Any process can collect the
-result or replay the events.
+Some tasks take hours. Start one, close your laptop, and fetch the result with a second command.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+{/* sandbox-proof: skip Needs a second start with the IDs the first one printed */}
 
-```ts
-const run = await box.dispatchPrompt("Upgrade each dependency and run the tests.", {
-  sessionId: "upgrade-deps",
-});
-console.log(run.executionId, run.status, run.dispatched);
+```ts filename="upgrade.mts"
+import { Sandbox } from "@tangle-network/sandbox";
 
-// Later, in any process.
-const box2 = await client.get(sandboxId);
-const result = await box2!.session("upgrade-deps").result({ executionId: run.executionId });
-console.log(result.status, result.response);
+const client = new Sandbox();
+const [sandboxId, executionId] = process.argv.slice(2);
+
+if (!sandboxId) {
+  const box = await client.create({
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    backend: { type: "codex" },
+    maxSpendUsd: 5,
+    maxLifetimeSeconds: 8 * 3600,
+  });
+  const run = await box.dispatchPrompt(
+    "Upgrade each dependency one at a time. Run the tests after each, and undo any upgrade that breaks them.",
+    { sessionId: "upgrade-deps", ttlMs: 8 * 3_600_000 }, // a turn ends after 1 hour without this
+  );
+  console.log(`Later, run: npx tsx upgrade.mts ${box.id} ${run.executionId}`);
+} else {
+  const box = await client.get(sandboxId);
+  if (!box) throw new Error("The sandbox was deleted.");
+  const result = await box.session("upgrade-deps").result({ executionId });
+  console.log(result.status, result.response);
+}
 ```
+
+`npx tsx upgrade.mts` starts the work and prints the second command. `dispatchPrompt()` returns at once, and the agent keeps going in the sandbox after your program ends. The second command waits for the result, also when the agent is still working.
+
+The work stops after eight hours or $5, whichever comes first. The second command keeps the sandbox, so you can read the result as often as you like. Save what you need, then run `tangle sandbox delete "$SANDBOX_ID"`. To keep the changed files, see [Turn an agent's change into a pull request](/sandbox/pull-requests).
 
 `session(id).events({ since })` yields the session's events from the event id
 you pass, then follows live ones. Pass the last event id your client saw to

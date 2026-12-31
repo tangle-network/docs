@@ -92,28 +92,53 @@ A snapshot covers the whole workspace, not one folder. `snapshot()` returns `{ s
 
 ## Bring back only some files
 
-`restorePaths` replaces the paths you name and leaves everything else as it is:
+`restorePaths` replaces the paths you name and leaves everything else as it is. In the program above, put it in place of `revertToSnapshot` to bring back only the tests:
 
 {/* sandbox-proof: skip Continues the program shown earlier on this page */}
 
 ```ts
-await box.restorePaths(clean.snapshotId, ["reports", "notes.md"]);
+await box.restorePaths(clean.snapshotId, ["sandbox-demo/test"]);
 ```
 
-Paths start at the workspace root, not at a repository you cloned. In Python, use `box.restore_paths(snapshot_id, paths)`.
+Paths start at the workspace root, not at a repository you cloned, so the path begins with the repository's folder. In Python, use `box.restore_paths(snapshot_id, paths)`.
 
 ## Start a new sandbox from a snapshot
 
-Prepare one sandbox, then start others from it. The first one stays as it was.
+Prepare one sandbox, then start others from it. The first one stays as it was. Here the slow part, `npm ci`, runs once for three sandboxes:
 
-{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+{/* sandbox-proof: skip Uses the SDK's defaults, which the release runner doesn't accept yet */}
 
-```ts
-const copy = await client.create({
-  fromSnapshot: clean.snapshotId,
-  fromSandboxId: box.id,
+```ts filename="copies.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox();
+const box = await client.create({
+  agent: false,
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 0.25,
 });
+try {
+  await box.exec("npm ci", { timeoutMs: 300_000 });
+  const ready = await box.snapshot();
+
+  await Promise.all(
+    ["cli", "dates", "format"].map(async (name) => {
+      const copy = await client.create({
+        agent: false,
+        fromSnapshot: ready.snapshotId,
+        fromSandboxId: box.id,
+        maxSpendUsd: 0.25,
+      });
+      const test = await copy.exec(`cd /home/agent/sandbox-demo && node --test test/${name}.test.js`);
+      console.log(name, test.exitCode === 0 ? "pass" : "FAIL");
+    }),
+  );
+} finally {
+  await client.deleteCreated();
+}
 ```
+
+You see `pass` or `FAIL` for each test file. The four sandboxes can spend $1 together, and all are deleted at the end. The snapshot stays; [What a delete keeps](#what-a-delete-keeps) says for how long.
 
 You need both ids. In Python they are `from_snapshot` and `from_sandbox_id`. In the CLI, the first argument must be the sandbox's id, not its name:
 
@@ -127,13 +152,15 @@ To let others start from your snapshot, publish it as a [template](/sandbox/temp
 
 ## List and delete snapshots
 
+While the sandbox exists:
+
 {/* sandbox-proof: skip Continues the program shown earlier on this page */}
 
 ```ts
 for (const item of await box.listSnapshots()) {
   console.log(item.snapshotId, item.tags, item.sizeBytes);
 }
-await box.deleteSnapshot(clean.snapshotId);
+await box.deleteSnapshot(snapshotId);
 ```
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
