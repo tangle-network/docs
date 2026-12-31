@@ -1,6 +1,6 @@
 # Isolation, privacy and compliance
 
-What separates your sandbox from other workloads, what data leaves it, and how to run under HIPAA.
+What separates your sandbox from other workloads, what data leaves it, and what the HIPAA setting does.
 
 ## Pick the isolation
 
@@ -32,7 +32,7 @@ try {
 }
 ```
 
-Omit `runtime` for the platform default. `environments.list()` shows which runtimes each image supports. Combine the runtime with an [egress policy](/sandbox/egress): `blocked` for code that should reach nothing, `strict` with a short allowlist for code that needs a registry.
+If you omit `runtime`, your team's or account's default applies. Without one, Tangle prefers Firecracker and can use Docker, so set `runtime: "firecracker"` when you need a separate kernel. `box.runtime` says which one you got. `environments.list()` shows which runtimes each image supports. Combine the runtime with an [egress policy](/sandbox/egress): `blocked` for code that should reach nothing, `strict` with a short allowlist for code that needs a registry.
 
 ## Isolated sandboxes
 
@@ -63,7 +63,9 @@ try {
 }
 ```
 
-`createIsolated` is `create` with `ownerContext: "isolated"`. It selects no secrets, turns SSH off, runs none of your startup scripts and carries no Hub authority. Use it to run code you did not write, such as a pull request from outside your team.
+`createIsolated` is `create` with `ownerContext: "isolated"`. It selects no secrets, turns SSH off, runs none of your startup scripts and carries no Hub authority.
+
+It does not close the network and does not choose the runtime. With `agent: false`, as above, the code can reach any host. For code you did not write, such as a pull request from outside your team, also set `runtime: "firecracker"` and an `egressPolicy`.
 
 An isolated create must be a fresh personal workspace. It is refused if it also names a team, a template, a snapshot, startup scripts, SSH keys, stored secrets, profile connections or a git [read grant](/sandbox/git#with-a-connected-github-account).
 
@@ -88,7 +90,11 @@ const box = await client.create({
 
 These settings act at the sandbox's boundary. Files in the workspace and snapshots keep your content unchanged.
 
-## Run under HIPAA
+## HIPAA placement
+
+**Do not put patient data (PHI) in a Tangle sandbox or send it through Tangle Router today.** The agreements and controls that needs are not complete; see the [current status](/gateway/hipaa#current-readiness-status).
+
+The `compliance` option only decides where a sandbox may be placed. It does not make your use of Tangle HIPAA compliant.
 
 {/* sandbox-proof: skip Continues the preceding client initialization example */}
 

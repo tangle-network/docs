@@ -5,22 +5,20 @@ description: Configure Zero Data Retention for your organization.
 
 # Enterprise ZDR Setup
 
-Configure ZDR so no prompts or responses are retained by the AI providers you route to.
+Require zero retention for your organization's requests, then check which models can still answer.
 
 ## Step 1: Understand the trust model
 
 Read the [ZDR trust model](/gateway/zdr#trust-model) first. Key points:
 
-- ZDR is enforced at the **direct provider** level only.
+- Router uses only providers and endpoints listed as zero retention, and refuses the request when none can serve the model.
 - A failing BYOK credential returns the provider's error; it does not fall back to platform credentials.
 
 ## Step 2: Choose your approach
 
 ### Option A: Team-wide ZDR (recommended)
 
-Enable ZDR for all requests from your team. No code changes needed - every request is automatically filtered.
-
-Team-wide ZDR lives on the `Team.zdrEnabled` column. There is no self-serve API for it today: contact Tangle and we set it on your team record.
+A team owner or admin opens [Privacy & Data](https://router.tangle.tools/settings/privacy), selects the team and turns on **Require zero data retention (ZDR)**. Your code does not change. It covers requests made for that team, so check that your keys belong to the team and not to a personal account.
 
 ### Option B: Per-request ZDR
 
@@ -48,13 +46,13 @@ curl https://router.tangle.tools/api/gateway/compliance \
   | jq '.providers[] | select(.zdr == true)'
 ```
 
-If your required model is only available from a non-ZDR provider, the request will return 400 with a clear error listing which providers were considered.
+If your required model is only available from a non-ZDR provider, the request fails with `400` and the code [`no_zdr_providers`](/gateway/zdr#error-responses).
 
 ## Step 4: Set up BYOK (optional)
 
 Use [BYOK](/gateway/byok) with your own provider keys. This gives you:
 
-- Zero platform markup
+- Your provider's own charges, plus the [current markup for your own key](/gateway/pricing#pricing-model)
 - Direct contractual relationship with the provider
 
 ## Step 5: Monitor compliance
@@ -72,7 +70,7 @@ The `routing_trace` field shows exactly which providers were considered and filt
 
 ## Combining ZDR + no-train
 
-Both flags work as an AND: when both are enabled, requests are routed only to providers that satisfy both criteria. This is the strictest compliance level.
+When both are on, Router uses only providers that meet both.
 
 ```json
 {

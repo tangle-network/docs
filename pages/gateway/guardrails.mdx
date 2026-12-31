@@ -5,7 +5,9 @@ description: Gateway-level PII detection and prompt injection scanning.
 
 # Guardrails
 
-The gateway scans all requests for PII and prompt injection patterns before routing. Results are available in the `X-Tangle-Guardrails` response header.
+Router scans each request for the patterns below and names what it found in the `X-Tangle-Guardrails` response header.
+
+**By default it only reports.** A request with a card number or an injection attempt still goes to the model. The scan looks for fixed patterns, so it also misses things. Do not rely on it to keep personal data out of a request; remove that data before you send it.
 
 ## Detection categories
 
@@ -44,7 +46,7 @@ X-Tangle-Guardrails: pii:low,prompt_injection:high
 
 ### Block mode
 
-Requests matching configured categories are rejected with 400:
+With a blocking policy, a request that matches one of its categories is rejected with 400:
 
 ```json
 {
@@ -56,8 +58,8 @@ Requests matching configured categories are rejected with 400:
 }
 ```
 
-Block mode requires a `GuardrailPolicy` record configured for your team or user with specific categories to block.
+No blocking policy exists until one is set for your account or team, and these docs do not cover setting one yet.
 
 ## Disabling
 
-Set `ENABLE_GUARDRAILS=false` to skip all scanning. See [Feature Flags](/gateway/feature-flags).
+`ENABLE_GUARDRAILS` is a setting of a Router deployment. You cannot turn the scan off on `router.tangle.tools`. See [Feature Flags](/gateway/feature-flags).

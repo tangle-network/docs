@@ -5,6 +5,8 @@ description: The zeroDataRetention flag — what it does on one call, and its li
 
 # Per-request zero data retention
 
+**Do not put patient data (PHI) in a Tangle sandbox or send it through Tangle Router today.** This flag does not change that.
+
 `zeroDataRetention` constrains a **single request** to providers with verified zero data retention agreements. It is a routing and storage constraint, not an agreement, and it is the lightest-weight tool in the [HIPAA-Ready model](/gateway/hipaa).
 
 ## Usage
@@ -14,7 +16,7 @@ Canonical form, inside `providerOptions.gateway`:
 ```json
 {
   "model": "deepseek/deepseek-v4.1-flash",
-  "messages": [{ "role": "user", "content": "Summarize this intake note" }],
+  "messages": [{ "role": "user", "content": "Summarize this contract" }],
   "providerOptions": {
     "gateway": {
       "zeroDataRetention": true
@@ -31,7 +33,7 @@ Shorthand (equivalent — the canonical shape wins if both are present):
 
 ## What one flagged call changes
 
-- **Routing.** The aggregator lane is fail-closed. Only direct calls to ZDR-verified providers are eligible.
+- **Routing.** Router calls a verified zero-retention provider directly, or an OpenRouter endpoint that OpenRouter lists as zero retention for that model. If it cannot confirm that, it does not send the request.
 - **Router storage.** The request writes no response-cache row and no prompt/completion content row, a failure row never retains the upstream error body (which can echo prompt fragments), and the router injects no provider prompt-cache markers.
 - **Refusals.** If no ZDR-verified provider serves the requested model, the call fails with a `400` instead of silently relaxing the constraint.
 
@@ -46,5 +48,5 @@ The full provider list and trust model live in [Zero Data Retention](/gateway/zd
 
 ## When you need more than one call
 
-- **Team-wide ZDR.** Set `zdrEnabled` on your team record so every request enforces ZDR. There is no self-serve API for it today — [contact Tangle](/gateway/enterprise-zdr#option-a-team-wide-zdr-recommended) to enable it. Team-wide ZDR overrides per-request `zeroDataRetention: false`.
-- **HIPAA enrollment.** Keys minted under an enrolled, registered HIPAA origin app dispatch with ZDR forced from verified key provenance, and the request body cannot turn it back off. See [Enable HIPAA protection](/gateway/hipaa/enable).
+- **Team-wide or per key.** Turn it on in the [Router settings](/gateway/zdr#enable-team-wide). A request cannot turn it off.
+- **HIPAA enrollment.** Router refuses model calls from an enrolled app's key today. See [HIPAA on Tangle](/gateway/hipaa#current-readiness-status).

@@ -1,11 +1,13 @@
 ---
 title: HIPAA on Tangle
-description: The HIPAA-Ready protection model for apps and teams on Tangle — one toggle, server-side enforcement, and an honest read on current readiness.
+description: Patient data is not allowed on Tangle today. What HIPAA enrollment does now, and what is still open.
 ---
 
 # HIPAA on Tangle
 
-Tangle is building toward HIPAA-Ready operation for apps that handle protected health information (PHI). This section explains the protection model, what is enforced today, and where the program stands.
+**Do not put patient data (PHI) in a Tangle sandbox or send it through Tangle Router today.** This holds whether or not you have enrolled.
+
+Tangle is building toward use by apps that handle protected health information (PHI). This section says what enrollment does today and what is still open.
 
 ## Current readiness status
 
@@ -30,7 +32,7 @@ The acceptance record is the permanent protection latch. It stores the document 
 
 ## What the toggle enforces
 
-- **ZDR routing.** Requests made with keys under a claimed lineage carry Platform's signed `originAppCompliance` claim. Registered HIPAA origin apps dispatch with [Zero Data Retention](/gateway/zdr) forced on every request — the request body cannot turn it back off. Extending this forced enforcement to every externally enrolled app, together with provider retention proof, is a tracked launch requirement.
+- **No model calls through Router.** Router answers a model call from an enrolled app's or team's key with `503 phi_provider_coverage_unverified` and sends nothing to a provider, your own provider key included. This stays so until agreements with the model providers are confirmed.
 - **No capture.** Claimed sandboxes pin run-session capture exclusion, metadata-only telemetry, and Sentry environment withholding. See [Sandbox compliance pinning](/gateway/hipaa/sandbox-pinning).
 - **Pinned sandboxes.** New sandboxes created under a claimed key are pinned with origin and compliance labels at creation time by the orchestrator — not by caller-supplied flags.
 - **Non-downgradable latch.** The acceptance record is append-only. A claimed lineage cannot silently lose its protections, and a cached positive claim stays safe to reuse because the declaration cannot be cleared.
@@ -46,7 +48,7 @@ Until the launch requirements close, treat the shared fleet as out of bounds for
 
 ## What enrollment is not
 
-- **Not HIPAA compliance.** Compliance is your organization's program; Tangle supplies technical protections and a BAA.
+- **Not HIPAA compliance.** Compliance is your organization's program; Tangle supplies technical protections. Its Business Associate Agreement (BAA) is not in place for patient data today.
 - **Not a certification.** No official HIPAA certification exists for any platform.
 - **Not retroactive.** It governs new sandboxes and new key-verified requests only.
 - **Not the per-request flag.** [`zeroDataRetention`](/gateway/hipaa/per-request-zdr) is a one-call routing constraint, not a BAA and not enrollment.

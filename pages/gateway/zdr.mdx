@@ -5,7 +5,7 @@ description: Route requests only through providers with verified zero data reten
 
 # Zero Data Retention (ZDR)
 
-When ZDR is enabled, the gateway routes requests **only** through providers that have verified agreements to delete all request data immediately after processing.
+When ZDR is on, Router sends the request only to a provider or endpoint that is listed as not keeping request data. If none can serve the model, the request fails. Router keeps no prompt or answer either; it still records the model, token counts and cost.
 
 ## Enable per-request
 
@@ -23,15 +23,19 @@ When ZDR is enabled, the gateway routes requests **only** through providers that
 
 ## Enable team-wide
 
-Set `zdrEnabled: true` on your team record. All requests from team members will enforce ZDR. Team-wide ZDR overrides per-request `zeroDataRetention: false`.
+A team owner or admin opens [Privacy & Data](https://router.tangle.tools/settings/privacy), selects the team and turns on **Require zero data retention (ZDR)**. It then applies to every request made for that team, and a request cannot turn it off. You can also require it for some model groups only.
+
+To require it for one API key, open [API Keys](https://router.tangle.tools/settings/keys) and select **Require zero data retention** on that key.
 
 ## How routing changes under ZDR
 
 When ZDR is enabled:
 
-1. **Direct provider only.** The gateway calls the provider API directly, selecting only from verified ZDR providers.
+1. **Listed providers only.** Router calls a provider from the list below directly, or an OpenRouter endpoint that OpenRouter lists as zero retention for that model.
 
 2. **No BYOK fallback.** If your [BYOK](/gateway/byok) credentials fail, the request returns the provider's error instead of falling back to platform credentials.
+
+3. **No plugins or server tools.** Zero retention does not cover them, so Router refuses the request with `400 zdr_extensions_not_supported`.
 
 ## ZDR-verified providers
 
@@ -50,13 +54,14 @@ When ZDR is enabled:
 | Baseten        | Yes | Yes      | [Security](https://docs.baseten.co/observability/security)                                         |
 | DeepInfra      | Yes | Yes      | [Data handling](https://deepinfra.com/docs/data)                                                   |
 
-Compliance data is managed via the admin API (`PUT /api/admin/compliance`) and can be updated without code deploys.
+This table can be out of date. The [compliance API](/gateway/api-compliance) returns the current list.
 
 ## Trust model
 
 | Routing tier            | ZDR behavior                                               |
 | ----------------------- | ---------------------------------------------------------- |
 | **Direct provider**     | Routed only to verified ZDR providers.                     |
+| **OpenRouter**          | Only endpoints it lists as zero retention for that model.  |
 | **BYOK failure**        | Provider error returned; no fallback to platform credentials. |
 
 ## Error responses
@@ -66,7 +71,7 @@ If no ZDR-compliant provider is available for the requested model:
 ```json
 {
   "error": {
-    "message": "No ZDR providers available for model \"deepseek/deepseek-chat\".",
+    "message": "No ZDR providers available for model \"<model>\".",
     "type": "invalid_request_error",
     "code": "no_zdr_providers"
   }

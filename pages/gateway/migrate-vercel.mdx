@@ -5,15 +5,15 @@ description: Switch from Vercel AI Gateway to Tangle Router.
 
 # Migrate from Vercel AI Gateway
 
-Tangle Router supports the same `providerOptions.gateway` schema as Vercel AI Gateway. Most code works unchanged.
+Tangle Router reads the same `providerOptions.gateway` fields as Vercel AI Gateway, when they arrive in the request body. Check that your client library sends them: with the AI SDK change below, it does not.
 
 ## What maps directly
 
 | Vercel Feature                                   | Tangle Equivalent | Notes                                                                                                           |
 | ------------------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------------------------- |
 | `providerOptions.gateway.byok`                   | Same              | Identical schema                                                                                                |
-| `providerOptions.gateway.zeroDataRetention`      | Same              | 12 verified providers ([live list](/gateway/api-compliance))                                                    |
-| `providerOptions.gateway.disallowPromptTraining` | Same              | 17 verified providers ([live list](/gateway/api-compliance))                                                    |
+| `providerOptions.gateway.zeroDataRetention`      | Same              | [Live provider list](/gateway/api-compliance)                                                                   |
+| `providerOptions.gateway.disallowPromptTraining` | Same              | [Live provider list](/gateway/api-compliance)                                                                   |
 | `providerOptions.gateway.caching: 'auto'`        | Same              | Anthropic cache_control injection                                                                               |
 | `providerOptions.gateway.order`                  | Same              | Provider priority                                                                                               |
 | `providerOptions.gateway.only`                   | Same              | Provider allowlist                                                                                              |
@@ -29,12 +29,16 @@ Tangle Router supports the same `providerOptions.gateway` schema as Vercel AI Ga
 | **Base URL**          | `ai-gateway.vercel.sh/v1` | `router.tangle.tools/v1`                                           |
 | **Auth**              | API key or OIDC token     | API key or session                                                 |
 | **Pricing**           | Zero markup               | List price × `pricing_policy.markup` ([pricing](/gateway/pricing)); BYOK uses `pricing_policy.byokMarkup` |
-| **Guardrails**        | None                      | PII + injection detection built-in                                 |
+| **Guardrails**        | None                      | PII and injection detection; it reports and does not block by default |
 | **OIDC auth**         | Vercel-only               | Not applicable                                                     |
 
 ## Code change
 
 ### AI SDK
+
+**This change does not carry your gateway options over.** `@ai-sdk/openai` sends only its own `openai` options. `zeroDataRetention`, `disallowPromptTraining` and every other field under `providerOptions.gateway` stay behind without an error, and the request runs without them.
+
+If you rely on zero retention, turn it on for the team or the key in the Router settings before you switch. See [Zero Data Retention](/gateway/zdr#enable-team-wide). The setting then applies to every request, whatever the client sends.
 
 ```diff
   import { generateText } from 'ai'
@@ -51,8 +55,8 @@ Tangle Router supports the same `providerOptions.gateway` schema as Vercel AI Ga
     prompt: 'Hello',
     providerOptions: {
       gateway: {
-        zeroDataRetention: true,  // works the same
-        caching: 'auto',          // works the same
+        zeroDataRetention: true,  // not sent by this package
+        caching: 'auto',          // not sent by this package
       },
     },
   })
@@ -71,4 +75,4 @@ Tangle Router supports the same `providerOptions.gateway` schema as Vercel AI Ga
 
 ## What you gain
 
-- **Guardrails.** Built-in PII and prompt injection detection on every request.
+- **Guardrails.** PII and prompt injection patterns are reported on every request. By default nothing is blocked. See [Guardrails](/gateway/guardrails).
