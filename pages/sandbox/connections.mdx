@@ -44,7 +44,8 @@ One row names `github`, your account and the status `active`. Its `ID` starts wi
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle hub call github.issues.search '{"q":"repo:tangle-network/sandbox-demo is:issue"}' --connection github
+tangle hub call github.issues.search --connection github \
+  '{"q":"repo:tangle-network/sandbox-demo is:issue"}'
 ```
 
 It prints GitHub's answer as JSON. The title `CI failure reports` is in it. If you see it here, the agent can see it too.
@@ -57,7 +58,7 @@ It prints GitHub's answer as JSON. The title `CI failure reports` is in it. If y
 tangle sandbox create --name triager --backend claude-code --max-spend-usd 1
 
 tangle agent prompt triager \
-  "Search the issues of tangle-network/sandbox-demo. Give each one's number and title, and say in one sentence what it is for." \
+  "Search the issues of tangle-network/sandbox-demo. What is each one for?" \
   --connection github:github.issues.search
 
 tangle sandbox delete triager --force
@@ -97,8 +98,11 @@ tangle hub tools describe gmail.list_messages       # its input, as a JSON schem
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle agent prompt triager "Summarize my unread email from today." \
+tangle hub connect gmail
+tangle sandbox create --name mailer --backend claude-code --max-spend-usd 1
+tangle agent prompt mailer "Summarize my unread email from today." \
   --connection gmail:gmail.list_messages,gmail.read_message
+tangle sandbox delete mailer --force
 ```
 
 | `--connection` | Grants |
@@ -256,10 +260,10 @@ It prints the same issue as above. `run.status` is `blocked_on_approval` in Type
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle hub connections revoke github
+tangle hub connections revoke PASTE_THE_ID_HERE
 ```
 
-It names the connection and asks before it revokes it. Agents and workflows that use it lose their access.
+`tangle hub connections` shows the ID. The command asks before it revokes the connection. Agents and workflows that use it lose their access.
 
 ## When it doesn't work
 
