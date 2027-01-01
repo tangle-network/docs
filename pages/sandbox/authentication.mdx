@@ -92,10 +92,24 @@ Ask the API what is wrong. This starts nothing:
 {/* sandbox-proof: run */}
 
 ```bash
-curl -sS https://sandbox.tangle.tools/v1/me \
-  -H "Authorization: Bearer $TANGLE_API_KEY" \
-  | jq -r 'if .error then (.message // .error.message? // .error) else "The key works." end'
+answer=$(curl -sS -w '\n%{http_code}' https://sandbox.tangle.tools/v1/me \
+  -H "Authorization: Bearer $TANGLE_API_KEY")
+http_status=$(printf '%s\n' "$answer" | tail -n 1)
+body=$(printf '%s\n' "$answer" | sed '$d')
+
+case "$http_status" in
+  2??) echo "The key works." ;;
+  *) echo "HTTP $http_status"
+     printf '%s\n' "$body" | jq -er '.error.message? // .message // .error // empty' 2>/dev/null ||
+       printf '%s\n' "$body" | head -c 300 ;;
+esac
 ```
+
+It prints `The key works.` only when the API accepted the key. Starting a sandbox can still be refused, for example when the key's budget is spent. Anything else prints the HTTP status and the API's own words:
+
+- **401:** the API doesn't accept the key. Find the message in the table.
+- **403:** the API knows the key, but something else is missing. The table has these too.
+- **Any other status here** says nothing about your key. After a 429 or a 5xx, wait a moment and try again. `HTTP 000` means that no answer came; the line from `curl` says why.
 
 For every 401, the CLI prints `Authentication failed` and the reason after it.
 
@@ -268,7 +282,8 @@ A sandbox has a token of its own for its files, commands and terminals. Both SDK
 ```bash
 curl -sS "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID" \
   -H "Authorization: Bearer $TANGLE_API_KEY" \
-  -H "X-Tangle-Include: runtime-bearer" | jq -r .connection.authToken
+  -H "X-Tangle-Include: runtime-bearer" \
+  | jq -r '.connection.authToken // .message // .error // "No token in the answer"'
 ```
 
 Only a caller who may change the sandbox gets it. A team viewer and a read-only key don't.
