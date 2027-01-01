@@ -345,7 +345,9 @@ If `wait` itself times out, the job is still running. `client.jobs.cancel(id)` s
 
 Without these, the machine has 2 CPU cores and 4096 MB of memory, can reach any site, and gets the name of the repository and the program, such as `app: pnpm test`.
 
-Jobs keep the folder `~/.cache` for the next run of the same repository, so packages don't have to download again. It is saved when the command succeeds, and a changed lockfile (such as `package-lock.json`) starts a new one. To name the files that decide this yourself, use `--cache-key-file`.
+Jobs keep the folder `~/.cache` for the next run of the same repository, so packages don't have to download again. A changed lockfile (such as `package-lock.json`) starts a new one. To name the files that decide this yourself, use `--cache-key-file`.
+
+A cache belongs to the account that pays and to a scope, the repository by default. Jobs of other accounts cannot read it; with a team key, the team's jobs share it. After a miss and a command that exits 0, the cache is saved, and older entries beyond the two newest in that scope are deleted. Give jobs that should not share files their own `--cache-scope`.
 
 pnpm, npm, Yarn, pip, uv and Go write there without a change to your command. For another tool, point its cache to `~/.cache`.
 
@@ -355,6 +357,8 @@ pnpm, npm, Yarn, pip, uv and Go write there without a change to your command. Fo
 | Archive | 2 GiB. Use a Git address for a larger repository. |
 | Saved output | The first 32 MiB of text |
 | Docker inside the machine | Not available in a job. [Use a sandbox](/sandbox/concepts#run-docker-inside-a-sandbox). |
+
+The job's record drops the values of your variables (`-e`) once the command starts, or when the job ends if it never starts. What the command prints, values included, is kept with the output for 7 days.
 
 ## What the receipt says
 
