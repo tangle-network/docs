@@ -134,7 +134,7 @@ You see one line for each agent as it finishes, then one for each patch, then th
 
 There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. It holds everything since the start: what the agent committed, what it didn't, and new files. Put one into your checkout with `git apply patches/m-1.patch`. Then the command deletes the fleet, unless you pass `--keep`.
 
-**If some work is in no patch, the fleet stays**, and you pay for its sandboxes until you delete it. The exit code is 1, as it is when an agent didn't finish. See [what a patch holds](#what-a-patch-holds).
+If an agent left work that belongs in no patch, such as commits on another branch, the fleet stays and the command prints how to save each piece. You pay for its sandboxes until you delete them.
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -160,6 +160,29 @@ identical agents.
 | `placement` | `"shared"` (default) or `"dedicated"`. |
 
 `defaults` holds the [create options](/sandbox/lifecycle) every sandbox gets.
+
+Agents in one fleet can differ. In `fix-three.mts`, this list replaces `agents`. Codex makes the change in one sandbox, and Claude Code reviews the same project in another:
+
+{/* sandbox-proof: skip Replaces one field of the preceding program */}
+
+```ts
+agents: [
+  {
+    agentId: "dates",
+    harness: "codex",
+    task: "node --test test/dates.test.js fails. Fix the cause.",
+  },
+  {
+    agentId: "review",
+    harness: "claude-code",
+    profile: {
+      name: "reviewer",
+      prompt: { appendSystemPrompt: "You review code. You never edit files." },
+    },
+    task: "Name the riskiest function in packages/, with file and line.",
+  },
+],
+```
 
 ## Placement
 
@@ -327,7 +350,55 @@ missing.
 
 ## Try one task several times
 
-The same agent can fail once and succeed on the next try. `tangle lane run` gives several agents the same task, each in its own sandbox. Save a [profile](/sandbox/cloud-agents-profiles#a-profile-in-one-file) that names a coding agent and a model, then run:
+The same agent can fail once and succeed on the next try. So let several try at once, and keep the best result.
+
+### Copy a sandbox and let a command choose
+
+`box.rollout()` copies your running sandbox, gives an agent in each copy the same task, and then runs a command of yours in each copy to score it. The highest number wins. Here the score is how many tests pass:
+
+{/* sandbox-proof: owed model The agents must repair code; the synthetic echo model cannot */}
+
+```ts filename="best-of-three.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 2, // the original and its copies share this
+});
+let copies: string[] = [];
+try {
+  const { rolloutId, children } = await box.rollout({
+    n: 3, // up to 8
+    parts: [{ type: "text", text: "npm test fails. Find the cause in the code and fix it. Don't change the tests." }],
+    scorer: {
+      type: "command",
+      command: "npm test 2>&1 | awk '/ pass [0-9]+$/ { n += $NF } END { print n + 0 }'",
+    },
+  });
+  copies = children;
+
+  const { results, winner } = await box.waitForRollout(rolloutId);
+  for (const result of results) console.log(result.sandboxId, result.score ?? result.error);
+
+  const best = winner && (await client.get(winner));
+  if (best) console.log((await best.exec("git diff")).stdout);
+} finally {
+  for (const id of copies) await (await client.get(id))?.delete();
+  await box.delete(); // refused while a copy of it still exists
+}
+```
+
+It prints a line with each copy's id and score, and then the change the winner made.
+
+- **Every copy is a sandbox of its own.** It costs as much as one and counts toward how many you can run at once. With no room for all of them, the call fails with `CONCURRENT_LIMIT`. The copies stay until you delete them.
+- **Your command must print one number and nothing else, and exit with 0.** With another exit code, or other text, that copy has no score. If two copies have the same score, the first one wins. Without a `scorer` there is no winner, and you compare the results yourself.
+- **Each copy has 5 minutes** for the agent and your command together. For longer work, use `tangle lane run` below.
+- **To choose the agent or the model**, use `tangle lane run` too.
+
+### Give each agent a fresh sandbox
+
+`tangle lane run` starts a new sandbox for each agent, with the agent and model you name. Save a [profile](/sandbox/cloud-agents-profiles#a-profile-in-one-file) that names a coding agent and a model, then run:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
@@ -351,21 +422,13 @@ Put the one you like into your checkout with `git apply lanes/lane-1/patch.diff`
 | 1 | At least one agent's turn failed. |
 | 2 | A sandbox wasn't created. |
 | 3 | The connection was lost. The agent may still be working, so its sandbox stays. |
-| 4 | Some work is in no patch, so its sandbox stays. |
+| 4 | There is work to save by hand, so its sandbox stays. The command prints how. |
 
 ## What a patch holds
 
-`tangle lane run` and `tangle fleet run` read each sandbox's work before they delete it:
+A patch has every changed, new and deleted file, images too, whether the agent committed it or not. Skills, commands and rules in folders such as `.claude/skills`, and workflows in `.github`, are in it as well.
 
-| What the agent made | What you get |
-|---|---|
-| Changed, new and deleted files, images too, whether it committed them or not | In the patch |
-| Skills, commands and rules in folders such as `.claude/skills` and `.cursor/rules`, and workflows in `.github` | In the patch |
-| Commits on another branch, a stash, or unpushed work in a second repository | Not in the patch. The sandbox stays, and the command prints how to get each piece. |
-| A new file in one of those folders whose name is like a credential's, such as `server.key` | The same |
-| Files git ignores, and an agent's own sessions and settings, such as `.claude/settings.json` | Not in the patch. The command prints their names, and they go with the sandbox. |
-
-To get a file from the last row, keep the sandbox. This agent measures the test coverage, and git is told to ignore the report:
+Files that git ignores, and an agent's own sessions and settings, are deleted with the sandbox. To save one, add `--keep`. This agent measures the test coverage, and git is told to ignore the report:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 

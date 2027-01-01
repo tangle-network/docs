@@ -11,6 +11,8 @@ Give a web server in a sandbox a public HTTPS link. Use it to show a reviewer a 
 
 ## Serve a page and open it
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -59,11 +61,12 @@ with Sandbox() as client:
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name my-project
+tangle sandbox create --name my-project --max-spend-usd 0.25
 tangle exec my-project -- "mkdir -p site && echo '<h1>Served from a sandbox</h1>' > site/index.html"
 tangle process spawn my-project "python3 -m http.server 3000 --directory site"
 tangle preview create my-project 3000
 tangle preview list my-project --json
+tangle sandbox delete my-project --force   # when you're done: the link ends too
 ```
 </Tabs.Tab>
 </Tabs>
@@ -91,23 +94,23 @@ If the link doesn't open, check three things:
 
 ## Open a port only for yourself
 
-You can see a server from your own computer without a public address. Forward its port over SSH, to a sandbox created with `--ssh`:
+You can see a server from your own computer without a public address. Forward its port over SSH, to a sandbox created with `--ssh`. That flag sends your public key from `~/.ssh`; if you have none, run `ssh-keygen -t ed25519` first:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name dev --ssh
+tangle sandbox create --name dev --ssh --max-spend-usd 0.25
 tangle exec dev -- "mkdir -p site && echo '<h1>Only for me</h1>' > site/index.html"
 tangle process spawn dev "python3 -m http.server 3000 --directory site"
 tangle ssh dev -- -L 3000:localhost:3000
 ```
 
-Open `http://localhost:3000` while the last command runs. It closes when you leave the shell.
+Open `http://localhost:3000` while the last command runs. It closes when you leave the shell. Then delete the sandbox with `tangle sandbox delete dev --force`.
 A server that listens only on `localhost` works too. If port 3000 is taken on your computer, change the first number: `-L 8080:localhost:3000`.
 
 ## Give a reviewer a link to a running branch
 
-This clones a branch, starts its dev server and prints a link. Press Enter when the review is over, and the sandbox and its link are gone. If you forget, it stops after an hour.
+This clones a branch, starts its dev server and prints a link. Put your own repository, branch and start command in: the demo project here is an API without a start page, so its link answers `{"error":"not found"}`. Press Enter when the review is over, and the sandbox and its link are gone. If you forget, it stops after an hour.
 
 {/* sandbox-proof: skip Waits for a person to press Enter */}
 
@@ -138,7 +141,7 @@ try {
 
 ### Let the sandbox find the dev server
 
-`ensureDevServer` recognises a Node.js, Rust, Go or Python project, installs what is missing and starts its dev server. A second call returns the server that is already running.
+`ensureDevServer` recognises a Node.js, Rust, Go or Python project, installs what is missing and starts its dev server. A second call returns the server that is already running. `app` stands for your project's folder; leave `cwd` out if it is the repository you cloned at the start:
 
 {/* sandbox-proof: skip Continues the program shown earlier on this page */}
 
@@ -150,9 +153,31 @@ if (server.port) {
 }
 ```
 
+Your app must listen on the port in the `PORT` variable, as most frameworks do; Vite gets the port as an option. An app that ignores it ends the call after 30 seconds with `Dev server did not listen on port …`. The demo project above is one of those, so keep `spawn` for it.
+
 In the CLI, `tangle preview start my-project --cwd app` does both steps. For a server that already runs, use `tangle preview publish my-project --port 3000`. Inside a sandbox, `--self` means the sandbox itself, so a coding agent can share its own work.
 
+#### Keep the same link after a restart
+
+A link belongs to its sandbox and port. It stays when the sandbox stops, and works again as soon as something listens on that port.
+`ensureDevServer` asks for the same port each time it starts the app in that folder. So after a resume, start the app again and the link you shared works:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+await box.resume();
+const server = await box.process.ensureDevServer({ cwd: "app" });
+if (!server.port) throw new Error("The app is not listening yet");
+const again = await box.previewLinks.create(server.port);
+console.log(again.created ? "New link:" : "Same link:", again.url);
+```
+
+`create` returns the link that port already has. You get a new one only if another program had taken the port.
+If you start the server yourself, give it a fixed port, as in `npm run dev -- --port 5173`.
+
 ## Manage links
+
+With the `box` and `link` of the first program:
 
 {/* sandbox-proof: skip Continues the program shown earlier on this page */}
 
@@ -200,6 +225,8 @@ Preview traffic passes through Cloudflare. WebSockets work, and connections can 
 
 ## REST
 
+`SANDBOX_ID` is the `id` that the [create call](/sandbox/api-reference#a-first-request) answered with.
+
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 
 ```bash
@@ -221,5 +248,5 @@ curl -sS --retry 10 --retry-delay 1 --retry-all-errors --fail "$URL"
 ## Next
 
 - [Run commands and code](/sandbox/commands)
-- [Isolation, privacy and compliance](/sandbox/security)
+- [Isolation and privacy](/sandbox/security)
 - [Control network access](/sandbox/egress)

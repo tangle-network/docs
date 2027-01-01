@@ -1,74 +1,53 @@
 ---
-title: Zero Data Retention
-description: Route requests only through providers with verified zero data retention agreements.
+title: Zero data retention
+description: Send requests only to providers listed as zero data retention, for one request, one API key or a whole team.
 ---
 
-# Zero Data Retention (ZDR)
+# Zero data retention
 
-When ZDR is enabled, the gateway routes requests **only** through providers that have verified agreements to delete all request data immediately after processing.
+Send a request only to a provider that is listed as keeping none of it. You can ask for it on one request, or require it for a key or a team so that your code doesn't change.
 
-## Enable per-request
+With zero data retention (ZDR) on, Router saves no prompt and no answer either. It records the model, the token counts and the cost.
 
-```json
-{
-  "model": "deepseek/deepseek-v4.1-flash",
-  "messages": [{"role": "user", "content": "Analyze this sensitive data..."}],
-  "providerOptions": {
-    "gateway": {
-      "zeroDataRetention": true
-    }
-  }
-}
+## For one request
+
+```bash
+curl -sS https://router.tangle.tools/v1/chat/completions \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "deepseek/deepseek-v4.1-flash",
+    "messages": [{"role": "user", "content": "Summarize this contract: ..."}],
+    "providerOptions": {"gateway": {"zeroDataRetention": true}}
+  }' | jq -r 'if .error then .error.message else .choices[0].message.content end'
 ```
 
-## Enable team-wide
+[Request options](/gateway/api-chat#provideroptionsgateway) shows where the setting goes in each SDK.
 
-Set `zdrEnabled: true` on your team record. All requests from team members will enforce ZDR. Team-wide ZDR overrides per-request `zeroDataRetention: false`.
+If no listed provider serves the model, the answer is `400` with the code `no_zdr_providers`, and your text goes nowhere. Requests that zero retention can't cover, such as ones with plugins or server tools, are refused with a `400` too.
 
-## How routing changes under ZDR
+<span id="enable-team-wide" />
 
-When ZDR is enabled:
+## For a team
 
-1. **Direct provider only.** The gateway calls the provider API directly, selecting only from verified ZDR providers.
+An owner or admin opens [Privacy & Data](https://router.tangle.tools/settings/privacy), selects the team, turns on **Require zero data retention (ZDR)** and saves. From then on it holds for every request with the team's keys, and a request can't turn it off. You can also require it for some model groups only, such as Anthropic's or OpenAI's models.
 
-2. **No BYOK fallback.** If your [BYOK](/gateway/byok) credentials fail, the request returns the provider's error instead of falling back to platform credentials.
+## For one key
 
-## ZDR-verified providers
+Open [API Keys](https://router.tangle.tools/settings/keys) and turn on **Require zero data retention** on the key.
 
-| Provider       | ZDR | No-Train | Policy                                                                                             |
-| -------------- | --- | -------- | -------------------------------------------------------------------------------------------------- |
-| Anthropic      | Yes | Yes      | [ZDR policy](https://platform.claude.com/docs/en/build-with-claude/zero-data-retention)            |
-| Amazon Bedrock | Yes | Yes      | [Data protection](https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html)       |
-| Azure OpenAI   | Yes | Yes      | [Data privacy](https://learn.microsoft.com/en-us/azure/foundry/responsible-ai/openai/data-privacy) |
-| Groq           | Yes | Yes      | [ZDR policy](https://console.groq.com/docs/your-data#zero-data-retention)                          |
-| Mistral        | Yes | Yes      | [Terms](https://legal.mistral.ai/terms)                                                            |
-| Fireworks      | Yes | Yes      | [Data handling](https://docs.fireworks.ai/guides/security_compliance/data_handling)                |
-| Together       | Yes | Yes      | [Terms](https://www.together.ai/terms-of-service)                                                  |
-| Cerebras       | Yes | Yes      | [Privacy](https://www.cerebras.ai/privacy-policy)                                                  |
-| Nebius         | Yes | Yes      | [Legal guide](https://docs.tokenfactory.nebius.com/legal/legal-quick-guide)                        |
-| Parasail       | Yes | Yes      | [Terms](https://parasail.io/legal/terms-of-service)                                                |
-| Baseten        | Yes | Yes      | [Security](https://docs.baseten.co/observability/security)                                         |
-| DeepInfra      | Yes | Yes      | [Data handling](https://deepinfra.com/docs/data)                                                   |
+<span id="zdr-verified-providers" />
 
-Compliance data is managed via the admin API (`PUT /api/admin/compliance`) and can be updated without code deploys.
+## See what can answer
 
-## Trust model
+This lists the models you can use with zero retention:
 
-| Routing tier            | ZDR behavior                                               |
-| ----------------------- | ---------------------------------------------------------- |
-| **Direct provider**     | Routed only to verified ZDR providers.                     |
-| **BYOK failure**        | Provider error returned; no fallback to platform credentials. |
-
-## Error responses
-
-If no ZDR-compliant provider is available for the requested model:
-
-```json
-{
-  "error": {
-    "message": "No ZDR providers available for model \"deepseek/deepseek-chat\".",
-    "type": "invalid_request_error",
-    "code": "no_zdr_providers"
-  }
-}
+```bash
+curl -sS https://router.tangle.tools/v1/models \
+  -H "Authorization: Bearer $TANGLE_API_KEY" |
+  jq -r '.data[] | select(.zdr == true) | .id'
 ```
+
+For the providers, read the [provider list](/gateway/api-compliance). For some models, Router uses an endpoint that OpenRouter lists as zero retention. To see who answered a request, [look it up](/gateway/generation-lookup).
+
+To also leave out providers that train on prompts, add [`disallowPromptTraining`](/gateway/no-train).

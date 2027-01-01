@@ -14,7 +14,7 @@ On this page an agent gets an email address, and one person writes to it.
 ## Before you start
 
 - **Access:** a Tangle key in `TANGLE_API_KEY`, and the [SDK and CLI](/sandbox/quickstart#install). You also need a mailbox from [Inkbox](https://inkbox.ai), which gives agents their own addresses, and an Inkbox API key that belongs to that one identity. An organization key is refused.
-- **Cost:** you pay for the member's sandbox and the agent's model calls. A line has no dollar limit of its own, so use a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). The program also allows 20 messages a day.
+- **Cost:** you pay for the member's sandbox and the agent's model calls. To cap both, use a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). The program also allows 20 messages a day.
 - **What it touches:** Hub tells Inkbox to send this mailbox's new mail to Hub. Each person who writes gets a sandbox, which is kept for their next message.
 
 `tangle lines providers` lists the other services Hub can use, for email, iMessage, SMS, WhatsApp, Telegram and voice.
@@ -181,7 +181,7 @@ It prints `Attached to sandbox` and the ID. Each member has their own conversati
 | Option | Effect |
 |---|---|
 | `members` | Declared senders: `{ address, role, label }`. An address is an E.164 phone number or an email address. |
-| `unknownSenders` | `"reject"` refuses anyone not in `members`. Email lines answer declared members only. |
+| `unknownSenders` | `"reject"` refuses anyone not in `members`. `"guest"` [lets anyone write](#let-anyone-write-to-a-line), in shared mode. An email line takes only `"reject"`. |
 | `roles` | Per role: `context` is `"shared"` (sees other shared members' recent exchanges) or `"own"` (sees none, and nobody sees its exchanges); `tools` is `"chat"` (answers only) or `"act"` (runs commands and changes files). Without `roles`, a member gets `"act"`. |
 | `mode` | `"personal"` or `"shared"`. In shared mode each member gets their own thread and session in one sandbox. |
 
@@ -189,6 +189,92 @@ One sandbox serves every member of a shared attachment, so a member with `act`
 tools could read another member's session files. Hub refuses an `own`-context
 role next to an `act` role on one sandbox; use `instance` to give each member
 their own sandbox instead.
+
+## Let anyone write to a line
+
+Put a number on your website, and people you don't know can ask your agent something. A bike shop's line answers anyone about its opening hours.
+
+It needs a phone number: an iMessage, SMS or WhatsApp line. Email lines can't do this, because anyone can put any sender on an email.
+Set `LINE` to the line's ID or number, and `OWNER` to your own number such as `+15551234567`.
+
+{/* sandbox-proof: skip Requires a connected number and people who write to it */}
+
+```ts filename="open-line.mts"
+import { Sandbox, type BackendConfig } from "@tangle-network/sandbox";
+
+const systemPrompt = `You answer for a bike shop, in two sentences.
+Open Tuesday to Saturday, 9:00 to 18:00. Repairs take two days.
+For anything else, ask the person to call 555-0100.`;
+const backend: BackendConfig = {
+  type: "claude-code",
+  profile: { name: "bike-shop", prompt: { systemPrompt } },
+};
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ name: "bike-shop", backend, maxSpendUsd: 5 });
+await box.lines.attach({
+  number: process.env.LINE!,
+  mode: "shared",
+  unknownSenders: "guest",
+  roles: {
+    owner: { context: "own", tools: "chat" },
+    guest: { context: "own", tools: "chat" },
+  },
+  members: [{ address: process.env.OWNER!, role: "owner" }],
+  respond: { kind: "agent", backend },
+});
+console.log(`Attached to sandbox ${box.id}`);
+```
+
+It prints `Attached to sandbox` and the ID. From then on anyone who writes gets an answer. Each person has their own conversation and sees nobody else's. The sandbox can spend $5 in all. After that nobody gets an answer until you [raise the limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox).
+
+`tools: "chat"` means the agent only answers: it runs no commands and reads no files. Keep it for guests. With `"act"`, anyone who knows the number could use what the agent can use.
+
+### What guests can use in a day
+
+A new number costs a stranger little, so Hub limits all guests together as well as each one:
+
+| Limit | Default | What it counts |
+|---|---|---|
+| `guestTurnsPerDay` | 200 | Messages answered for all guests of the line |
+| `turnsPerGuestPerDay` | 20 | Messages answered for one guest |
+| `guestCallMinutesPerDay` | 60 | Minutes of calls with all guests |
+| `callMinutesPerGuestPerDay` | 20 | Minutes of calls with one guest |
+
+At a limit, the guest is told to try again after midnight UTC. You get an email when a limit for all guests is reached, at most once a day. Your members are never counted here.
+
+To choose other numbers, attach over HTTP. A line has one attachment, so end the old one first:
+
+{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
+
+```bash
+API=https://sandbox.tangle.tools/v1/lines/$LINE_ID/attachment
+AUTH="Authorization: Bearer $TANGLE_API_KEY"
+
+curl -sS --fail-with-body -X DELETE "$API" -H "$AUTH"
+curl -sS --fail-with-body -X PUT "$API" -H "$AUTH" -H "Content-Type: application/json" -d @- <<JSON
+{
+  "sandboxId": "$SANDBOX_ID",
+  "mode": "shared",
+  "unknownSenders": "guest",
+  "roles": {
+    "owner": { "context": "own", "tools": "chat" },
+    "guest": { "context": "own", "tools": "chat" }
+  },
+  "members": [{ "address": "$OWNER", "role": "owner" }],
+  "respond": {
+    "kind": "agent",
+    "backend": {
+      "type": "claude-code",
+      "profile": { "name": "bike-shop", "prompt": { "systemPrompt": "You answer for a bike shop, in two sentences." } }
+    }
+  },
+  "limits": { "guestTurnsPerDay": 50, "turnsPerGuestPerDay": 10 }
+}
+JSON
+```
+
+Each person's conversation starts again after that. The day's counts stay.
 
 ## Message a member first
 
@@ -236,8 +322,8 @@ console.log(line.voice?.state);
 
 `client.lines.disableVoice(lineId)` ends it.
 
-Connect your ph0ny key in Hub first. Voice answers the attachment's members
-only, and enabling voice again replaces every credential Hub set for the line.
+Connect your ph0ny key in Hub first. Voice answers the attachment's members,
+and a [guest](#let-anyone-write-to-a-line) who has written to the line before. Enabling voice again replaces every credential Hub set for the line.
 A line with a reply gate takes no calls.
 
 ## Detach and release

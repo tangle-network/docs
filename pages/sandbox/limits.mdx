@@ -17,9 +17,9 @@ import { SandboxLimit, sandboxLimitsSource } from "../../components/SandboxLimit
 | Largest sandbox | 16 vCPU, 32 GiB memory, 512 GiB disk | The same | The same |
 | [API requests per minute](#api-rate-limit) | 60 | 300 | 1,000 |
 
-Stopped sandboxes don't count toward the 1,000 GiB of disk. A create or resume that would go over it fails with a `429` and the reason `IN_FLIGHT_LIMIT`.
+Stopped sandboxes don't count toward the 1,000 GiB of disk. A create or resume that would go over it fails with a `429` and the reason `IN_FLIGHT_LIMIT`. [Every reason and its fix](/sandbox/errors#quota-reasons).
 
-You also pay for each sandbox [by the second](/sandbox/cost). GPUs have [limits of their own](/sandbox/gpu-leases).
+You also pay for each sandbox [by the second](/sandbox/cost).
 A request over a fixed size limit fails with `PAYLOAD_TOO_LARGE` (413); see [Error codes](/sandbox/errors).
 
 ## How fast a sandbox starts
@@ -78,7 +78,7 @@ tangle sandbox shapes
 
 | Field | Meaning |
 |---|---|
-| `maxConcurrentSandboxes` | Sandboxes that can run at once. `0` means no limit. Over it, a create fails with `QUOTA_EXCEEDED` or `CONCURRENT_LIMIT` (429). |
+| `maxConcurrentSandboxes` | Sandboxes that can run at once. `0` means no limit. Over it, a create fails with `QUOTA_EXCEEDED` (429) and the reason `CONCURRENT_LIMIT`. |
 | `limits.maxCpuCores`, `limits.maxRamGB`, `limits.maxStorageGB` | The largest size of one sandbox. |
 | `ceiling` from shapes | The largest `cpuCores`, `memoryMB` and `diskGB` a create can ask for. Over it, a create fails with `RESOURCES_EXCEED_LIMIT` (400). |
 
@@ -105,7 +105,29 @@ Every response carries these headers:
 | `X-RateLimit-Reset` | When the window resets, in Unix seconds |
 | `X-RateLimit-Bucket` | `runtime`, `read`, `management` or `usage` |
 
-Over the limit, the API answers 429 with a `Retry-After` header. The body has `code: "RATE_LIMIT_EXCEEDED"`, the `bucket`, its `limit` and `retryAfter` in seconds.
+Over the limit, the API answers 429 with a `Retry-After` header and this body:
+
+{/* sandbox-proof: skip Example response */}
+
+```json
+{
+  "error": "Too many requests. Your plan allows 60 reads a minute. Try again in 12 seconds.",
+  "code": "RATE_LIMIT_EXCEEDED",
+  "nextStep": "Wait 12 seconds, then send the same request again. For more requests a minute, choose a larger plan at https://id.tangle.tools/app/plans. If a team pays, write to hello@tangle.tools.",
+  "bucket": "read",
+  "limit": 60,
+  "retryAfter": 12
+}
+```
+
+`read` is the one that polling fills: a loop that asks for the status every second uses all 60. Ask less often, or let `box.waitFor("running")` and [streams](/sandbox/streaming) do the waiting. This shows how much is left; the call itself counts as one:
+
+{/* sandbox-proof: run */}
+
+```bash
+curl -sS -o /dev/null -D - "https://sandbox.tangle.tools/v1/sandboxes?limit=1" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" | grep -i x-ratelimit
+```
 
 A key created with `--rpm-limit` also has its own requests-per-minute cap; see [API keys and tokens](/sandbox/authentication#limit-what-a-key-can-do).
 
@@ -116,6 +138,7 @@ A key created with `--rpm-limit` also has its own requests-per-minute cap; see [
 | `deleteAfterStoppedSeconds` | At least 300. Without it, a stopped sandbox keeps its files for at least 30 days while your account has credit. [When the credit runs out](/sandbox/cost#stopped-sandboxes-and-snapshots), for 7 days. |
 | `coldTimeoutSeconds` | At least 1. |
 | `name` | Up to 256 characters. |
+| Stored [secrets](/sandbox/secrets) | 1,024 for each person, 50 for each team. |
 | Branches per `box.branch()` call | 1 to 16. |
 | `resources.pids`, the processes and threads of a Docker sandbox | 3,584 unless you set it. At most 7 for each MiB of memory: 28,672 with 4096 MiB. Over it, a create fails with `RESOURCES_EXCEED_LIMIT`. A Firecracker sandbox ignores it. |
 
@@ -123,11 +146,12 @@ A key created with `--rpm-limit` also has its own requests-per-minute cap; see [
 
 | Limit | Value |
 |---|---|
-| `box.exec()` `timeoutMs` | Default 30,000 ms. Allowed 100 to 600,000 ms (10 minutes). |
+| `box.exec()` `timeoutMs` in TypeScript | Default 30,000 ms. Allowed 100 to 3,600,000 ms (1 hour). |
+| `box.exec()` `timeout_ms` in Python, and a blocking command over HTTP | Default 30,000 ms in Python, 60,000 ms over HTTP. Stay within 600,000 ms (10 minutes): the connection doesn't wait longer. |
 | `tangle exec --timeout` | Default 60,000 ms. |
 | `box.runCode()` request timeout | 60,000 ms by default. |
 
-A command that needs longer than 10 minutes belongs in a background process; see [Run commands and code](/sandbox/commands).
+Over its time, a command is stopped and the call fails with `PROCESS_TIMEOUT` (408). [Find out why it hangs](/sandbox/commands#when-a-command-hangs). Work that takes longer belongs in a [background process](/sandbox/commands#run-a-long-running-process).
 
 ## Coding-agent runs
 
@@ -154,7 +178,7 @@ Where the published TypeScript SDK states a limit, the value here is read from i
 | One JSON file read | 10 MiB |
 | One chunked upload, such as `box.fs.upload(localPath)` | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent in parts of <SandboxLimit name="FILE_UPLOAD_PART_MAX_BYTES" />. |
 | All chunked uploads open in one sandbox at once | 4 GiB. Over it, a new upload fails with 429; retry when one finishes. |
-| A whole directory, with `box.uploadDirectory()` or `box.fs.uploadDir()` | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent as one chunked upload. TypeScript SDK versions before 1.0.1140 stop earlier. |
+| A whole directory, with `box.uploadDirectory()` or `box.fs.uploadDir()` | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent as one chunked upload. |
 | Inline file content in a create request | 256 KiB. Write larger files after the sandbox starts. |
 | File write through the E2B-compatible routes | 5 MiB |
 

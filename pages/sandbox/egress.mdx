@@ -8,14 +8,14 @@ Decide which hosts a sandbox can reach, change that while it runs, and see what 
 |---|---|
 | `open` | Any host. |
 | `strict` | The hosts in `allowDomains`, plus the model endpoint and providers the platform provisioned into the sandbox. |
-| `blocked` | Nothing. No outbound request leaves the sandbox, Tangle's control plane included. |
-| `blocked` with `allowControlPlane: true` | Tangle's control plane only. |
+| `blocked` | Nothing. No outbound request leaves the sandbox, not even to Tangle. |
+| `blocked` with `allowControlPlane: true` | Tangle's own services only. |
 
-A policy controls only the requests that leave the sandbox. If an agent can reach its model, `strict` does not stop a web search that the model provider runs on its own servers.
+A policy controls only the requests that leave the sandbox. If an agent can reach its model, `strict` does not stop a web search that the model provider runs on its own servers. [You can turn that search off](#tools-that-run-at-the-model-provider) for Codex and Claude Code.
 
-`open` and `strict` reach the Tangle control plane without listing it: `sandbox.tangle.tools` and its exec origins, `router.tangle.tools` for model calls, and the Hub and workflow routes on `id.tangle.tools`. Through it the egress proxy redeems the credentials the platform placed in the sandbox: its Router key, which spends inference on your account, and its Hub key, which reads the accounts you connected.
+`open` and `strict` reach Tangle's own services without listing them: `sandbox.tangle.tools`, `router.tangle.tools` for model calls, and the Hub and workflow routes on `id.tangle.tools`. There, code in the sandbox can call models on your credit and read the accounts you connected.
 
-Under `blocked` those keys reach nothing: an agent in the sandbox cannot call Router, and code in it cannot publish a preview link. Set `allowControlPlane: true` for a blocked sandbox that runs an agent or creates other sandboxes:
+`blocked` closes them too, for models and preview links as well. Set `allowControlPlane: true` for a blocked sandbox that runs an agent or creates other sandboxes:
 
 {/* sandbox-proof: skip Fragment; box is a sandbox created as in the programs below */}
 
@@ -31,7 +31,7 @@ Outgoing mail ports 25, 465 and 587 are closed in every mode, `open` included. S
 
 A sandbox's own key cannot create sandboxes, whatever its policy. Code in a sandbox creates sibling sandboxes only with a key that can: the key a workflow `script.run` sandbox is handed, or a key you put in the sandbox yourself. Either way it needs a policy that reaches the Sandbox API.
 
-From inside a sandbox, the control plane accepts only its owner's credentials: the sandbox's own key, any key of the owner's account, and for a team sandbox the team's keys. A key of any other account gets a `403` with code `EGRESS_REQUEST_REFUSED` and policy `sandbox-owner`, in every mode that reaches it.
+Inside a sandbox, Tangle's services take the keys of its owner only: the sandbox's own key, any key of the owner's account, and for a team sandbox the team's keys. A key of any other account gets a `403` with code `EGRESS_REQUEST_REFUSED` and policy `sandbox-owner`, in every mode that reaches it.
 
 ## What a sandbox reaches by default
 
@@ -237,7 +237,7 @@ README.md bench ci package-lock.json package.json packages src test
 
 ### Install, then cut the network
 
-Untrusted code should run without network access. Install under a strict policy, then switch to `blocked`, which leaves nothing reachable, Tangle's control plane included. An agent in the sandbox that still needs Router takes `{ mode: "blocked", allowControlPlane: true }` instead:
+Untrusted code should run without network access. Install under a strict policy, then switch to `blocked`, which leaves nothing reachable. An agent in the sandbox that still needs Router takes `{ mode: "blocked", allowControlPlane: true }` instead:
 
 {/* sandbox-proof: run */}
 
@@ -356,7 +356,7 @@ allowDomains: [ 'github.com', 'registry.npmjs.org' ]
 
 ## Prove what a sandbox reached
 
-`denials()` is best effort: an empty list can mean nothing was refused or that the proxy log could not be read. For an audit or a benchmark control arm, use `activity()`. It lists allowed and refused hosts and says whether the record is complete.
+`denials()` is the quick look. For an audit or a benchmark control arm, use `activity()`: it lists allowed and refused hosts and says whether the record is complete.
 
 {/* sandbox-proof: run */}
 
@@ -393,11 +393,35 @@ allow registry.npmjs.org 2
 
 An empty `destinations` list with `complete: true` is evidence the sandbox reached nothing. With `complete: false` it proves nothing. `activity()` answers `409` when egress control is not enabled for the sandbox.
 
+### See the latest requests
+
+The same record lists the sandbox's latest requests, newest first and at most 60, with the time and the status each host answered. Use it to see what an agent just tried:
+
+{/* sandbox-proof: skip Requires a sandbox that has made requests */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/egress/activity" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq -r '.activity.recent[]? | [.at, .action, .host, .status // "-", .count // 1] | @tsv'
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+2027-01-02T09:14:07Z	reject	example.com	-	1
+2027-01-02T09:14:06Z	allow	registry.npmjs.org	200	1
+```
+
+There is no `status` when the request was refused or no answer came. `count` is there when one entry stands for several refusals in a row.
+Read `recent` over HTTP, as above. Python's `client.fetch` [returns the whole record](#python).
+
 `box.egress.usage({ month })` returns the sandbox's egress bytes and charge for a calendar month. Rates are on [Pricing](/sandbox/cost).
 
 ## Keep credentials out of the sandbox
 
-A secret can stay with the egress proxy: the sandbox holds a placeholder, and the proxy puts the real value on requests to the hosts you name. Store it with its hosts and select it by name:
+A secret can stay with the egress proxy: the sandbox holds a placeholder, and the proxy puts the real value on requests to the hosts you name. Store it with its hosts and select it by name. Code in the sandbox can read [any other secret you pass](/sandbox/secrets#what-the-agent-can-and-cannot-see).
 
 {/* sandbox-proof: skip Continues the preceding client initialization example */}
 
@@ -429,6 +453,31 @@ egressPolicy: {
 
 See [Run a coding agent in a sandbox](/sandbox/cloud-agents) for the agent side.
 
+## Tools that run at the model provider
+
+An egress policy controls the requests that leave the sandbox. A model provider can also run tools on its own servers, such as web search. Those requests never pass through the sandbox, so `strict` doesn't stop them, and `activity()` and `denials()` don't list the sites they read.
+
+Codex and Claude Code can both search the web this way, and both start with the search tool on. It works with the agent's own vendor: OpenAI's models for Codex, Anthropic's for Claude Code. When Tangle Router serves a model from another vendor, it doesn't pass the search on. To turn the tool off, set `websearch` to `false` in the agent's profile when you create the sandbox:
+
+{/* sandbox-proof: skip Continues the client from the programs above */}
+
+```ts
+const box = await client.create({
+  backend: {
+    type: "codex", // or "claude-code"
+    profile: { name: "no-web-search", tools: { websearch: false } },
+  },
+  egressPolicy: { mode: "strict", allowDomains: [] },
+});
+```
+
+| Agent | What the profile sets |
+|---|---|
+| Codex | `web_search = "disabled"` |
+| Claude Code | `WebSearch` under `permissions.deny` |
+
+The setting takes the search tool away from the agent. It isn't a network rule: other code in the sandbox that can call a model can still ask for a search that runs outside it. Under `blocked` without `allowControlPlane`, no model call leaves the sandbox, so nothing in it can use a provider's tools.
+
 ## REST routes
 
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
@@ -444,13 +493,13 @@ curl -X PATCH "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/egress" \
 |---|---|
 | `PATCH /v1/sandboxes/{id}/egress` | Change the policy on a running sandbox. The body merges into the current policy. |
 | `GET /v1/sandboxes/{id}/egress/denials` | Refused hosts, newest first. |
-| `GET /v1/sandboxes/{id}/egress/activity` | Allowed and refused hosts, with completeness. |
+| `GET /v1/sandboxes/{id}/egress/activity` | Allowed and refused hosts, with completeness, and the latest 60 requests. |
 | `GET /v1/sandboxes/{id}/egress/usage` | A month's egress bytes and charge. |
 | `PUT /v1/teams/{id}/egress` | The team's default policy (team owners and admins). |
 
 ## Python
 
-Python has `egress_get()`, `egress_update(EgressPolicy(mode, allow_domains, include_implicit_domains))` and `egress_denials(limit)`. It has no `activity` or `usage`, and `EgressPolicy` has no private-address entries. Read them with `client.fetch`, which returns the raw response and does not raise on an error status:
+Python has `egress_get()`, `egress_update(EgressPolicy(mode, allow_domains, include_implicit_domains))` and `egress_denials(limit)`. For activity, usage and private addresses, use `client.fetch`. It returns the raw response and does not raise on an error status:
 
 {/* sandbox-proof: run */}
 
@@ -482,5 +531,5 @@ It prints the same lines as [the TypeScript program](#prove-what-a-sandbox-reach
 
 - [Store secrets and give sandboxes credentials](/sandbox/secrets)
 - [Secrets](/sandbox/secrets#what-the-agent-can-and-cannot-see): what the agent can see of a key it uses.
-- [Isolation, privacy and compliance](/sandbox/security)
+- [Isolation and privacy](/sandbox/security)
 - [Run a coding agent in a sandbox](/sandbox/cloud-agents)

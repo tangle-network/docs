@@ -6,6 +6,8 @@ Run a shell command and read its exit code and output, run Python or TypeScript 
 
 ## Run a command
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -42,8 +44,10 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+tangle sandbox create --name my-project --max-spend-usd 0.10
 tangle exec my-project -- python3 -c 'print(sum(range(1_000_000)))'
 echo $?   # the remote exit code
+tangle sandbox delete my-project --force
 ```
 </Tabs.Tab>
 </Tabs>
@@ -94,22 +98,110 @@ exit code 1
 tests 9, pass 6, fail 3
 ```
 
-For work longer than the exec ceiling, start a [background process](#run-a-long-running-process).
+For longer work, start a [background process](#run-a-long-running-process).
+
+### When a command hangs
+
+A command that isn't done in time is stopped, and the call fails with `PROCESS_TIMEOUT` (408) and `Process timed out after 30000ms`. What it printed until then is on the error, and usually shows where it waits:
+
+{/* sandbox-proof: run */}
+
+```ts filename="hang.mts"
+import { Sandbox, SandboxError } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
+try {
+  // A web server never ends, so this call can't either.
+  await box.exec("echo building; echo serving; python3 -m http.server 8000", { timeoutMs: 5_000 });
+} catch (error) {
+  if (!(error instanceof SandboxError) || error.code !== "PROCESS_TIMEOUT") throw error;
+  console.log(error.code, "- the last line was:", error.stdout?.trim().split("\n").at(-1));
+} finally {
+  await box.delete();
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+PROCESS_TIMEOUT - the last line was: serving
+```
+
+| The last line | Why it waits | What to do |
+|---|---|---|
+| A server's address, or `watching for changes` | It is meant to run forever. | Start it with [`box.process.spawn()`](#run-a-long-running-process). For tests, turn watch mode off, for example with `CI=true`. |
+| A question such as `Continue? [y/N]` | `exec` has no keyboard, so nobody answers. | Pass the command's own flag, such as `--yes`, or use a [terminal](/sandbox/terminals). |
+| A download or an install that stands still | It is large, or the host can't be reached. | Look for refused hosts with [`box.egress.denials()`](/sandbox/egress). If there are none, raise `timeoutMs`. |
+| It goes on printing | It only needs more time. | Raise `timeoutMs` up to [the limit](/sandbox/limits#commands-and-code), or run it in the background. |
+| Nothing at all | Many programs keep their output back until they end. | Run Python with `-u`, and read the output [while it runs](/sandbox/streaming#stream-a-processs-output). |
+
+In the CLI, `tangle exec --timeout 300000` sets the time in milliseconds.
+Python's error has the same code, but not the output. Send it to a file to read it afterwards: `box.exec("npm test > /tmp/test.log 2>&1", timeout_ms=300_000)`.
 
 ### From the CLI
 
 `tangle exec <sandbox> -- <command>` writes the remote stdout and stderr to your local streams and exits with the remote exit code. Put `--` before the command so its flags are not read as `tangle` flags. One argument runs as a shell script; several arguments are each shell-quoted and joined.
 
+This starts a sandbox with the same demo project. The CLI examples further down use it too:
+
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle exec my-project --cwd /home/agent/app --env CI=true -- npm test
-tangle exec my-project -- 'cd app && npm ci && npm test'
+tangle sandbox create --name my-project --max-spend-usd 0.50 \
+  --git-url https://github.com/tangle-network/sandbox-demo
+tangle exec my-project -- 'npm ci --silent && npm test'
+tangle exec my-project --cwd /home/agent/sandbox-demo --env CI=true -- npm test
 ```
+
+Three of the demo's tests fail on purpose, so both test runs list them and end with exit code 1.
+Delete the sandbox with `tangle sandbox delete my-project --force` when you're done.
+
+## Run commands as root
+
+Create a Firecracker sandbox with `privilege: "rootless"`, and its commands run as root. They can install packages with `apt-get` and make folders such as `/app`:
+
+{/* sandbox-proof: run */}
+
+```ts filename="root.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  runtime: "firecracker",
+  privilege: "rootless",
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+});
+try {
+  const setup = await box.exec(
+    "apt-get update -qq && apt-get install -y -qq --no-install-recommends htop && mkdir -p /app && id -un",
+    { timeoutMs: 180_000 },
+  );
+  if (setup.exitCode !== 0) throw new Error(setup.stderr || setup.stdout);
+  const run = await box.exec("cd /app && htop --version > out.txt && cat out.txt");
+  console.log(run.stdout);
+} finally {
+  await box.delete();
+}
+```
+
+In the CLI, add `--runtime firecracker --privilege rootless` to `tangle sandbox create`. Over HTTP, send the same two fields.
+
+- **Who sees it:** only commands run this way see the packages and the new top-level folders. Terminals, agent turns, file calls and the sandbox's own Docker don't.
+- **The folder:** start with `cd /app && …`. The `cwd` option doesn't find a folder outside the home folder that a command made.
+- **What stays:** both come back when the sandbox resumes on its own disk. A snapshot holds only the home folder, so a sandbox made from one doesn't have them.
+- **How far root goes:** it is root inside the sandbox only, with no access to the machine's devices. It needs `runtime: "firecracker"`.
+- **Network:** a sandbox with an agent or a [network policy](/sandbox/egress) needs the package servers on its list.
+
+To start many sandboxes with the same packages, [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 
 ## Install Debian packages for a build
 
-If a build needs `apt-get`, run it in a private Debian container inside a Firecracker sandbox. The ordinary sandbox shell runs without sudo. Inside the container, root maps to your unprivileged sandbox user.
+You can also keep a build's packages out of the sandbox: run it in a private Debian container inside a Firecracker sandbox. This needs no `privilege`. Inside the container, root maps to your unprivileged sandbox user.
 
 This example installs `jq` and adds up some orders with it. `--workspace` mounts the sandbox’s `project` directory at `/workspace` in the container, so you can read the result after the container exits.
 
@@ -217,6 +309,19 @@ best customer acme 1500
 
 The result adds `durationMs` and `results` to the exit code and output. Each entry in `results` is typed: `text`, `json`, `image`, `html`, `dataframe` or `error`, so a chart or a table arrives as data rather than printed text.
 
+`env` sets variables for one call, and the next call has the old values back. Put this inside the `try` of the program above:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+const source = 'import os; print(os.environ.get("REGION", "none"))';
+const first = await box.runCode("python", source, { sessionId: "orders", env: { REGION: "eu" } });
+const second = await box.runCode("python", source, { sessionId: "orders" });
+console.log(first.stdout.trim(), second.stdout.trim()); // eu none
+```
+
+A name the sandbox sets itself, such as `PATH` or `HOME`, is refused with status 400.
+
 `cwd` applies when the kernel is created. `idempotencyKey` makes a retried call return the first call's result instead of running twice.
 
 In the CLI, `tangle run` sends a file, or stdin with `-`, to the same kernels. The language comes from the file extension or `--lang`, and `--session` keeps state between calls. Image results are written to a local directory; `--save-images <dir>` picks it.
@@ -224,8 +329,9 @@ In the CLI, `tangle run` sends a file, or stdin with `-`, to the same kernels. T
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+echo 'values = [1, 2, 3]' > analysis.py
 tangle run my-project analysis.py --session analysis
-echo 'print(df.shape)' | tangle run my-project - --lang python --session analysis
+echo 'print(sum(values))' | tangle run my-project - --lang python --session analysis   # 6
 ```
 
 ## Run a long-running process
@@ -385,10 +491,10 @@ States are `queued`, `running`, `retrying`, `stopping`, `succeeded`, `failed`, `
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle process spawn my-project 'python3 -m http.server 8000'   # prints the pid
+tangle process spawn my-project 'python3 -m http.server 8000'   # prints the pid; use it instead of 4211
 tangle process list my-project
 tangle process get my-project 4211
-tangle process logs my-project 4211          # until the process exits
+tangle process logs my-project 4211          # until the process exits; Ctrl-C leaves it running
 tangle process logs my-project 4211 --json   # one JSON entry per line
 tangle process kill my-project 4211
 ```

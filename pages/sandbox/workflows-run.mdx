@@ -95,7 +95,7 @@ WORKFLOW_ID=PASTE_THE_ID_HERE
 tangle workflows webhook "$WORKFLOW_ID" --rotate
 ```
 
-It prints the address and the token. In a script, where the output is no terminal, add `--json` and read `url` and `token`; without it the command changes nothing. Give both to the service, and try them yourself first:
+It prints the address and the token. In a script, add `--json` and read `url` and `token`. Give both to the service, and try them yourself first:
 
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 
@@ -160,6 +160,64 @@ do {
 
 `triage-note` makes one model call and uses no tools.
 
+## Get the files a run saved
+
+A workflow can save a file, and remember something for its next run. This one counts its runs and writes a small report each time. It uses no model. Save it as `count.yml`:
+
+{/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
+
+```yaml filename="count.yml"
+name: count-runs
+on:
+  webhook: {}
+do:
+  - id: count
+    script.run:
+      source: |
+        import { emitFile } from "../artifacts.mjs";
+        import * as state from "../state.mjs";
+        export default async function run() {
+          const runs = Number((await state.get("runs")) ?? 0) + 1;
+          await state.set("runs", runs);
+          await emitFile("report.csv", "runs\n" + runs + "\n", "text/csv");
+          return { runs };
+        }
+```
+
+Create it, run it, and download the report:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle workflows create count.yml   # prints the workflow's id
+COUNT_ID=PASTE_THE_ID_HERE
+
+RUN_ID=$(tangle workflows run "$COUNT_ID" --wait --json | jq -r .id)
+tangle workflows artifacts "$COUNT_ID" "$RUN_ID"   # a table of the files this run saved
+
+FILE_ID=$(tangle workflows artifacts "$COUNT_ID" "$RUN_ID" --json | jq -r '.artifacts[0].id')
+tangle workflows artifact-download "$COUNT_ID" "$RUN_ID" "$FILE_ID" --out report.csv
+cat report.csv
+```
+
+After the first run, `report.csv` says `1`. Without `--out`, the file is named after its id.
+
+## See and change what a workflow remembers
+
+The number of runs is kept in the workflow's state. You can read it from outside, and correct it when a script went wrong:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle workflows kv list "$COUNT_ID"         # every key, its version and when it changed
+tangle workflows kv get "$COUNT_ID" runs     # one key with its value
+tangle workflows kv set "$COUNT_ID" runs 0   # start counting again
+```
+
+The value is JSON, so text needs quotes of its own: `'"blue"'`. A run can change the same key at the same moment. To be sure you don't overwrite it, pass the version you read: `--cas 3` writes only if the version is still 3.
+
+`tangle workflows kv delete "$COUNT_ID" runs` removes the key. While you repair something, `tangle workflows disable "$COUNT_ID"` stops new runs, and `enable` allows them again. [Artifacts and state](/sandbox/workflows-yaml#artifacts-and-state) has the limits and what a script can do with both. When you are done, `tangle workflows delete "$COUNT_ID" --force` deletes the workflow.
+
 ## When a run doesn't succeed
 
 | What you see | What happened | What to do |
@@ -167,8 +225,43 @@ do {
 | `failed` | A step failed. Its entry in `actionResults` has the `error`. | Fix the cause, then `tangle workflows retry <workflow-id> <run-id>` starts a new run with the same input. |
 | `waiting` | The run waits for a decision, a time or an event. | For a decision: `tangle workflows decision-resolve <workflow-id> <run-id> --choice <option>`. |
 | It takes too long | The run is still `queued` or `running`. | `tangle workflows cancel <workflow-id> <run-id>`. |
-| `401 HOOK_UNAUTHORIZED` | The webhook's token is wrong, or was replaced. | Use the newest token. |
-| `402` from the webhook | Your account has no credit. No run was started. | [Add credit](https://id.tangle.tools/app/billing), then send it again. |
+
+### When your webhook is refused
+
+The service that calls your workflow sees these answers. Most services show them in their own delivery log:
+
+| Answer | What happened | What to do |
+|---|---|---|
+| `202` with a `runId` | A run started. | Read it with `tangle workflows run-detail`. |
+| `200` with `"duplicate": true` | The same body, or the same `Idempotency-Key`, already came today (UTC). No second run started. | Send a [new key](#start-a-run-only-once) for a new event. |
+| `400 INVALID_JSON`, `400 INVALID_BODY` | `body must be JSON` or `body must be a JSON object`. A form or a list isn't one. | Set the service to send JSON that begins with `{`. |
+| `401 HOOK_UNAUTHORIZED` | `invalid webhook token`. It is wrong, was replaced, or the header isn't `Authorization: Bearer …`. | Use the newest token. |
+| `402 INSUFFICIENT_BALANCE` | Your account has no credit. No run was started. | [Add credit](https://id.tangle.tools/app/billing), then send it again. |
+| `410 WEBHOOK_TRIGGER_GONE` | `webhook trigger is disabled or deleted`. | `tangle workflows enable <workflow-id>`, or remove `enabled: false` from the `webhook` trigger. |
+| `413 PAYLOAD_TOO_LARGE` | The body is over 256 KiB. | Send an address where the data is, not the data. |
+| `429 RATE_LIMITED` | More than 30 requests a minute came from one address, or 120 for this workflow. | Wait for `Retry-After`. |
+
+### When an event arrives and no run starts
+
+You opened a pull request or got a message, and the workflow's history stays empty. Look at its triggers first:
+
+{/* sandbox-proof: skip Requires the workflow created on the linked page */}
+
+```bash
+WORKFLOW_ID=PASTE_THE_ID_HERE
+
+tangle workflows get "$WORKFLOW_ID" --json |
+  jq '{enabled, triggers: [.triggers[] | {kind, enabled, eventFilter, lastFiredAt}]}'
+```
+
+`lastFiredAt` is when the trigger last started a run; `null` means never. Then check these, in this order:
+
+1. **Is it on?** Both `enabled` values must be `true`.
+2. **Does GitHub tell Tangle about this repository?** Connecting your GitHub account isn't enough. The [GitHub App page](https://id.tangle.tools/app/integrations/github-app) lists the accounts it is installed on. If it says **Selected repositories**, GitHub's settings for the app must include yours.
+3. **Is it the same event?** `eventFilter` must have the provider's event id, the sub-action and the repository, exactly as [the reference lists them](/sandbox/workflows-yaml#provider_event--a-connected-provider-fires-the-run). A pull request opened as a draft is `opened`; `ready_for_review` comes later. A `when` that isn't true starts no run, and the history doesn't mention it.
+4. **Did you have credit?** An event that arrives while your balance is empty is dropped, and it isn't sent again. Add credit, then use **Run now** on the workflow's page at [id.tangle.tools](https://id.tangle.tools/app/workflows).
+
+A schedule that stopped has usually reached its `until`, or its key was revoked. [How a schedule ends](/sandbox/workflows-yaml#schedule--cron).
 
 <span id="traces-from-sandboxes-and-fleets" />
 

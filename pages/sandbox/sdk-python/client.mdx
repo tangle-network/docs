@@ -125,7 +125,7 @@ A create that runs out of time raises `TimeoutError` whose message names the key
 | Field | Type | Description |
 | --- | --- | --- |
 | `name` | `str` | Display name |
-| `environment` | `str` | `universal`, `template:<id>`, or a container image reference such as `node:24-alpine`. `client.environments.list()` shows what you can name |
+| `environment` | `str` | `universal`, a starting point such as `web-app`, or a container image reference such as `node:24-alpine`. For a saved template, use `template_id`. `client.environments.list()` shows what you can name |
 | `runtime` | `"docker"` or `"firecracker"` | Container or microVM isolation; omit for the default |
 | `bare` | `bool` | Start without the coding agent runtime |
 | `backend` | `BackendConfig` | The coding agent and model: `type` names the agent, such as `claude-code` (Claude Code) or `codex` (Codex); a missing `type` is sent as `opencode` |
@@ -151,7 +151,7 @@ A create that runs out of time raises `TimeoutError` whose message names the key
 | `egress_policy` | `EgressPolicy` | Outbound network rules from the start; see [Network access](/sandbox/egress) |
 | `privacy` | `dict` | `{"egress": "redact" \| "block" \| "off", "logs": "on" \| "off"}` |
 | `capabilities` | `list` | `["computer_use"]` boots a display and an MCP server for desktop control |
-| `compliance` | `dict` or `list` | Send the [compliance claim](/gateway/hipaa/sandbox-pinning) for the workload |
+| `compliance` | `dict` or `list` | `{"hipaa": True}`. Refused with `COMPLIANCE_NOT_ENTITLED` unless your account is enabled for it |
 | `ephemeral` | `bool` | Request an ephemeral sandbox |
 | `delete_after_stopped_seconds` | `int` | Delete after this many seconds in the stopped state |
 | `max_spend_usd` | `float` | [Cap compute and Router spend](/sandbox/cost#cap-what-can-be-spent) for the life of this sandbox |
@@ -353,7 +353,7 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
         print(environment.id, environment.runtimes)
 ```
 
-Environments a create can name: `universal` and your templates as `template:<id>`. Each lists the runtimes it supports in `runtimes`. `get` filters the list.
+The environments you can start from: `universal`, the starting points and your saved templates. Start a saved template with its `template_id`. Each lists the runtimes it supports in `runtimes`. `get` filters the list.
 
 Request: `GET /v1/environments`
 
@@ -375,7 +375,7 @@ Request: `GET /v1/environments`
 | `revoke_invitation(invitation_id) -> None` | `DELETE /v1/teams/invitations/{id}` |
 | `accept_invitation(token) -> TeamMember` | `POST /v1/teams/invitations/{token}/accept` |
 
-Roles are `owner`, `admin`, `member` and `viewer`. Team secrets, team templates and ownership transfer are not in the Python client; [Teams](/sandbox/teams) shows the TypeScript, CLI and REST calls.
+Roles are `owner`, `admin`, `member` and `viewer`. With an API key, the three invitation calls for a team and `team_id` on `create` are refused: they need [your sign-in](/sandbox/teams#what-an-api-key-can-do), in the CLI or the dashboard. So do team secrets, team templates and ownership transfer, which are not in the Python client.
 
 ## `run_batch` and `stream_batch`
 
@@ -426,7 +426,7 @@ client.list_intelligence_reports(*, subject_type=None, subject_id=None, limit=No
 ```
 
 Starts and reads report jobs for a sandbox or a fleet. A report's `status` is `queued`, `running`, `completed` or `failed`; `result` holds the findings.
-The agentic mode is billed to you up to `max_usd`. Python has no estimate or wait helper; poll `get_intelligence_report`.
+The agentic mode is billed to you up to `max_usd`. Poll `get_intelligence_report` until the report is done.
 
 Requests: `POST /v1/intelligence/reports`, `GET /v1/intelligence/reports/{jobId}`, `GET /v1/intelligence/reports`
 

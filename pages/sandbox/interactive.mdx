@@ -3,6 +3,8 @@ title: Run and share a live coding session
 description: Start Claude Code with a reviewer profile, drive its terminal from the dashboard and give a viewer a watch-only link you can revoke.
 ---
 
+import { Tabs } from "nextra/components";
+
 # Run and share a live coding session
 
 Drive Claude Code from your terminal or browser. Give a teammate a
@@ -49,10 +51,11 @@ Type a follow-up question, or press **Ctrl-]** to leave Claude Code running and 
 
 Router bills the model calls to your Tangle credit. For your Claude plan, [store the token](/sandbox/cloud-agents-claude-code) first and add `--cli-auth CLAUDE_TOKEN` on create.
 
-Sharing requires [CLI 0.23.555](https://www.npmjs.com/package/@tangle-network/sandbox-cli/v/0.23.555) or newer.
-If the CLI rejects `--share`, [update it](/sandbox/cli#install). Use
-[`--harness`](/sandbox/cli/agents#tangle-agent-prompt) to choose a different
-agent for one run.
+If the CLI doesn't know `--share`, [update it](/sandbox/cli#install).
+For a different agent, create the sandbox with another
+[`--backend`](/sandbox/cloud-agents#choose-the-coding-agent).
+
+To work in a terminal without a profile or a first prompt, [connect to the sandbox and type the agent's name](/sandbox/terminals#agents-you-can-start-by-name).
 
 ## Share a live review
 
@@ -92,35 +95,137 @@ If the agent has already exited there is no live link.
 
 ## From TypeScript and Python
 
-If your client lacks `share`, update the package.
-[TypeScript SDK 1.0.1136](https://www.npmjs.com/package/@tangle-network/sandbox/v/1.0.1136)
-and [Python SDK 0.1.14](https://pypi.org/project/tangle-sandbox/0.1.14/) include it.
-Start with a running [sandbox and reviewer profile](/sandbox/cloud-agents-profiles).
-Set the profile's `harness` to `claude-code` before you start the interactive session.
+This program does the same from code. It starts the reviewer, prints a link that anyone can watch for one hour, and ends the review when you press Enter. It can spend $1 at most, and the sandbox is deleted at the end.
 
-In **TypeScript**, `startInteractive` starts the agent's own terminal app and shows it live:
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+Save as `share-review.mts` and run `npx tsx share-review.mts`.
 
 {/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
-```ts
-const { session, started, stream } = await box.startInteractive(profile, {
-  prompt: "Review the last commit for bugs.",
-  cols: 120,
-  rows: 32,
-  handlers: { onData: (bytes) => process.stdout.write(bytes) },
+```ts filename="share-review.mts"
+import { createInterface } from "node:readline/promises";
+import { type AgentProfile, Sandbox } from "@tangle-network/sandbox";
+
+const reviewer: AgentProfile = {
+  name: "live-reviewer",
+  harness: "claude-code",
+  prompt: { appendSystemPrompt: "You review code. You never edit files." },
+};
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
 });
-stream.write("Look at the tests too.\r"); // types into the terminal
+try {
+  const { started, stream } = await box.startInteractive(reviewer, {
+    prompt: "Review packages/cli/src/flags.js.",
+  });
+  // Anyone with this link sees everything the terminal shows.
+  const link = await box.share({
+    ref: started.ref,
+    agent: "Claude Code",
+    expiresInSeconds: 3600,
+  });
+  console.log("Watch it here:", link.url);
 
-// Anyone with this link sees everything the terminal shows, for one hour.
-const link = await box.share({ ref: started.ref, agent: "Claude Code", expiresInSeconds: 3600 });
-console.log(link.url); // await link.revoke() ends it sooner
-
-await stream.close(); // you stop watching, the agent goes on
+  const keyboard = createInterface({ input: process.stdin, output: process.stdout });
+  await keyboard.question("Press Enter to end the review. ");
+  keyboard.close();
+  await link.revoke();
+  stream.close();
+} finally {
+  await box.delete();
+}
 ```
 
-`session.attach()` returns to the terminal, and `session.stopLifecycle()` ends the agent.
+To show the terminal in your own program, pass `handlers: { onData: (bytes) => process.stdout.write(bytes) }` to `startInteractive`. `stream.write("Look at the tests too.\r")` types into it.
 
-In **Python**, use `session = box.session()` and `handle = session.interactive()`. Call `info = handle.start(profile=profile, initial_prompt=prompt)`. For a running session, use `link = box.share(session.id, info.ref["incarnationId"], agent="Claude Code", prompt=prompt)`. Save `link.url` and revoke it with `box.revoke_share(link.id)`.
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `share_review.py` and run `python3 share_review.py`.
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```python filename="share_review.py"
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
+
+reviewer = {
+    "name": "live-reviewer",
+    "harness": "claude-code",
+    "prompt": {"appendSystemPrompt": "You review code. You never edit files."},
+}
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,
+    )
+    try:
+        session = box.session()
+        info = session.interactive().start(
+            profile=reviewer, initial_prompt="Review packages/cli/src/flags.js."
+        )
+        # Anyone with this link sees everything the terminal shows.
+        link = box.share(
+            session.id,
+            info.ref["incarnationId"],
+            agent="Claude Code",
+            expires_in_seconds=3600,
+        )
+        print("Watch it here:", link.url)
+
+        input("Press Enter to end the review. ")
+        box.revoke_share(link.id)
+    finally:
+        box.delete()
+```
+
+</Tabs.Tab>
+</Tabs>
+
+### Show the terminal in a second program
+
+A second program can show the same terminal without being able to type into it, for example on a monitor next to you or in your own dashboard. Whoever runs it sees everything the terminal shows, just like a viewer of a share link.
+
+1. Let `share-review.mts` save where its session is. Add the import at the top, and the second line after `startInteractive`:
+
+{/* sandbox-proof: skip Lines to add to the program above */}
+
+```ts
+import { writeFile } from "node:fs/promises";
+
+await writeFile("session.json", JSON.stringify({ sandboxId: box.id, ref: started.ref }));
+```
+
+2. While the review runs, start this in a second terminal with `npx tsx watch-review.mts`. It uses the same key:
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts filename="watch-review.mts"
+import { readFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const { sandboxId, ref } = JSON.parse(await readFile("session.json", "utf8"));
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.get(sandboxId);
+if (!box) throw new Error("The sandbox no longer exists.");
+
+await box.session(ref.run.sessionId).interactive({ ref }).observe({
+  handlers: {
+    onData: (bytes) => process.stdout.write(bytes),
+    onExit: () => process.exit(0), // the agent has ended
+  },
+});
+```
+
+You see the current screen first, then everything that follows. Press **Ctrl-C** to stop watching; the agent goes on. Make the second terminal as large as the first, or lines break in the wrong place.
 
 Use the exact reference from `start`. Restarting an agent can reuse the
 session ID with a new process. Both SDKs offer `attach` to type, `observe`

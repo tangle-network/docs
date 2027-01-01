@@ -120,7 +120,7 @@ tangle auth profiles use work
 TANGLE_PROFILE=work tangle sandbox list
 ```
 
-There is no global `--profile` flag. Set `TANGLE_PROFILE` to pick a profile for one command.
+Set `TANGLE_PROFILE` to pick a profile for one command.
 
 `--profile` means a different thing on different commands:
 
@@ -171,7 +171,7 @@ These work before or after any command.
 | Open a shell                           | `tangle ssh my-box`                                                | [Sandbox commands](/sandbox/cli/sandboxes)                        |
 | Copy a file in or out                  | `tangle fs upload my-box ./data.csv /home/agent/data.csv`          | [File, git, process and preview commands](/sandbox/cli/workspace) |
 | Give a coding agent a task             | `tangle agent prompt my-box "Fix the failing test" --stream`       | [Agent commands](/sandbox/cli/agents)                             |
-| Drive a coding agent's own terminal UI | `tangle agent prompt my-box "Start" --interactive --harness codex` | [Interactive mode](/sandbox/interactive)                          |
+| Drive a coding agent's own terminal UI | `tangle agent prompt my-box "Start" --interactive`                 | [Interactive mode](/sandbox/interactive)                          |
 | Save and restore the disk              | `tangle snapshot create my-box --tags green`                       | [Sandbox commands](/sandbox/cli/sandboxes)                        |
 | Share a running app                    | `tangle preview create my-box 3000`                                | [File, git, process and preview commands](/sandbox/cli/workspace) |
 | See usage and credits                  | `tangle usage`                                                     | [Sandbox commands](/sandbox/cli/sandboxes#tangle-usage)           |
@@ -207,7 +207,7 @@ tangle exec fixer -- git diff --binary "$start" > fix.patch &&
 
 `tangle ssh` works on a sandbox created with `--ssh`, `--ssh-key`, `--ssh-keys` or `--ssh-key-file`.
 `--ssh` alone uploads the first of `~/.ssh/id_ed25519.pub`, `id_ecdsa.pub` or `id_rsa.pub`, and fails if none exists.
-The connection runs over a WebSocket through the Sandbox API, so the sandbox opens no inbound port. The CLI does not check the sandbox's SSH host key.
+The connection runs over a WebSocket through the Sandbox API, so the sandbox opens no inbound port.
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
@@ -228,7 +228,7 @@ With `--json`, stdout carries only the JSON document. These commands print one J
 
 These commands always print text, even with `--json`: `auth login`, `auth logout`, `sandbox delete`, `ssh-keys delete`, `ssh`, `ssh-proxy`, `agent connect` and `mcp serve`.
 
-`batch run`, `workflows run --wait`, `workflows retry --wait` and `workflows run-detail` also print what the agents and steps answered. An answer can repeat a key. The CLI prints `[redacted]` in place of the keys it holds itself: your sign-in, and what a batch request file names as a key, token, secret or password. It doesn't know any other secret, so read an answer before you keep it in a public log.
+`batch run`, `workflows run --wait`, `workflows retry --wait` and `workflows run-detail` also print what the agents and steps answered. An answer can repeat a secret the agent has seen, so read it before you keep it in a public log.
 
 An error under `--json` prints this envelope on stdout:
 
@@ -320,9 +320,9 @@ tangle exec my-box -- ls -la /home/agent
 | `TANGLE_GRAPH_ANALYSIS_SOURCE`        | Analysis profile source for `graph analyze`                                                                        |
 | `SHELL`                               | Picks `~/.zshrc` or `~/.bashrc` for `tangle connect claude-code`                                                   |
 
-### Things that surprise scripts
+### Good to know in scripts
 
-- `sandbox create` always waits for the sandbox to run; there is no `--no-wait`.
+- `sandbox create` waits for the sandbox to run.
 - `--secret` takes bare secret names. To keep a value out of the sandbox, use `--proxy-secret`; see [Secrets](/sandbox/secrets).
 - `--accelerator-memory` is in decimal GB.
 - `keys create` and `keys revoke` need an API-key login. A browser login gets a short-lived Platform key that cannot create or revoke keys.
@@ -343,7 +343,6 @@ tangle skill path
 
 ## Things the CLI does elsewhere
 
-- GPUs: `tangle sandbox gpu` attaches a GPU to a sandbox for one command or a session. See [GPU leases](/sandbox/gpu-leases).
 - Workflows: `tangle workflows` drives workflows on Tangle Platform. See [Workflows](/sandbox/workflows) and [Workflow commands](/sandbox/cli/workflows).
 - Secrets: `tangle secret` stores values, and `--secret` or `--proxy-secret` deliver them. See [Secrets](/sandbox/secrets).
 - Network rules: `tangle sandbox egress` shows which hosts a sandbox can reach, and adds hosts or blocks them all. See [Network egress rules](/sandbox/egress).

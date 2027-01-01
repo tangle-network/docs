@@ -11,6 +11,8 @@ A snapshot saves every file in a sandbox at one moment. Take one before somethin
 
 ## Undo a bad change
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 This clones a project, takes a snapshot, deletes half the files and brings them back.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
@@ -69,7 +71,8 @@ with Sandbox() as client:
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name demo --git-url https://github.com/tangle-network/sandbox-demo
+tangle sandbox create --name demo --max-spend-usd 0.25 \
+  --git-url https://github.com/tangle-network/sandbox-demo
 tangle snapshot create demo --tags clean
 tangle exec demo -- rm -rf packages test
 tangle snapshot revert demo --latest
@@ -138,9 +141,9 @@ try {
 }
 ```
 
-You see `pass` or `FAIL` for each test file. The four sandboxes can spend $1 together, and all are deleted at the end. The snapshot stays; [What a delete keeps](#what-a-delete-keeps) says for how long.
+You see `pass` or `FAIL` for each test file. All three print `FAIL`, because the demo project has a broken test in each. The four sandboxes can spend $1 together, and all are deleted at the end. The snapshot stays; [What a delete keeps](#what-a-delete-keeps) says for how long.
 
-You need both ids. In Python they are `from_snapshot` and `from_sandbox_id`. In the CLI, the first argument must be the sandbox's id, not its name:
+You need both ids. In Python they are `from_snapshot` and `from_sandbox_id`. In the CLI, the first argument must be the sandbox's id, not its name. `tangle sandbox create` prints the one and `tangle snapshot create` the other:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
@@ -152,7 +155,7 @@ To let others start from your snapshot, publish it as a [template](/sandbox/temp
 
 ## List and delete snapshots
 
-While the sandbox exists:
+While the sandbox exists, here with the `box` and `clean` of the first program:
 
 {/* sandbox-proof: skip Continues the program shown earlier on this page */}
 
@@ -160,7 +163,7 @@ While the sandbox exists:
 for (const item of await box.listSnapshots()) {
   console.log(item.snapshotId, item.tags, item.sizeBytes);
 }
-await box.deleteSnapshot(snapshotId);
+await box.deleteSnapshot(clean.snapshotId);
 ```
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
@@ -176,11 +179,13 @@ tangle snapshot delete demo "$SNAPSHOT_ID"
 
 ## Keep data after delete or share it between sandboxes
 
-Write snapshots to your own S3, GCS or R2 bucket, and they stay there until you delete them, whatever happens to the sandbox.
+Write snapshots to your own S3, GCS or R2 bucket, and they stay there until you delete them, whatever happens to the sandbox. Put your bucket in, and set its two keys in your terminal:
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+{/* sandbox-proof: skip Needs a storage bucket of the reader and its keys */}
 
-```ts
+```ts filename="own-bucket.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
 const storage = {
   type: "s3" as const,
   bucket: "acme-sandbox-snapshots",
@@ -192,14 +197,25 @@ const storage = {
   prefix: "checkout-service/",
 };
 
-const box = await client.create({ storage });
-await box.exec("npm ci");
-await box.snapshot({ storage, tags: ["deps-installed"] });
-await box.delete();
+const client = new Sandbox(); // reads TANGLE_API_KEY
+try {
+  const box = await client.create({
+    storage,
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    maxSpendUsd: 0.25,
+  });
+  await box.exec("npm ci", { timeoutMs: 300_000 });
+  await box.snapshot({ storage, tags: ["deps-installed"] });
+  await box.delete();
 
-// Later, in a new sandbox:
-const next = await client.create({ storage });
-await next.restoreFromStorage(storage); // the latest snapshot in the bucket, or null
+  // Later, in a new sandbox:
+  const next = await client.create({ storage, maxSpendUsd: 0.25 });
+  const restored = await next.restoreFromStorage(storage); // the latest snapshot in the bucket, or null
+  if (!restored) throw new Error("The bucket has no snapshot");
+  console.log((await next.exec("ls /home/agent/sandbox-demo")).stdout);
+} finally {
+  await client.deleteCreated();
+}
 ```
 
 | `storage` field | Meaning |
@@ -225,7 +241,7 @@ tangle snapshot restore "$OLD_SANDBOX_ID" "$SNAPSHOT_ID"
 
 `tangle sandbox delete` prints the sandbox id. Keep it: after the sandbox is gone, its name no longer works, and the id is how you list, restore or delete its snapshots.
 
-A snapshot copies the whole home folder of the sandbox. If a tool in the box wrote a credential to a file there (for example a model or CLI token on disk), that file is in the snapshot. Keep real credentials out of the box so they cannot be captured: with proxy custody the box holds only a placeholder and the real value stays at the proxy, so it is never in a snapshot.
+A snapshot copies the whole home folder of the sandbox. If a tool in the box wrote a credential to a file there (for example a model or CLI token on disk), that file is in the snapshot. When you create the sandbox with a secret in [proxy custody](/sandbox/secrets#choose-who-holds-the-value), the tool has only a placeholder to write. Code in the sandbox can read [any other secret you pass](/sandbox/secrets#what-the-agent-can-and-cannot-see), so a snapshot can contain it.
 
 To remove a deleted sandbox's snapshots sooner, delete each one. `--include-platform` also lists the ones Tangle takes automatically:
 
@@ -252,7 +268,7 @@ Such a folder can be gone after any stop, move or restore. A snapshot you take y
 
 ## Branch a running sandbox
 
-`branch(count)` copies a sandbox while it runs. Each copy starts with the same files and then goes its own way. Use it to prepare a machine once and try several fixes from there.
+`branch(count)` copies a sandbox while it runs. Each copy starts with the same files and then goes its own way. Use it to prepare a machine once and try several fixes from there. The copies spend from the original's limit: `maxSpendUsd` covers all of them together.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -304,8 +320,12 @@ with Sandbox() as client:
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle branch create demo --count 2
+tangle sandbox create --name parent --max-spend-usd 0.25
+tangle exec parent -- "echo 'shared setup' > notes.txt"
+tangle branch create parent --count 2   # prints the ids of the copies
 ```
+
+Use the ids with `tangle exec`. To clean up, delete both copies, then `parent`.
 </Tabs.Tab>
 </Tabs>
 

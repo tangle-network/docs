@@ -59,6 +59,7 @@ NOT_FOUND 404 false
 | `status` | The HTTP status. |
 | `retryable` | Whether repeating the same request can succeed. |
 | `nextStep` | The fix, in one sentence. |
+| `reason` | Which cause it was, for a code that has several. |
 | `requestId`, `traceId` | Ids to quote when you contact support. |
 | `retryAfterMs` | How long the server asked you to wait, when it did. |
 
@@ -199,15 +200,61 @@ curl -s https://sandbox.tangle.tools/v1/sandboxes \
 **`INVALID_STATE` (409) on a command or prompt.** The sandbox is stopped. Call `box.resume()` and try again. The CLI resumes a stopped sandbox for you before `exec`, `ssh`, `fs`, `git`, `process` and `agent prompt`.
 </Callout>
 
-- **`CAPACITY_EXHAUSTED`, `HOST_PRESSURE` (503) on create.** No host has room right now. The SDKs retry for you; see [Retry the right errors](#retry-the-right-errors).
-- **`QUOTA_EXCEEDED`, `CONCURRENT_LIMIT` (429) on create.** You reached your plan's limit of running sandboxes. Stop or delete one, or raise your plan. See [Limits and timeouts](/sandbox/limits).
+- **`CAPACITY_EXHAUSTED`, `HOST_PRESSURE` (503) on create.** There is no room for the sandbox. The SDKs retry for you; see [Retry the right errors](#retry-the-right-errors).
+- **`QUOTA_EXCEEDED` (429) on create.** A limit of your plan, or your balance. The `reason` says which: see [the next section](#quota-reasons).
+- **`INSUFFICIENT_BALANCE`, `KEY_BUDGET_EXHAUSTED`, `SPEND_CAP_REACHED` (402).** The account's credit, the key's budget or the sandbox's own limit is used up. [Three limits, three fixes](/sandbox/cost#when-a-payment-is-refused).
+- **`UNAUTHORIZED` (401).** The message says what is wrong with the key. See [When a key is refused](/sandbox/authentication#when-a-key-is-refused).
 - **`RESOURCES_EXCEED_LIMIT` (400) on create.** The CPU, memory or disk you named is above your account's ceiling. The response names the field, the requested and the allowed value. Read your ceiling with `client.shapes()`.
 - **`COMPLIANCE_NOT_ENTITLED` (403).** The create asked for `compliance: { hipaa: true }` and the key has no HIPAA entitlement.
 - **`COMPLIANCE_CAPACITY_UNAVAILABLE`, `COMPLIANCE_CELL_UNAVAILABLE` (503).** No HIPAA capacity can take the sandbox now, and it is never placed anywhere else. Retry the first after `Retry-After`; retry the second later, and contact support if it persists.
 - **`CHILDREN_EXIST` (409) on delete.** The sandbox has live branches. Delete them first, or delete the whole family with `DELETE /v1/sandboxes/{id}?cascade=true` or `client.deleteMatching(filter, { cascade: true })`.
 - **`IMAGE_BUILDS_DISABLED` (403) on `POST /v1/images`.** The build names no `tag`, or a tag without a registry host. A build pushes to a registry you own, so name the full destination, such as `registry.example.com/team/tools:v1`. See [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
-- **`GPU_PROVIDER_NOT_CONFIGURED` (503).** No GPU provider is set up for the service you called. Create the sandbox without a GPU.
 - **`PROFILE_INVALID` (CLI exit 65).** `tangle agent profile validate` or a command that loads an AgentProfile found it invalid. The message names the field.
+
+<span id="quota-reasons" />
+
+## Why a create answers `QUOTA_EXCEEDED`
+
+Read the `reason` before you stop anything. Some are about money, and stopping a sandbox doesn't help there.
+
+| `reason` | The message begins with | What to do |
+|---|---|---|
+| `CONCURRENT_LIMIT` | `You have reached your limit of 3 sandboxes at once.` | Stop or delete one of those it names, or [choose a larger plan](https://id.tangle.tools/app/plans). If it says that one is being deleted, send the same create again in a moment. |
+| `IN_FLIGHT_LIMIT` | `In-flight memory limit reached:` | Your running sandboxes together are too large. The message has the numbers. Stop one or ask for a smaller size. It can also name `vCPU` or `disk`. |
+| `POOL_QUOTA` | `Pool quota reached:` or `The … pool is not available on this plan.` | Ask for another size, or stop a sandbox of this size. |
+| `CREDIT_EXHAUSTED` | `This account does not have enough credit to start a sandbox.` | [Add credit](https://id.tangle.tools/app/billing). |
+| `EGRESS_LIMIT` | `Monthly egress limit reached` or `This account has used more than its included` | On the first, choose a larger plan or wait for the next month. On the second, [add credit](https://id.tangle.tools/app/billing). [See which sandbox sends the most](/sandbox/cost#see-which-sandbox-sends-the-most). |
+
+In TypeScript it is `error.reason`, in Python `error.quota_type`. Here a program stops its own oldest sandbox only when that helps:
+
+{/* sandbox-proof: run */}
+
+```ts filename="make-room.mts"
+import { Sandbox, SandboxError } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const options = { agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300, metadata: { app: "make-room" } };
+
+async function createOrMakeRoom() {
+  try {
+    return await client.create(options);
+  } catch (error) {
+    if (!(error instanceof SandboxError) || error.reason !== "CONCURRENT_LIMIT") throw error;
+    const mine = (await client.list({ status: "running" })).filter((box) => box.metadata?.app === "make-room");
+    const oldest = mine.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())[0];
+    if (!oldest) throw error; // the others are not ours to stop
+    await oldest.stop();
+    return await client.create(options);
+  }
+}
+
+const box = await createOrMakeRoom();
+console.log(box.id, box.status);
+await box.delete();
+```
+
+It prints the new sandbox's id and `running`. Any other refusal ends the program with its message.
+A batch, a rollout or a branch that goes over the limit has `CONCURRENT_LIMIT` as its `code` instead.
 
 ## Every catalog code
 
@@ -414,7 +461,7 @@ Each code has its own link: add the code in lower case, as in [`/sandbox/errors#
 | Code | Retry | Meaning | What to do |
 |---|---|---|---|
 | <span id="provider_quota_exhausted" />`provider_quota_exhausted` | No | The coding agent subscription quota is spent until its resetAt. | Wait until resetAt, or send the turn with another credential. |
-| <span id="quota_exceeded" />`QUOTA_EXCEEDED` | No | A plan or concurrency quota is reached. | Stop or delete resources, or raise the quota. |
+| <span id="quota_exceeded" />`QUOTA_EXCEEDED` | No | An account limit or your balance refused the request. `reason` says which. | Look up the [`reason`](/sandbox/errors#quota-reasons). Not every one is solved by stopping a sandbox. |
 | <span id="rate_limit_error" />`rate_limit_error` | Yes | The model provider rate-limited this turn. | Wait for the provider's window, then send the turn again. |
 | <span id="rate_limit_exceeded" />`RATE_LIMIT_EXCEEDED` | Yes | Too many requests in the current window. | Wait for the Retry-After interval, then retry. |
 | <span id="rate_limited" />`RATE_LIMITED` | Yes | Too many requests in the current window. | Wait for the Retry-After interval, then retry. |
@@ -582,14 +629,18 @@ These codes come from specific routes. The SDKs map each to the nearest catalog 
 | 402 | <span id="accelerator_requires_paid_plan" />`ACCELERATOR_REQUIRES_PAID_PLAN` | GPU sandboxes need a paid plan with usage billing. | Change plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
 | 402 | <span id="insufficient_balance" />`INSUFFICIENT_BALANCE` | The account owes money or has no balance. | Add credit at [id.tangle.tools](https://id.tangle.tools/app/billing). |
 | 402 | <span id="subscription_inactive" />`SUBSCRIPTION_INACTIVE` | The account has no active subscription. | Choose a plan at [id.tangle.tools](https://id.tangle.tools/app/billing). |
+| 402 | <span id="key_budget_exhausted" />`KEY_BUDGET_EXHAUSTED` | The budget of the key you called with is used up. | Raise the key's budget at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys), or use another key. |
+| 402 | <span id="spend_cap_reached" />`SPEND_CAP_REACHED` | The sandbox has spent its `maxSpendUsd`. | [Raise its limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox), then resume it. |
+| 403 | <span id="sandbox_attribution_mismatch" />`SANDBOX_ATTRIBUTION_MISMATCH` | You tried to resume a sandbox with a key that didn't create it. The message names the key that did. | Use that key, or press **Resume** in the [dashboard](https://sandbox.tangle.tools/dashboard), signed in to the account that pays for it. |
 | 403 | <span id="tier_required" />`TIER_REQUIRED` | A startup script with `runAsRoot` needs a Pro or Enterprise plan. | Remove `runAsRoot` or change plan. |
 | 404 | <span id="public_template_not_found" />`PUBLIC_TEMPLATE_NOT_FOUND` | The public template does not exist. | Check the id or slug with `GET /v1/public-templates`. |
 | 404 | <span id="template_not_found" />`TEMPLATE_NOT_FOUND` | The template does not exist or belongs to another account. | Check the id with `GET /v1/templates`. |
 | 409 | <span id="final_suspend_unconfirmed" />`FINAL_SUSPEND_UNCONFIRMED` | The delete needs a confirmed final save of the sandbox, and there is none. | Retry the delete. Contact support with the request id if it repeats. |
 | 409 | <span id="idempotency_key_reused" />`IDEMPOTENCY_KEY_REUSED` | The `Idempotency-Key` already names a different delete of this sandbox. | Use a new key for a different request. |
 | 409 | <span id="idempotent_create_conflict" />`IDEMPOTENT_CREATE_CONFLICT` | An earlier create with this key still holds the sandbox. | Inspect that sandbox, or create with a new `Idempotency-Key`. |
+| 409 | <span id="resume_env_required" />`RESUME_ENV_REQUIRED` | The sandbox needs environment values that the platform didn't keep. `missingEnvKeys` names them. | [Pass them to `resume()`](/sandbox/lifecycle#after-a-resume). |
 | 409 | <span id="retention_hold" />`RETENTION_HOLD` | A retention hold blocks this delete. The response names the hold and its `expiresAt`, when it has one. | Delete after the hold expires, or contact support. |
-| 429 | <span id="concurrent_limit" />`CONCURRENT_LIMIT` | Your plan's limit of running sandboxes is reached. | Stop or delete sandboxes, or raise your plan. |
+| 429 | <span id="concurrent_limit" />`CONCURRENT_LIMIT` | Your plan's limit of running sandboxes is reached. On a create it is the [`reason`](#quota-reasons) of `QUOTA_EXCEEDED`. | Stop or delete sandboxes, or raise your plan. |
 | 429 | <span id="platform_rate_limited" />`PLATFORM_RATE_LIMITED` | Account checks for this create were rate-limited. | Retry after `Retry-After`. |
 | 502 | <span id="sandbox_create_readiness_failed" />`SANDBOX_CREATE_READINESS_FAILED` | TypeScript SDK: the sandbox was created but did not reach `running` in time. The error carries the sandbox id. | Read or delete that sandbox, or create again with the same `idempotencyKey`. |
 | 502 | <span id="router_catalog_unavailable" />`router_catalog_unavailable` | The Tangle Router refused or failed the model list. | Retry later. |

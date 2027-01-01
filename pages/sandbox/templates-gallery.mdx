@@ -1,3 +1,8 @@
+---
+title: Start from templates and custom images
+description: Start sandboxes with your tools already installed, from a ready environment, a template you saved, your team's template or your own container image.
+---
+
 import { Tabs, Callout } from "nextra/components";
 
 # Start from templates and custom images
@@ -17,11 +22,7 @@ The default image already carries Python with numpy, pandas, matplotlib and scik
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 for (const env of await client.environments.list()) {
   console.log(env.id, env.runtimes, env.description);
 }
@@ -31,13 +32,11 @@ for (const env of await client.environments.list()) {
 {/* sandbox-proof: run */}
 
 ```python
-import os
 from tangle_sandbox import Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-for env in client.environments.list():
-    print(env.id, env.description)
-client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    for env in client.environments.list():
+        print(env.id, env.description)
 ```
 </Tabs.Tab>
 <Tabs.Tab>
@@ -49,7 +48,7 @@ tangle environments list
 </Tabs.Tab>
 </Tabs>
 
-The list holds `universal`, the default, [three that start with something running](#start-with-something-running), and each of your saved templates as `template:<id>`. `runtimes` says whether an environment can run under `docker`, `firecracker` or both. Pass an id as `environment` at create, or omit it for the default.
+The list holds `universal`, the default, [three that start with something running](#start-with-something-running), and each of your saved templates. `runtimes` says whether an environment can run under `docker`, `firecracker` or both. Pass an id as `environment` at create, or omit it for the default. For a saved template, pass its `templateId` instead.
 
 ## Start with something running
 
@@ -64,86 +63,98 @@ Three environments are the default image with something already in it:
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --environment web-app
+tangle sandbox create --name my-app --environment web-app --max-spend-usd 0.25
+tangle preview list my-app     # the app's public link
 ```
+
+The app starts a little after the sandbox, so run the second command again if the list is still empty. Delete the sandbox with `tangle sandbox delete my-app --force`. [Ports and preview links](/sandbox/ports-previews) says who can open the link.
 
 ## Install packages and save a personal template
 
-On the default image, `python` and `pip` run from a venv at `~/.local/venv` that also sees the image's preinstalled packages, so `pip install` and `uv pip install` need no root. `npm install -g` installs under `~/.local`. Snapshots and templates keep both. A venv you create for a project stays isolated from the default one. Wheels that load the C++ runtime, such as duckdb, install but do not import yet.
+On the default image, `python` and `pip` run from a venv at `~/.local/venv` that also sees the image's preinstalled packages, so `pip install` and `uv pip install` need no root. `npm install -g` installs under `~/.local`. Snapshots and templates keep both. A venv you create for a project stays isolated from the default one.
 
-`exec` returns an `exitCode` for a failed command. Check it before taking a snapshot: a successful snapshot can preserve an environment where the install failed.
+Here the package goes into one sandbox, the template is saved from it, and a second sandbox starts with the package already there. Save as `template.mts` and run `npx tsx template.mts`. The two sandboxes can spend 20 cents together.
 
-{/* sandbox-proof: skip Requires the client initialized above and personal-template permissions */}
+{/* sandbox-proof: skip The release runner's key cannot save personal templates */}
 
-```ts
-const box = await client.create();
-let copy;
-let snapshot;
-let template;
+```ts filename="template.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, runtime: "docker", maxSpendUsd: 0.1 });
+let templateId: string;
 try {
-  const installed = await box.exec("pip install tabulate");
-  if (installed.exitCode !== 0) throw new Error(installed.stderr);
-  snapshot = await box.snapshot();
-  template = await client.createTemplate({
-    name: "tabulate-personal",
+  const install = await box.exec("pip install tabulate");
+  if (install.exitCode !== 0) throw new Error(install.stderr);
+
+  const snapshot = await box.snapshot();
+  const template = await client.createTemplate({
+    name: "tables",
     snapshotId: snapshot.snapshotId,
     sourceSandboxId: box.id,
   });
-  // Use the same runtime as the source, or another supported runtime.
-  copy = await client.create({ templateId: template.id });
-  const imported = await copy.exec('python -c "import tabulate"');
-  if (imported.exitCode !== 0) throw new Error(imported.stderr);
+  templateId = template.id;
 } finally {
-  const errors = [];
-  for (const cleanup of [
-    async () => { if (copy) await copy.delete(); },
-    async () => {
-      if (!template) return;
-      const response = await client.fetch(`/v1/templates/${template.id}`, { method: "DELETE" });
-      if (!response.ok) throw new Error(`Template delete: HTTP ${response.status}`);
-    },
-    async () => { if (snapshot) await box.deleteSnapshot(snapshot.snapshotId); },
-    async () => { await box.delete(); },
-  ]) {
-    try { await cleanup(); } catch (error) { errors.push(error); }
-  }
-  if (errors.length) throw new AggregateError(errors, "Cleanup incomplete");
+  await box.stop(); // stopped, not deleted: the template starts from its snapshot
+}
+console.log("template", templateId);
+
+const copy = await client.create({
+  templateId,
+  agent: false,
+  runtime: "docker",
+  maxSpendUsd: 0.1,
+});
+try {
+  const table = await copy.exec(
+    `python -c "from tabulate import tabulate; print(tabulate([['cli', 2], ['dates', 3]], headers=['file', 'tests']))"`,
+  );
+  console.log(table.stdout);
+} finally {
+  await copy.delete();
 }
 ```
 
-A personal template is private to your account. To keep it, retain the template and its source snapshot instead of deleting them in the cleanup above. Create and delete remain separate operations.
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+template <id>
+file      tests
+------  -------
+cli           2
+dates         3
+```
+
+Check the `exitCode` before you take the snapshot, as above: a snapshot also saves a machine on which the install failed.
+
+- **Use it again:** pass `templateId` on create, or `template_id` in Python. Templates start on the `docker` runtime.
+- **Keep the source:** a template starts from its snapshot, so don't delete that snapshot or the sandbox it came from while you use the template. [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps) has the times.
+- **Delete a template:** `await client.fetch("/v1/templates/<id>", { method: "DELETE" })`. That doesn't delete its snapshot or its sandbox.
+
+Only your account can use a personal template.
 
 ## Public templates
 
-Save a personal template, or [share one with your team](#share-a-template-with-your-team). The public gallery isn't open yet: publishing answers `PUBLIC_TEMPLATES_NOT_OPEN` (403) and stores nothing. Want your template in it? Email [drew@tangle.tools](mailto:drew@tangle.tools?subject=Public%20template).
+Ready-made ones are at [sandbox.tangle.tools/templates](https://sandbox.tangle.tools/templates).
 
 ## Share a template with your team
 
 A team template is visible to everyone in the team.
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+Owners and admins of the team save it in the dashboard, from a sandbox that belongs to the team. Open [Templates](https://sandbox.tangle.tools/dashboard/templates), choose **New template** and the sandbox, and pick the team under **Who can use it**.
 
-```ts
-const tmpl = await client.teams.createTemplate(teamId, {
-  name: "checkout-service",
-  snapshotId: snap.snapshotId,
-  description: "Repo cloned, dependencies installed",
-});
-const box = await client.create({ templateId: tmpl.id, teamId });
-
-console.log(await client.teams.listTemplates(teamId));
-await client.teams.deleteTemplate(teamId, tmpl.id);
-```
+A teammate finds it on the same page, when the team is chosen in the workspace menu. In the CLI, signed in with `tangle auth login`, you list and delete a team's templates:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle team templates create checkout-service "$SNAPSHOT_ID" --description "Repo cloned"
 tangle team templates list
 tangle team templates delete "$TEMPLATE_ID"
 ```
 
-TypeScript creates a personal template with `client.createTemplate({ name, snapshotId, sourceSandboxId })`. The CLI has no personal-template command. Over REST, create with `POST /v1/templates` (`name`, `snapshotId`, `sourceSandboxId`, optional `description`, `environment` and `config`), list with `GET /v1/templates`, and delete with `DELETE /v1/templates/{id}`. They appear in `environments.list()` as `template:<id>`.
+For a personal template over REST, create with `POST /v1/templates` (`name`, `snapshotId`, `sourceSandboxId`, optional `description`, `environment` and `config`), list with `GET /v1/templates`, and delete with `DELETE /v1/templates/{id}`. They appear in `environments.list()` as `template:<id>`.
 
 <span id="custom-images" />
 
@@ -175,7 +186,7 @@ It prints the version in the image, such as `Python 3.12.12`.
 
 Commands find Tangle's `python3`, `pip` and `node` before the ones in your image. To use the Python your image installed, and the packages in it, call it by its full path as above. `runCode` uses Tangle's Python.
 
-Use an image when a program needs system libraries: commands run without root, so you can't add them with `apt`. For example, `environment: "linuxserver/blender:latest"` starts a sandbox with Blender.
+Use an image when many sandboxes need the same system libraries. For one sandbox, [run `apt-get` as root](/sandbox/commands#run-commands-as-root) in it. For example, `environment: "linuxserver/blender:latest"` starts a sandbox with Blender.
 
 **Keep your data under `/home/agent`.** Only that folder is saved. A folder that the image declares with `VOLUME` isn't, so it can be empty after a stop. Postgres keeps its database in such a folder: set `PGDATA=/home/agent/pgdata` before you create the database.
 
@@ -192,19 +203,17 @@ Under `runtime: "firecracker"`, the image must be pinned as `repository@sha256:<
 ```ts
 import { Image, Sandbox } from "@tangle-network/sandbox";
 
-const config = { apiKey: process.env.TANGLE_API_KEY!, baseUrl: "https://sandbox.tangle.tools" };
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const image = await Image.create("python:3.12-slim")
   .addAptPackages(["jq"])
   .addPackages(["tabulate==0.9.0"])
   .build({
-    client: config,
+    client,
     tag: "registry.example.com/team/tools:v1",
     registry: { auth: { username: "ci-bot", password: process.env.REGISTRY_TOKEN! } },
   });
 
-const client = new Sandbox(config);
-const box = await client.create({ environment: image.id, runtime: "docker" });
+const box = await client.create({ environment: image.id, runtime: "docker", maxSpendUsd: 0.25 });
 ```
 
 `registry.auth` is the login for that registry. The build uses it only to push the image; it is deleted after the push.
@@ -222,13 +231,9 @@ const box = await client.create({ environment: image.id, runtime: "docker" });
 
 The build runs on a machine of its own that is deleted when it ends. It can't reach your other sandboxes.
 
-### Publish an image from a running sandbox
-
-`box.images.publish` needs a deployment with an image builder. `sandbox.tangle.tools` has none, so the call fails there with a `501`. Build the image from its Dockerfile with `Image`, as above.
-
 ## Python and REST
 
-Python lists environments and starts from a template with `template_id` on create. It has no methods to create templates or build images. Call those routes with `client.fetch`, which returns the raw response and does not raise on an error status:
+Python lists environments and starts from a template with `template_id` on create. To create templates and build images, use `client.fetch`. It returns the raw response and does not raise on an error status:
 
 {/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
 
@@ -238,6 +243,6 @@ client.fetch("POST", "/v1/templates", json={"name": "base", "snapshotId": snapsh
 
 ## Next
 
-- [Snapshot, fork and restore](/sandbox/snapshots)
+- [Snapshots and forks](/sandbox/snapshots)
 - [Create, stop, resume and delete](/sandbox/lifecycle)
 - [Run a coding agent in a sandbox](/sandbox/cloud-agents)

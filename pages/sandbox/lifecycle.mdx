@@ -6,6 +6,8 @@ A sandbox is a Linux machine you create, pause, wake and delete from code or the
 
 ## Create a sandbox and delete it
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -50,7 +52,7 @@ tangle sandbox delete my-project --force
 </Tabs.Tab>
 </Tabs>
 
-`tangle sandbox create` waits until the sandbox runs and prints its id, SSH line and URLs. It has no `--no-wait` flag. Its `--timeout` flag is the HTTP request timeout in milliseconds, not the sandbox lifetime.
+`tangle sandbox create` waits until the sandbox runs and prints its id, SSH line and URLs. Its `--timeout` flag is the HTTP request timeout in milliseconds, not the sandbox lifetime.
 
 ## Choose the image, isolation and size
 
@@ -179,15 +181,99 @@ stops by 2026-12-31T09:10:00.000Z
 
 A running sandbox reports its deadline: `box.lifetime` holds `maxSeconds`,
 `startedAt` and `endsAt`, as of the last read. The [REST answer](/sandbox/api-reference/sandboxes)
-has the same field; the Python SDK does not have it yet. `expiresAt` is a
-different field and can be empty. `maxLifetimeSeconds` is not guaranteed
-uptime: the idle timeout or a stop can end the sandbox earlier.
+has the same field; from Python, read it there. `expiresAt` is a different field and
+can be empty. The idle timeout or a stop can end the sandbox before its deadline.
 
 The CLI flags are `--lifetime` and `--idle-timeout`. Each takes seconds or a duration such as `90m`. Their defaults are in the [CLI reference](/sandbox/cli/sandboxes#tangle-sandbox-create).
 
 <Callout type="info">
-A stopped sandbox keeps its disk without charge and does not bill compute until you resume it. See [Pricing](/sandbox/cost).
+A stopped sandbox keeps its files in `/home/agent` without charge and does not bill compute until you resume it. See [Pricing](/sandbox/cost).
 </Callout>
+
+## Why a sandbox stopped
+
+A stopped sandbox says why the platform stopped it. This lists yours:
+
+<Tabs items={["TypeScript", "CLI", "REST"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+{/* sandbox-proof: skip Lists sandboxes that already stopped */}
+
+```ts filename="why-stopped.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+for (const box of await client.list({ status: "stopped" })) {
+  const reason = box.stopReason ?? "no reason given";
+  console.log(box.id, box.name, reason, box.suspendedAt?.toISOString());
+}
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle sandbox list --status stopped   # the Activity column has the reason
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Lists sandboxes that already stopped */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes?status=stopped" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq -r '.sandboxes[] | [.id, .name, .stopReason // "no reason given", .suspendedAt // ""] | @tsv'
+```
+</Tabs.Tab>
+</Tabs>
+
+In Python, `client.fetch("GET", "/v1/sandboxes", params={"status": "stopped"})` returns the same answer as the REST tab.
+
+| `stopReason` | What happened | To go on |
+|---|---|---|
+| `idle` | Nothing ran for its idle timeout. | Resume it. If it stops too early, create the next one with a longer `idleTimeoutSeconds`. |
+| `lifetime` | It reached `maxLifetimeSeconds`. `stoppedMidWork` is `true` when something was still running. | Resume it. That starts a new interval. |
+| `budget_exhausted` | It reached its spending limit, or the budget of the key that pays for it is used up. | [Raise the limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox) or the key's budget, then resume. |
+| `insufficient_balance` | Your account's balance can't pay for it, free credit included. | [Add credit](https://id.tangle.tools/app/billing), then resume. |
+| `key_revoked` | Someone revoked the key that pays for it. | A new key can't resume it. Press **Resume** in the [dashboard](https://sandbox.tangle.tools/dashboard), signed in to the account that pays for it. [The exceptions](/platform/authentication#keep-a-key-safe). |
+| `scoped_credit_exhausted`, `scoped_credit_held` | The referral credit that pays for it is used up, or is being reviewed. | Resume it when referral credit is available again. |
+| `host_lost` | The machine it ran on was lost. | Resume it. It comes back with the files of its last backup. |
+| `capacity_reclaimed` | It was created to run only on spare capacity, and the room was needed. | Resume it later. |
+
+Without a `stopReason`, you or a program of yours usually stopped it.
+
+Until you resume it, commands, files and prompts fail. In TypeScript the message is `Sandbox is not running (status: stopped)`, in Python `Sandbox is not running (current: stopped)`, and the code is `INVALID_STATE`.
+
+If the resume itself is refused:
+
+| Code | Why | What to do |
+|---|---|---|
+| `SPEND_CAP_REACHED` (402) | `Sandbox … has spent its $1 cap.` | [Raise its limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox). |
+| `INSUFFICIENT_BALANCE` (402) | The balance doesn't cover what is owed. | [See how much to add](/sandbox/cost#see-what-your-account-still-owes). |
+| `SANDBOX_ATTRIBUTION_MISMATCH` (403) | Another key created it. | Use that key, or **Resume** in the dashboard. |
+| `RESUME_ENV_REQUIRED` (409) | It needs environment values that weren't kept. | [Pass them again](#after-a-resume). |
+
+### A sandbox that never started
+
+First read what `create()` said:
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `Sandbox create did not complete within 120000ms.` | Your program stopped waiting. The start may still go on, and the end of the message has the key to join it. | Create again with that `idempotencyKey`. You get the same sandbox, not a second one. |
+| `SANDBOX_CREATE_READINESS_FAILED`, `Sandbox … did not become ready` | It exists, but didn't reach `running`. | Read it with the id in the message, or delete it. |
+| `CAPACITY_EXHAUSTED`, `HOST_PRESSURE` | There was no room. Nothing was created. | [The SDKs have already tried for a while](/sandbox/errors#retry-the-right-errors). Try later. |
+| `STARTUP_SCRIPT_FAILED` | Your own script ended with an error. | [Read its last lines](/sandbox/startup-scripts). |
+| `GIT_CLONE_REFUSED` | The repository is private or the address is wrong. | [Give it access](/sandbox/git#clone-a-private-repository). |
+
+A create can also be accepted and the start still fail, for example when a snapshot's files can't be copied. Such a sandbox is `failed` and can't be resumed. For 24 hours you can read which ones failed and why:
+
+{/* sandbox-proof: skip Lists sandboxes whose start failed */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes/failed-starts" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" | jq -r '.sandboxes[] | "\(.id)  \(.error)"'
+```
+
+It returns up to 20 of your own, newest first. The [dashboard](/sandbox/web-app#see-what-needs-you) shows them too, and can start one again that came from a snapshot or a template.
 
 ## Stop and resume
 
@@ -200,7 +286,7 @@ import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
 
-// Stopped: the disk stays. Resumed: every file is there.
+// A stopped sandbox keeps /home/agent. After resume() its files are there.
 const box = await client.create({ maxSpendUsd: 0.1 });
 try {
   await box.exec("echo 'first draft' > notes.md");
@@ -235,8 +321,12 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+tangle sandbox create --name my-project --max-spend-usd 0.10
+tangle exec my-project -- "echo 'first draft' > notes.md"
 tangle sandbox stop my-project
 tangle sandbox resume my-project
+tangle exec my-project -- cat notes.md
+tangle sandbox delete my-project --force
 ```
 </Tabs.Tab>
 </Tabs>
@@ -247,19 +337,7 @@ The SDK does not resume for you: a command on a stopped sandbox throws `INVALID_
 
 ### After a resume
 
-A coding agent's credential does not survive a stop. Pass `backend` again on the first prompt after `resume()`:
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const again = await client.get(boxId);
-if (!again) throw new Error("sandbox not found");
-await again.resume();
-const run = await again.prompt("Implement step 1 of your plan.", {
-  sessionId: "oauth",
-  backend,
-});
-```
+A coding agent's model credential does not survive a stop. Send `backend` again with the first prompt after `resume()`. [Continue after a stop](/sandbox/sessions#continue-after-a-stop) has the whole program.
 
 A resume can also be refused because the platform did not keep some environment values. Branch on the error code and pass the values back:
 
