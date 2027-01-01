@@ -107,9 +107,49 @@ tangle exec my-project --cwd /home/agent/app --env CI=true -- npm test
 tangle exec my-project -- 'cd app && npm ci && npm test'
 ```
 
+## Run commands as root
+
+Create a Firecracker sandbox with `privilege: "rootless"`, and its commands run as root. They can install packages with `apt-get` and make folders such as `/app`:
+
+{/* sandbox-proof: run */}
+
+```ts filename="root.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  runtime: "firecracker",
+  privilege: "rootless",
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+});
+try {
+  const setup = await box.exec(
+    "apt-get update -qq && apt-get install -y -qq cowsay && mkdir -p /app && id -un",
+    { timeoutMs: 180_000 },
+  );
+  if (setup.exitCode !== 0) throw new Error(setup.stderr || setup.stdout);
+  const run = await box.exec("cd /app && /usr/games/cowsay hello > out.txt && cat out.txt");
+  console.log(run.stdout);
+} finally {
+  await box.delete();
+}
+```
+
+In the CLI, add `--runtime firecracker --privilege rootless` to `tangle sandbox create`. Over HTTP, send the same two fields.
+
+- **Who sees it:** only commands run this way see the packages and the new top-level folders. Terminals, agent turns, file calls and the sandbox's own Docker don't.
+- **The folder:** start with `cd /app && …`. The `cwd` option doesn't find a folder outside the home folder that a command made.
+- **What stays:** both come back when the sandbox resumes on its own disk. A snapshot holds only the home folder, so a sandbox made from one doesn't have them.
+- **How far root goes:** it is root inside the sandbox only, with no access to the machine's devices. `privilege: "root"` isn't available, and a Docker sandbox refuses both values.
+- **Network:** a sandbox with an agent or a [network policy](/sandbox/egress) needs the package servers on its list.
+
+To start many sandboxes with the same packages, [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
+
 ## Install Debian packages for a build
 
-If a build needs `apt-get`, run it in a private Debian container inside a Firecracker sandbox. The ordinary sandbox shell runs without sudo. Inside the container, root maps to your unprivileged sandbox user.
+You can also keep a build's packages out of the sandbox: run it in a private Debian container inside a Firecracker sandbox. This needs no `privilege`. Inside the container, root maps to your unprivileged sandbox user.
 
 This example installs `jq` and adds up some orders with it. `--workspace` mounts the sandbox’s `project` directory at `/workspace` in the container, so you can read the result after the container exits.
 
@@ -216,6 +256,19 @@ best customer acme 1500
 ```
 
 The result adds `durationMs` and `results` to the exit code and output. Each entry in `results` is typed: `text`, `json`, `image`, `html`, `dataframe` or `error`, so a chart or a table arrives as data rather than printed text.
+
+`env` sets variables for one call, and the next call has the old values back:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+const source = 'import os; print(os.environ.get("REGION", "none"))';
+const first = await box.runCode("python", source, { sessionId: "orders", env: { REGION: "eu" } });
+const second = await box.runCode("python", source, { sessionId: "orders" });
+console.log(first.stdout.trim(), second.stdout.trim()); // eu none
+```
+
+A name the sandbox sets itself, such as `PATH` or `HOME`, is refused with status 400.
 
 `cwd` applies when the kernel is created. `idempotencyKey` makes a retried call return the first call's result instead of running twice.
 
