@@ -27,7 +27,7 @@ The CLI lets you inspect what the agents report. The TypeScript version adds a r
 
 ## Before you run it
 
-1. [Create a key](https://id.tangle.tools/app/keys/new) with **All products** selected. This example uses the same key for the supervisor’s [model calls](/gateway) and the workers’ [sandboxes](/sandbox/overview). A key restricted to Sandbox cannot make both requests.
+1. [Create a key](https://id.tangle.tools/app/keys/new) with **All products** selected. This example uses the same key for the supervisor’s [model calls](/gateway) and the workers’ [sandboxes](/sandbox/concepts). A key restricted to Sandbox cannot make both requests.
 2. Set a spending limit on the key and [check your balance](https://id.tangle.tools/app/billing). Model calls and machine time both cost money. The token and iteration budgets below limit the amount of work. Use the key’s spending limit for dollars.
 3. Store the key in the `TANGLE_API_KEY` environment variable in your terminal. Keep it out of your repository and browser code.
 4. Check your [account limits](/sandbox/limits). For two simultaneous workers you need room for two sandboxes. The TypeScript example runs one worker at a time by default.
@@ -49,16 +49,17 @@ Collect both scripts and their results. Explain any disagreement.' \
 
 Check that both scripts count `export` and `reset` once each and leave `refund` unsolved. If you only get one report, you still need the second check. The supervisor chooses which workers to start. A successful exit alone cannot establish agreement.
 
-- `--harness` selects the program each worker uses to write and run code. This example uses OpenCode. You can also choose Codex or Claude Code.
+- `--harness` selects the program each worker uses to write and run code. This example uses OpenCode. You can also choose Claude Code (`claude-code`, the default), Codex (`codex`), Kimi Code (`kimi-code`) or Prime (`prime`).
+- `--model` names the model for the supervisor and its workers, with its provider, such as `zai/glm-5.4`. Leave it out for the default.
 - `--max-tokens` and `--max-iterations` set a shared budget for the supervisor and its workers.
 - `--max-workers 4` sets the default reservation per worker to a quarter of that budget. It leaves room for the supervisor’s own work. The prompt asks for two workers.
-- `--json` prints a result your program can read. The command exits with status 1 if there is no winner. An unavailable cost is unknown.
+- `--json` prints a result your program can read. The command exits with status 1 if there is no winner. If the result has no cost, the cost isn't known. It isn't zero.
 
 ## Supervise from TypeScript
 
 Suppose the release pipeline should stop if either report is missing or wrong. Pass a **finalizer** to `supervise`. It’s a function you write that reads the delivered reports and returns the value your application will accept. Returning `undefined` declines the result.
 
-Use [Node.js 22.19 or later](https://github.com/tangle-network/agent-runtime/blob/v15.0.17/package.json). Install the packages and save the program as `score.mts`.
+Use Node.js 22.19 or later. Install the packages and save the program as `score.mts`.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
@@ -98,7 +99,7 @@ the fraction solved, like "python 1/4". Collect both reports.`,
     router: { routerBaseUrl: "https://router.tangle.tools/v1", routerKey: key },
     backend: {
       backend: "sandbox",
-      sandboxClient: new Sandbox({ apiKey: key, baseUrl: "https://sandbox.tangle.tools" }),
+      sandboxClient: new Sandbox(), // reads the same key
       maxIterations: 1,
     },
     // Other worker programs include Codex and Claude Code.
@@ -133,7 +134,17 @@ npx tsx score.mts
 
 The supervisor can start and observe workers. `resolveSpawnProfile` tells them which program and [model](/gateway/models) to use. Set `workerSlots` to `2` if your account has space for both at once.
 
-A `winner` here contains the two reports, `python 2/3` and `javascript 2/3`, in either order. A missing, malformed or incorrect report leaves the run without an accepted result. Read `result.reason` before retrying. If `usdKnown` or `tokensKnown` is false, the corresponding total in `spentTotal` is incomplete.
+A `winner` here contains the two reports, `python 2/3` and `javascript 2/3`, in either order. A missing, malformed or incorrect report leaves the run without an accepted result. `result.reason` then says why:
+
+| `reason` | What happened | What to do |
+|---|---|---|
+| `no-children-spawned` | The supervisor started no worker. | Say in the goal how many workers to start, and keep `agent_runtime_coordination_spawn_worker: true` in its profile. |
+| `all-children-down` | Every worker failed. | Check your [balance](/sandbox/cost) and your [account limits](/sandbox/limits), then read `failure` on each entry of `result.tree.nodes`. |
+| `no-result-selected` | Workers reported, and your finalizer returned `undefined`. | Print the reports in the finalizer. Often only their form is different. |
+| `budget-exhausted` | The tokens or iterations ran out. | Raise `budget`, or make the goal smaller. |
+| `deadline` | `budget.deadlineMs` passed. | Give it more time. |
+
+If `usdKnown` or `tokensKnown` is false, the corresponding total in `spentTotal` is incomplete.
 
 This example checks the text of the reports. A worker could guess the answer. For a real release, run the submitted code against [tests you control](/sandbox/evaluation) and keep the output for each case. A higher total can still hide a regression.
 
