@@ -107,6 +107,10 @@ const meta: Meta = {
     title: "Check a prompt in CI",
     href: "/sandbox/examples/gate-a-prompt-in-ci",
   },
+  "examples/langchain": {
+    title: "LangChain in Python",
+    href: "/sandbox/examples/langchain",
+  },
   "examples/langgraph": {
     title: "LangGraph",
     href: "/sandbox/examples/langgraph",
