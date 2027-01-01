@@ -68,6 +68,8 @@ GitHub, `{ "kind": "github", "repository", "path", "ref" }`. Start its text with
 `name` and a `description`: the agent reads only those until it opens the skill.
 Codex reads only the name, so let the name say when to use the skill.
 
+When the agent starts, each skill is written into its working folder, where that agent looks for it: `.claude/skills/<name>/SKILL.md` for Claude Code, `.codex/skills/…` for Codex and `.opencode/skills/…` for OpenCode. They are ordinary files there, so keep them out of your commits.
+
 Put each part of an agent in its own field and keep the prompt short.
 
 Agents differ in what they accept. A create with a setting its agent can't take fails with `HARNESS_SETTING_UNSUPPORTED`, which names the setting. The SDK's README lists [what each agent takes](https://www.npmjs.com/package/@tangle-network/sandbox#what-each-agent-takes).
@@ -226,7 +228,7 @@ job.
 
 ## Several profiles in one sandbox
 
-A sandbox can host several agents, each with its own profile, in one checkout. [Several agents in one sandbox](/sandbox/agents-multiple) has the whole program. When they share a folder, two profiles for the same coding agent can have a skill with the same name. The later profile then replaces it.
+A sandbox can host several agents, each with its own profile, in one checkout. [Several agents in one sandbox](/sandbox/agents-multiple) has the whole program. When they share a folder, two profiles for the same coding agent can have a skill with the same name. The later profile then replaces it. Skills of an earlier profile that the later one doesn't have stay in the folder.
 
 <span id="choose-a-workspace" />
 
@@ -294,6 +296,8 @@ It prints something like:
 
 Compare the hashes to see whether two reviews used the same profile. `name` is `null` for a profile you pass inline, as here. `base` is the profile the sandbox started with. When the profile changes during a session, `effective` changes and `base` stays.
 
+You get `undefined` for a profile without inline skills. You get it in any other program too, because only the one that created the sandbox keeps this record. If you need the hash later, save it yourself.
+
 The results of `box.revertToSnapshot()` and `box.restorePaths()` carry the same
 record. It is a record kept by your SDK process, not a signed attestation. To
 save the sandbox's files, take a snapshot:
@@ -302,6 +306,15 @@ save the sandbox's files, take a snapshot:
 
 ```bash
 tangle snapshot create "$SANDBOX_ID" --tags reviewer-v1
+```
+
+A snapshot holds files, not the profile. Name the profile again when you start from it:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --from-snapshot "$SNAPSHOT_ID" --from-sandbox "$SANDBOX_ID" \
+  --backend claude-code --profile agents/reviewer.json --max-spend-usd 1
 ```
 
 ## Next

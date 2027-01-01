@@ -235,7 +235,7 @@ Field rules:
 - `source`: the only field that clones a repository. `repo` is `owner/repo` or `https://github.com/owner/repo`; `pr` checks out the pull request head as a detached HEAD.
   The agent should return its review or patch as output, not `git push` it; post results with `integration.invoke`. `push: true` gives the sandbox a token that can write to that repository, so protect your default branch as you would for a CI token.
   A step with `source` and no `topology` runs as a loop of up to 3 rounds that repeats until the agent reports it is done.
-- `connections`: providers, or connection ids, you connected; each must be active when the step runs. The agent in the sandbox calls them with `tangle hub exec <provider>.<action> '<json>'`.
+- `connections`: providers you connected; each must be active when the step runs. To choose one of several accounts, add its name or connection id: `["twitter:@your_handle"]`. X and LinkedIn need that as soon as you have two accounts there, or the workflow isn't saved. A step can hold one account per provider. The agent in the sandbox calls them with `tangle hub exec <provider>.<action> '<json>'`.
   Grant `connections` for the reads an agent needs. Every write from a sandbox waits for a person's approval, so let the agent decide in the sandbox and make the write with `integration.invoke`.
 - `skills`: up to 16 catalog skill ids, each written into the sandbox as a SKILL.md package.
 - `prompt`: required, at most 8192 characters as written and 100,000 after `${...}` expansion.
@@ -403,7 +403,9 @@ Calls a connected provider from Tangle Platform, with no sandbox:
       body: "${steps[0].text}"
 ```
 
-The first path segment names the connection, which you must have connected. The output is the provider's raw response, shaped as the action defines; `tangle hub tools describe <path>` describes an action.
+The first path segment names the provider, which you must have connected. The output is the provider's raw response, shaped as the action defines; `tangle hub tools describe <path>` describes an action.
+
+`connection` picks the account when you connected several at one provider: its name, as `tangle hub connections` shows it, or its connection id. For X and LinkedIn the workflow isn't saved without it once you have two accounts there. Elsewhere, a step without it uses your oldest connection.
 
 `identity` picks the credential the call uses:
 
@@ -644,6 +646,7 @@ Post the question to a channel and take the answer from it:
       - path: slack.chat.postMessage
         input: { channel: "#deploys", text: "${decision.title}" }
         handle: { channel: "channel", ts: "ts" }   # result fields that identify the post
+        # connection: "@your_workspace"  # which account posts, as in integration.invoke
     resolve:                             # how an answer comes back over that channel
       provider: slack
       event: slack.reaction_added        # the provider's event id, exactly
@@ -956,6 +959,8 @@ A valid path that finds no data resolves to an empty string, with no error, so u
 ### Text you post
 
 When `integration.invoke` or a decision's `notify` posts to GitHub, Slack, Discord, Telegram, Microsoft Teams, Linear or Jira, each `${...}` in the text appears as it was written. It notifies nobody, loads no picture and hides no address. What you type around it works as usual.
+
+A value that is an address on `github.com`, `linear.app` or `tangle.tools` still works as one, so `<${steps.fix.url}|the fix>` is a link in Slack. A chat shows other addresses without linking them.
 
 Every other app gets each value as it is, with its links, pictures and names. Mail, GitLab and Mattermost are among them. There, put text that an agent or another person wrote in `forComment`, or in `forChat` for a chat.
 
