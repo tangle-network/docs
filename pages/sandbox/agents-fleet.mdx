@@ -46,6 +46,8 @@ Save as `fix-three.mts` and run `npx tsx fix-three.mts`.
 import { writeFile } from "node:fs/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
+const url = "https://github.com/tangle-network/sandbox-demo";
+const commit = "22e8cadb5533d9567e051b3abaf866170c646dd2"; // where they start
 const tests = ["cli", "dates", "format"]; // one agent for each
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
@@ -58,7 +60,7 @@ const fleet = await client.fleets.create({
   })),
   placement: "dedicated", // a sandbox for each agent
   defaults: {
-    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    git: { url, ref: commit },
     backend: { type: "claude-code" },
   },
   budgetUsd: 3, // for all three together
@@ -70,7 +72,7 @@ try {
     console.log(`${agentId}: ${status}. ${result?.response ?? error ?? ""}`);
 
     const box = await fleet.sandbox(machineId);
-    const change = await box.git.diff("HEAD");
+    const change = await box.git.diff(commit); // also what the agent committed
     await writeFile(`${agentId}.patch`, change.raw);
   }
   console.log(`$${(await fleet.spend()).spentUsd} spent`);
@@ -90,7 +92,7 @@ cli: completed. parseFlags turns numeric values into numbers.
 $<cost> spent
 ```
 
-`cli.patch`, `dates.patch` and `format.patch` are in your folder. Put one into your checkout with `git apply dates.patch`, and run the tests there. These patches hold changes to files the project already had. If your task creates files, use the CLI, which adds them.
+`cli.patch`, `dates.patch` and `format.patch` are in your folder. Put one into your checkout with `git apply dates.patch`, and run the tests there. A new file is in the patch only if the agent committed it. If your task creates files, use the CLI, which adds them.
 
 </Tabs.Tab>
 <Tabs.Tab>
@@ -101,9 +103,9 @@ Save the three tasks as `agents.json`:
 
 ```json filename="agents.json"
 [
-  { "agentId": "cli", "task": "node --test test/cli.test.js fails. Fix it." },
-  { "agentId": "dates", "task": "node --test test/dates.test.js fails. Fix it." },
-  { "agentId": "format", "task": "node --test test/format.test.js fails. Fix it." }
+  { "agentId": "cli", "task": "node --test test/cli.test.js fails. Fix it, don't commit." },
+  { "agentId": "dates", "task": "node --test test/dates.test.js fails. Fix it, don't commit." },
+  { "agentId": "format", "task": "node --test test/format.test.js fails. Fix it, don't commit." }
 ]
 ```
 
@@ -126,7 +128,7 @@ You see one line for each agent as it finishes, then one for each patch, then th
 ...
 ```
 
-There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. Then the command deletes the fleet, unless you pass `--keep`. It exits with 1 when an agent didn't finish.
+The command compares each sandbox with its last commit, so the tasks tell the agents not to commit. There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. Then the command deletes the fleet, unless you pass `--keep`. It exits with 1 when an agent didn't finish.
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -239,7 +241,10 @@ await client.fleets.create({
   agents: ["cli", "dates", "format"].map((agentId) => ({ agentId })),
   placement: "dedicated",
   defaults: {
-    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    git: {
+      url: "https://github.com/tangle-network/sandbox-demo",
+      ref: "22e8cadb5533d9567e051b3abaf866170c646dd2",
+    },
     backend: { type: "claude-code" },
     maxLifetimeSeconds: 2 * 60 * 60, // one hour if you leave it out
   },
@@ -256,6 +261,7 @@ import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const fleet = await client.fleets.list({ fleetId: "fix-demo" });
+const commit = "22e8cadb5533d9567e051b3abaf866170c646dd2"; // as in start.mts
 
 const turns = await fleet.driveTurns(
   fleet.agents.map(({ agentId }) => ({
@@ -273,7 +279,7 @@ console.log(states.join(", "));
 if (states.every((state) => state === "completed")) {
   for (const { agentId, machineId } of fleet.agents) {
     const box = await fleet.sandbox(machineId);
-    await writeFile(`${agentId}.patch`, (await box.git.diff("HEAD")).raw);
+    await writeFile(`${agentId}.patch`, (await box.git.diff(commit)).raw);
   }
   await fleet.delete();
 }
