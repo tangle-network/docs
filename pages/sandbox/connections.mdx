@@ -1,175 +1,278 @@
 ---
 title: Give an agent your accounts with connections
-description: Connect accounts such as Gmail, GitHub or Slack in Tangle Hub once, then grant a coding agent exactly the actions it may use.
+description: Connect GitHub, Gmail or Slack once, then let a coding agent use exactly the actions you name, and decide what it may write.
 ---
+
+import { Tabs } from "nextra/components";
 
 # Give an agent your accounts with connections
 
-A connection is an account you connect once in Tangle Hub, such as Gmail,
-GitHub or Slack. A coding agent in a sandbox uses a connection as MCP tools,
-limited to the actions you grant.
+Your agent should read your GitHub issues or your mail. Connect the account once in Tangle Hub, then name the actions the agent may use. It sees those as tools, and no others.
 
-## Connect an account
+## Before you start
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+- **Access:** the [CLI](/sandbox/cli), logged in with a key that has prepaid credit, and a GitHub account. The [quickstart](/sandbox/quickstart) covers the CLI and the key.
+- **Cost:** the sandbox and the agent's model calls are paid from your credit. When both together reach $1, the sandbox stops. [Pricing](/sandbox/cost) has the rates.
+- **What stays:** the connection, until you [revoke it](#remove-a-connection). The sandbox is deleted at the end.
 
-```bash
-tangle hub connect gmail
-```
+## Let an agent search GitHub issues
 
-The CLI opens the provider's sign-in page in your browser. Add `--no-browser`
-to print the URL instead, and `--parameter key=value` for a provider that needs
-an extra OAuth value.
+The agent gets one action, searching issues. It can change nothing on GitHub.
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+<span id="connect-an-account" />
 
-```bash
-tangle hub connections                       # list your connections and their ids
-tangle hub connections revoke "$CONNECTION_ID" --force
-tangle hub status                            # Hub sign-in and connection status
-```
-
-## Find the actions a connection offers
-
-Each action has a path. For Gmail, `gmail.list_messages` returns message
-headers. Use `gmail.read_message` with a message ID to read the body.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle hub tools sources                     # tool sources by provider
-tangle hub tools search unread email         # search actions by keyword
-tangle hub tools search issues --provider github
-tangle hub tools describe gmail.list_messages
-tangle hub tools describe gmail.read_message
-```
-
-Run an action yourself before you grant it to an agent:
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle hub call gmail.list_messages '{"query":"is:unread","maxResults":5}' --connection gmail
-```
-
-`--connection` takes a connection id or `provider[:account]`.
-
-## Grant a connection for one turn
-
-`--connection` on `tangle agent prompt` grants a connection for that turn. The
-agent sees the granted actions as MCP tools.
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle agent prompt "$SANDBOX_ID" "Summarize my unread email from today." \
-  --connection "gmail:gmail.list_messages,gmail.read_message"
-```
-
-| Spec | Grants |
-|---|---|
-| `<connection>:<action>,<action>` | Only the listed actions. Use this by default. |
-| `<connection>:*` | Every action of one connection. |
-| `*:*` | Every action of every connection. |
-
-`<connection>` is a connection id or a provider name. Repeat `--connection`
-for several connections. The flag works with `--interactive` too.
-
-For example, let an agent compare your open GitHub issues with a repository. It gets one action, searching issues, and can change nothing on GitHub:
+### 1. Connect GitHub
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
 tangle hub connect github
-tangle sandbox create --name triager --backend claude-code \
-  --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt triager "List my open GitHub issues and say which one this repository could fix." \
-  --connection github:github.issues.search --stream
+```
+
+Your browser opens GitHub's own page. Approve there, then check that the connection is there:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle hub connections
+```
+
+One row names `github`, your account and the status `active`. Its `ID` starts with `hubconn_github_`. On a machine without a browser, `tangle hub connect github --no-browser` prints the link.
+
+### 2. Try the action yourself
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle hub call github.issues.search '{"q":"repo:tangle-network/sandbox-demo is:issue"}' --connection github
+```
+
+It prints GitHub's answer as JSON. The title `CI failure reports` is in it. If you see it here, the agent can see it too.
+
+### 3. Give the action to an agent
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle sandbox create --name triager --backend claude-code --max-spend-usd 1
+
+tangle agent prompt triager \
+  "Search the issues of tangle-network/sandbox-demo. Give each one's number and title, and say in one sentence what it is for." \
+  --connection github:github.issues.search
+
 tangle sandbox delete triager --force
 ```
 
-You could write `github:*` to grant every action of the connection, but list the actions whenever you know them.
+It prints something like:
 
-## Grant connections in a profile
+{/* sandbox-proof: skip Example output */}
 
-Put the grant in an [AgentProfile](/sandbox/cloud-agents-profiles) so every
-agent started from it gets the same tools:
-
-{/* sandbox-proof: skip Configuration or response data; consumed by the adjacent client program */}
-
-```json
-{
-  "name": "inbox-triage",
-  "prompt": { "appendSystemPrompt": "Triage the inbox. Never send email." },
-  "connections": [
-    {
-      "connectionId": "<connection-id>",
-      "capabilities": ["gmail.list_messages", "gmail.read_message"]
-    }
-  ]
-}
+```text
+#3 CI failure reports: a place where a workflow posts why the tests of the main branch fail.
 ```
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+Now put your own repository in the prompt. If it is private, your GitHub sign-in has to cover it.
 
-```ts
-const box = await client.create({
-  backend: { type: "claude-code", profile: inboxTriage },
-});
+The grant holds for this one turn. Give it again with the next prompt, or [put it in a profile](#grant-connections-in-a-profile).
+
+<span id="grant-a-connection-for-one-turn" />
+
+<span id="find-the-actions-a-connection-offers" />
+
+## Find other actions
+
+Search by keyword, then read what one action takes:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle hub providers                                # every service you can connect
+tangle hub tools search unread email                # actions by keyword
+tangle hub tools search issues --provider github
+tangle hub tools describe gmail.list_messages       # its input, as a JSON schema
 ```
 
-## Reads, writes and approvals
+`gmail.list_messages` returns only the headers of each message. To let an agent read the text as well, grant `gmail.read_message` too:
 
-Read actions are allowed. Each other action follows its permission: `allow`,
-`ask` or `deny`.
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle agent prompt triager "Summarize my unread email from today." \
+  --connection gmail:gmail.list_messages,gmail.read_message
+```
+
+| `--connection` | Grants |
+|---|---|
+| `github:github.issues.search` | Only the actions you list, separated by commas. Use this. |
+| `github:*` | Every action of this connection. |
+| `*:*` | Every action of every connection you have. |
+
+Repeat the option for several connections. If you connected two accounts of one service, use the connection's ID in place of its name.
+
+<span id="reads-writes-and-approvals" />
+
+## Decide what an agent may write
+
+Granting an action lets the agent ask for it. Whether the call runs is decided per connection and action:
+
+| Action | Without a setting from you |
+|---|---|
+| Reads | Run at once. |
+| Writes, such as creating an issue | Ask you first. |
+
+An agent that runs on its own can't wait for you, so allow the writes it needs **before** the run:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle hub permissions list --connection "$CONNECTION_ID"
-tangle hub permissions set --connection "$CONNECTION_ID" \
-  --action gmail.send --decision ask
+tangle hub permissions set --connection github --action github.issues.create --decision allow
+tangle hub permissions list --connection github
 ```
+
+`--decision` takes `allow`, `ask` or `deny`. A `deny` also stops a read.
+
+### What always asks
+
+You can't allow these in advance. Each single call needs your approval:
+
+- sending email or messages to people, and calling them
+- posting or publishing in public
+- spending money
+- deleting
+- merging, or writing to the default branch of a repository
+- importing contacts, and cloning a voice
+
+### When an agent was stopped
+
+`tangle agent prompt` then exits with code 1, says `Blocked on a hub approval` and prints the request's id (`tangle hub approvals list` shows it too). Only you can approve, with a passkey or from your enrolled phone. The CLI can't do it for you, but it prints the link to the page where you can:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle hub approvals approve PASTE_THE_ID_HERE   # refused, with the link to approve
+tangle hub approvals deny PASTE_THE_ID_HERE      # refuses the agent's call
+```
+
+Your approval covers that one call with that exact content. The stopped agent doesn't continue by itself.
+
+### Allow all writes of a connection
+
+`--allow-writes` on `tangle agent prompt` allows every write action of the connections you grant, except [those that always ask](#what-always-asks). It stays in force after the turn. Take it back with:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle hub permissions revert-writes --connection github
+```
+
+### In a workflow
 
 A workflow's `integration.invoke` step follows the same permissions, with one difference:
 
 - `deny` stops the step before it calls the provider, for reads too. The run fails and names the permission to change.
 - `ask` does not pause the step. Saving the workflow is your consent to what its steps do. To stop for a person, add a [decision](/sandbox/workflows-yaml#decision).
 
-`--allow-writes` on `tangle agent prompt` allows every write action of each
-connection granted with `--connection`, so the agent can write unattended.
-Destructive actions still ask. It needs explicit connection ids, never `*:*`,
-and it prints the command that undoes it:
+## Grant connections in a profile
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+Put the grant in an [AgentProfile](/sandbox/cloud-agents-profiles), and every agent you start from it has the same tools. A profile needs the connection's ID from `tangle hub connections`, not its name.
 
-```bash
-tangle hub permissions revert-writes --connection "$CONNECTION_ID"
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+Save as `triager.mts` and run `npx tsx triager.mts PASTE_THE_ID_HERE`.
+
+{/* sandbox-proof: skip Needs a connected GitHub account */}
+
+```ts filename="triager.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const connectionId = process.argv[2];
+if (!connectionId) throw new Error("Pass the ID from `tangle hub connections`.");
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  backend: {
+    type: "claude-code",
+    profile: {
+      name: "triager",
+      prompt: { appendSystemPrompt: "You triage issues. Answer in one line per issue." },
+      connections: [{ connectionId, capabilities: ["github.issues.search"] }],
+    },
+  },
+  maxSpendUsd: 1,
+});
+try {
+  const run = await box.prompt("Search the issues of tangle-network/sandbox-demo.");
+  console.log(run.success ? run.response : run.error);
+} finally {
+  await box.delete();
+}
 ```
 
-When an action needs approval, a headless turn stops with status
-`blocked_on_approval` and the CLI prints the approval id:
+</Tabs.Tab>
+<Tabs.Tab>
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+Save as `triager.py` and run `python3 triager.py PASTE_THE_ID_HERE`.
 
-```bash
-tangle hub approvals list
-tangle hub approvals approve "$APPROVAL_ID"
-tangle hub approvals deny "$APPROVAL_ID"
+{/* sandbox-proof: skip Needs a connected GitHub account */}
+
+```python filename="triager.py"
+import sys
+
+from tangle_sandbox import BackendConfig, Sandbox
+
+connection_id = sys.argv[1]  # the ID from `tangle hub connections`
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        backend=BackendConfig(
+            type="claude-code",
+            profile={
+                "name": "triager",
+                "prompt": {"appendSystemPrompt": "You triage issues. Answer in one line per issue."},
+                "connections": [
+                    {"connectionId": connection_id, "capabilities": ["github.issues.search"]}
+                ],
+            },
+        ),
+        max_spend_usd=1,
+    )
+    try:
+        run = box.prompt("Search the issues of tangle-network/sandbox-demo.")
+        print(run.response if run.success else run.error)
+    finally:
+        box.delete()
 ```
 
-## Connections in hosted runs and lines
+</Tabs.Tab>
+</Tabs>
 
-- `client.run({ profile, prompt, connections: ["github"] })` runs a profile
-  with Hub providers by name. See [Batches and hosted runs](/sandbox/runs-and-batch).
-- A Hub mailbox or phone number becomes a line that people can message. See
-  [Email, iMessage and voice lines](/sandbox/lines).
+It prints the same issue as above. `run.status` is `blocked_on_approval` in TypeScript when the agent tried an action that asks.
 
-Hub commands are CLI only. From the TypeScript or Python SDK, grant
-connections through the profile's `connections` field.
+<span id="connections-in-hosted-runs-and-lines" />
+
+## Remove a connection
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle hub connections revoke github
+```
+
+It names the connection and asks before it revokes it. Agents and workflows that use it lose their access.
+
+## When it doesn't work
+
+| What you see | What happened | What to do |
+|---|---|---|
+| The connection isn't in `tangle hub connections` | You closed the browser page before you approved. | Run `tangle hub connect github` again. |
+| `HUB_CONNECTION_REVOKED`, or the status isn't `active` | The service no longer accepts the sign-in. | Connect it again. |
+| The agent says that it has no such tool | The prompt was sent without `--connection`, or the action's name is wrong. | Check the name with `tangle hub tools search`. |
+| `HUB_POLICY_DENIED` | The permission for this action is `deny`, or it is one that always asks. | See [what an agent may write](#decide-what-an-agent-may-write). |
+| `429` from the service | GitHub or the other service limits how often you call it. | Wait until the time in the message. |
 
 ## Next
 
-- [AgentProfiles](/sandbox/cloud-agents-profiles)
-- [Email, iMessage and voice lines](/sandbox/lines)
-- [Hub and line commands](/sandbox/cli/hub-and-lines)
+- [Hosted runs](/sandbox/runs-and-batch) take connections by name: `connections: ["github"]`
+- [Let people write to your agent](/sandbox/lines) by email, iMessage or phone
+- [Hub commands](/sandbox/cli/hub-and-lines): every command and option
