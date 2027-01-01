@@ -356,7 +356,7 @@ allowDomains: [ 'github.com', 'registry.npmjs.org' ]
 
 ## Prove what a sandbox reached
 
-`denials()` is best effort: an empty list can mean nothing was refused or that the proxy log could not be read. For an audit or a benchmark control arm, use `activity()`. It lists allowed and refused hosts and says whether the record is complete.
+`denials()` is the quick look. For an audit or a benchmark control arm, use `activity()`: it lists allowed and refused hosts and says whether the record is complete.
 
 {/* sandbox-proof: run */}
 
@@ -415,7 +415,7 @@ It prints something like:
 ```
 
 There is no `status` when the request was refused or no answer came. `count` is there when one entry stands for several refusals in a row.
-TypeScript SDK 1.0.1140 leaves `recent` out of `activity()`, so read it over HTTP. Python's `client.fetch` [returns the whole record](#python).
+Read `recent` over HTTP, as above. Python's `client.fetch` [returns the whole record](#python).
 
 `box.egress.usage({ month })` returns the sandbox's egress bytes and charge for a calendar month. Rates are on [Pricing](/sandbox/cost).
 
@@ -499,7 +499,7 @@ curl -X PATCH "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/egress" \
 
 ## Python
 
-Python has `egress_get()`, `egress_update(EgressPolicy(mode, allow_domains, include_implicit_domains))` and `egress_denials(limit)`. It has no `activity` or `usage`, and `EgressPolicy` has no private-address entries. Read them with `client.fetch`, which returns the raw response and does not raise on an error status:
+Python has `egress_get()`, `egress_update(EgressPolicy(mode, allow_domains, include_implicit_domains))` and `egress_denials(limit)`. For activity, usage and private addresses, use `client.fetch`. It returns the raw response and does not raise on an error status:
 
 {/* sandbox-proof: run */}
 
@@ -531,5 +531,5 @@ It prints the same lines as [the TypeScript program](#prove-what-a-sandbox-reach
 
 - [Store secrets and give sandboxes credentials](/sandbox/secrets)
 - [Secrets](/sandbox/secrets#what-the-agent-can-and-cannot-see): what the agent can see of a key it uses.
-- [Isolation, privacy and compliance](/sandbox/security)
+- [Isolation and privacy](/sandbox/security)
 - [Run a coding agent in a sandbox](/sandbox/cloud-agents)

@@ -1,6 +1,6 @@
 ---
 title: Run the same agent on E2B, Daytona and more
-description: Run one AgentProfile on Tangle, E2B, Daytona, Boat or any ComputeSDK cloud by swapping a provider package, with models billed to your Tangle key.
+description: Run one AgentProfile on Tangle, E2B, Daytona or any ComputeSDK cloud by swapping a provider package, with models billed to your Tangle key.
 ---
 
 import { Tabs } from 'nextra/components'
@@ -15,12 +15,9 @@ Already have machines at another sandbox cloud? You can run your agent there wit
 | `@tangle-network/agent-provider-e2b` | E2B | `E2B_API_KEY`, plus `TANGLE_API_KEY` for models |
 | `@tangle-network/agent-provider-daytona` | Daytona | `DAYTONA_API_KEY`, plus `TANGLE_API_KEY` for models |
 | `@tangle-network/agent-provider-computesdk` | Any [ComputeSDK](https://www.npmjs.com/package/computesdk) cloud | That cloud's key, plus `TANGLE_API_KEY` for models |
-| `@tangle-network/agent-provider-boat` | [Boat](https://boat.dev) | `BOAT_API_KEY`, plus `TANGLE_API_KEY` for models |
 
 On every cloud other than Tangle, the coding agent runs in the sandbox and its
 model calls go through the Tangle Router on the key you pass as `router.key`.
-The [Boat](https://tangle.tools/compare/boat/) provider is waiting for its first live run. Want to be first? Email
-[drew@tangle.tools](mailto:drew@tangle.tools?subject=Boat).
 
 ## Before you start
 
@@ -32,7 +29,7 @@ The [Boat](https://tangle.tools/compare/boat/) provider is waiting for its first
 
 ## 1. Build the image
 
-On Tangle and Boat, skip this step. On the others, the sandbox starts from an image that holds the coding agents. Build it once in your account, from the [agent-sdk repository](https://github.com/tangle-network/agent-sdk):
+On Tangle, skip this step. On the others, the sandbox starts from an image that holds the coding agents. Build it once in your account, from the [agent-sdk repository](https://github.com/tangle-network/agent-sdk):
 
 {/* sandbox-proof: skip Image build commands require a provider key and the source repository */}
 
@@ -181,13 +178,9 @@ The same client works anywhere agent-runtime takes a `sandboxClient`, such as
 
 ## Limit what you spend
 
-**A Tangle key with a budget** is the only hard limit on the model calls. The program above has no other one.
+**A Tangle key with a budget** is the hard limit on the model calls. Use one for the program above.
 
-**`budget.maxUsd` in [`supervise`](/sandbox/agent-runtime)** is a second, softer limit. agent-runtime adds up what the model calls of its workers cost, on whichever cloud they run. When the limit is reached, no new work starts, and finished work is kept. It doesn't see everything:
-
-- What the other cloud charges for the machine isn't counted.
-- It learns the cost of a turn when the turn reports it. One long turn can go past the limit.
-- A coding agent that reports no usage has an unknown cost, not a cost of zero. The limit then closes, and no new work starts.
+**`budget.maxUsd` in [`supervise`](/sandbox/agent-runtime)** is a second, softer limit. agent-runtime adds up what the model calls of its workers cost, on whichever cloud they run. When the limit is reached, no new work starts, and finished work is kept. A turn counts when it reports its cost, so one long turn can go past the limit. The other cloud bills its machines to you directly.
 
 ## What each cloud honors
 
@@ -200,10 +193,7 @@ dropped silently. `await provider.capabilities()` reports what a provider suppor
 |---|---|---|
 | E2B | Profile, repository checkout, `workspace.environment` (another template) | Custom images, resources, every egress mode, keyed create, secrets, snapshots and checkpoints |
 | Daytona | Profile, repository checkout, `workspace.environment` (snapshot name), env, metadata and name; egress `open`, `strict` (domain allow list plus the Router host) and `blocked`; checkpoints and forks | Custom images, resources, secrets, idempotency keys |
-| Boat | Profile, repository checkout, `workspace.environment` (snapshot or sandbox id), env, metadata and name; checkpoints and forks | Custom images, resources, egress, secrets |
 | ComputeSDK | Profile, repository checkout, `workspace.environment`, `workspace.image` when the image is built from the box image; checkpoints when you pass the snapshot manager | Resources, egress |
-
-Boat takes no custom images. A new Boat sandbox installs the coding agents when it starts, and one from a saved snapshot skips that.
 
 ## Prove a provider with the conformance suite
 

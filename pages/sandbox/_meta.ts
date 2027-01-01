@@ -26,7 +26,6 @@ const meta: Meta = {
   snapshots: "Snapshots and forks",
   "templates-gallery": "Templates and images",
   "startup-scripts": "Startup scripts",
-  "gpu-leases": "GPU leases",
   observability: "Traces and resource usage",
   "-- network": {
     type: "separator",
@@ -35,7 +34,7 @@ const meta: Meta = {
   "untrusted-code": "Run code you don't trust",
   egress: "Network access",
   secrets: "Secrets",
-  security: "Isolation and compliance",
+  security: "Isolation and privacy",
   "-- coding-agents": {
     type: "separator",
     title: "Coding agents",

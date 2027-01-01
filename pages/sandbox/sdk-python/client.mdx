@@ -151,7 +151,7 @@ A create that runs out of time raises `TimeoutError` whose message names the key
 | `egress_policy` | `EgressPolicy` | Outbound network rules from the start; see [Network access](/sandbox/egress) |
 | `privacy` | `dict` | `{"egress": "redact" \| "block" \| "off", "logs": "on" \| "off"}` |
 | `capabilities` | `list` | `["computer_use"]` boots a display and an MCP server for desktop control |
-| `compliance` | `dict` or `list` | Send the [compliance claim](/gateway/hipaa/sandbox-pinning) for the workload |
+| `compliance` | `dict` or `list` | `{"hipaa": True}`. Refused with `COMPLIANCE_NOT_ENTITLED` unless your account is enabled for it |
 | `ephemeral` | `bool` | Request an ephemeral sandbox |
 | `delete_after_stopped_seconds` | `int` | Delete after this many seconds in the stopped state |
 | `max_spend_usd` | `float` | [Cap compute and Router spend](/sandbox/cost#cap-what-can-be-spent) for the life of this sandbox |
@@ -426,7 +426,7 @@ client.list_intelligence_reports(*, subject_type=None, subject_id=None, limit=No
 ```
 
 Starts and reads report jobs for a sandbox or a fleet. A report's `status` is `queued`, `running`, `completed` or `failed`; `result` holds the findings.
-The agentic mode is billed to you up to `max_usd`. Python has no estimate or wait helper; poll `get_intelligence_report`.
+The agentic mode is billed to you up to `max_usd`. Poll `get_intelligence_report` until the report is done.
 
 Requests: `POST /v1/intelligence/reports`, `GET /v1/intelligence/reports/{jobId}`, `GET /v1/intelligence/reports`
 

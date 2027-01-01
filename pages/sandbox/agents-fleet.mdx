@@ -145,7 +145,7 @@ tangle exec "$box" -- git diff --binary "$start" > dates.patch
 tangle fleet delete fix-three
 ```
 
-Without `--keep`, the command deletes the fleet at the end. Don't rely on `--out` for the changes yet: in CLI 0.23.559 it leaves out what an agent committed, and git refuses its files as corrupt.
+Save the changes this way rather than with `--out`, so that commits an agent made are in them too. `--keep` holds the fleet until you have them; without it, the command deletes the fleet at the end.
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -405,7 +405,7 @@ It prints a line with each copy's id and score, and then the change the winner m
 - **Every copy is a sandbox of its own.** It costs as much as one and counts toward how many you can run at once. With no room for all of them, the call fails with `CONCURRENT_LIMIT`. The copies stay until you delete them.
 - **Your command must print one number and nothing else, and exit with 0.** With another exit code, or other text, that copy has no score. If two copies have the same score, the first one wins. Without a `scorer` there is no winner, and you compare the results yourself.
 - **Each copy has 5 minutes** for the agent and your command together. For longer work, use `tangle lane run` below.
-- You can't choose the agent or the model here. To do that, use `tangle lane run` too.
+- **To choose the agent or the model**, use `tangle lane run` too.
 
 ### Give each agent a fresh sandbox
 
@@ -425,9 +425,8 @@ under `./lanes`, then its sandbox is deleted. For a different task each, replace
 `--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
 must be public.
 
-In CLI 0.23.559 the end of `patch.diff` is missing, so you can read it, but `git apply`
-refuses it. To use a change, add `--keep`, save it from its sandbox with `tangle exec`
-[as above](#run-agents-under-a-budget), and delete the sandbox.
+Read `patch.diff` to compare the changes. To use one, add `--keep`, save it from its sandbox with
+`tangle exec` [as above](#run-agents-under-a-budget), and delete the sandbox.
 
 | Exit code | Meaning |
 |---|---|

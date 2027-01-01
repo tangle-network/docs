@@ -1,6 +1,6 @@
 # Sandbox instance reference: lifecycle, snapshots and access
 
-Every `SandboxInstance` member for state, lifecycle, snapshots, branching, network policy, GPU leases and access. Commands, files and terminals are on [Runtime](/sandbox/sdk-typescript/runtime); prompts and sessions are on [Agents](/sandbox/sdk-typescript/agents).
+Every `SandboxInstance` member for state, lifecycle, snapshots, branching, network policy and access. Commands, files and terminals are on [Runtime](/sandbox/sdk-typescript/runtime); prompts and sessions are on [Agents](/sandbox/sdk-typescript/agents).
 
 {/* sandbox-proof: run */}
 
@@ -100,30 +100,11 @@ A snapshot to your own `storage` refuses `idempotencyKey` and `wait: false`. See
 |---|---|---|
 | `get()` | `{ policy, source }`, where `source` is `sandbox`, `team` or `platform`. | `GET /v1/sandboxes/{id}` |
 | `update(policy)` | The applied policy. Restarts the egress proxy. | `PATCH /v1/sandboxes/{id}/egress` |
-| `denials({ limit? })` | Refused hosts, newest first, with counts. Best effort. | `GET /v1/sandboxes/{id}/egress/denials` |
+| `denials({ limit? })` | Refused hosts, newest first, with counts. | `GET /v1/sandboxes/{id}/egress/denials` |
 | `activity({ limit? })` | `{ complete, incompleteReasons, destinations }`. `409` when egress control is off. | `GET /v1/sandboxes/{id}/egress/activity` |
 | `usage({ month? })` | A month's egress bytes and charge. | `GET /v1/sandboxes/{id}/egress/usage` |
 
 See [Egress](/sandbox/egress).
-
-## GPU leases: `box.gpu`
-
-You can't start a new GPU lease right now, in either region, because we can't get GPUs from our provider. If you create a sandbox with a GPU, the call fails with `GPU_LEASE_ATTACH_FAILED` and the sandbox is removed. You can create it without a GPU.
-
-| Member | Returns | Route |
-|---|---|---|
-| `providers({ accelerator? })` | `{ usable, statuses }`. | `GET /v1/sandboxes/{id}/gpu/providers` |
-| `attach({ accelerator, maxSpendUsd, maxLifetimeSeconds, idleTimeoutSeconds?, provider? })` | The `GpuLease`. | `POST /v1/sandboxes/{id}/gpu/leases` |
-| `renew(leaseId, { maxSpendUsd?, maxLifetimeSeconds? })` | The updated lease. | `PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}` |
-| `list()` | `GpuLease[]`. | `GET /v1/sandboxes/{id}/gpu/leases` |
-| `exec(leaseId, { command, timeoutMs?, env?, cwd? })` | `{ lease, result: { exitCode, stdout, stderr, durationMs } }`. | `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/exec` |
-| `detach(leaseId)` | The closed lease with `billing`. | `DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}` |
-
-`accelerator` is `{ kind, count?, vramGb? }`. See [GPU leases](/sandbox/gpu-leases).
-
-## Images: `box.images`
-
-`images.publish({ repository, auth: { username, password }, contextPath?, dockerfilePath?, platform? }, { timeoutMs?, idempotencyKey? })` builds the workspace and pushes it to your registry. It needs a deployment with an image builder, and `sandbox.tangle.tools` has none, so the call fails there. Use [`Image`](/sandbox/templates-gallery#build-an-image-from-a-dockerfile) instead. Route: `POST /v1/sandboxes/{id}/images`.
 
 ## Access
 
