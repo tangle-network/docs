@@ -189,6 +189,70 @@ The CLI flags are `--lifetime` and `--idle-timeout`. Each takes seconds or a dur
 A stopped sandbox keeps its files in `/home/agent` without charge and does not bill compute until you resume it. See [Pricing](/sandbox/cost).
 </Callout>
 
+## Why a sandbox stopped
+
+A stopped sandbox says why the platform stopped it. This lists yours:
+
+<Tabs items={["TypeScript", "CLI", "REST"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+{/* sandbox-proof: skip Lists sandboxes that already stopped */}
+
+```ts filename="why-stopped.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+for (const box of await client.list({ status: "stopped" })) {
+  const reason = box.stopReason ?? "no reason given";
+  console.log(box.id, box.name, reason, box.suspendedAt?.toISOString());
+}
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle sandbox list --status stopped   # the Activity column has the reason
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Lists sandboxes that already stopped */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes?status=stopped" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq -r '.sandboxes[] | [.id, .name, .stopReason // "no reason given", .suspendedAt // ""] | @tsv'
+```
+</Tabs.Tab>
+</Tabs>
+
+In Python, `client.fetch("GET", "/v1/sandboxes", params={"status": "stopped"})` returns the same answer as the REST tab.
+
+| `stopReason` | What happened | To go on |
+|---|---|---|
+| `idle` | Nothing ran for its idle timeout. | Resume it. If it stops too early, create the next one with a longer `idleTimeoutSeconds`. |
+| `lifetime` | It reached `maxLifetimeSeconds`. `stoppedMidWork` is `true` when something was still running. | Resume it. That starts a new interval. |
+| `budget_exhausted` | It reached its spending limit, or the budget of the key that pays for it is used up. | [Raise the limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox) or the key's budget, then resume. |
+| `insufficient_balance` | Your account's balance can't pay for it, free credit included. | [Add credit](https://id.tangle.tools/app/billing), then resume. |
+| `key_revoked` | Someone revoked the key that pays for it. | Resume it with another key. |
+| `scoped_credit_exhausted`, `scoped_credit_held` | The referral credit that pays for it is used up, or is being reviewed. | Resume it when referral credit is available again. |
+| `host_lost` | The machine it ran on was lost. | Resume it. It comes back with the files of its last backup. |
+| `capacity_reclaimed` | It was created to run only on spare capacity, and the room was needed. | Resume it later. |
+
+Without a `stopReason`, you or a program of yours usually stopped it.
+
+### A sandbox that never started
+
+A create can be accepted and the start still fail, for example when a snapshot's files can't be copied. Such a sandbox is `failed` and can't be resumed. For 24 hours you can read which ones failed and why:
+
+{/* sandbox-proof: skip Lists sandboxes whose start failed */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes/failed-starts" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" | jq -r '.sandboxes[] | "\(.id)  \(.error)"'
+```
+
+It returns up to 20 of your own, newest first. The [dashboard](/sandbox/web-app#see-what-needs-you) shows them too, and can start one again that came from a snapshot or a template.
+
 ## Stop and resume
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
