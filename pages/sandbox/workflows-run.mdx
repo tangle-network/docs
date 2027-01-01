@@ -85,18 +85,17 @@ In the terminal, `tangle workflows events <workflow-id> <run-id>` does the same.
 
 `triage-note` has a `webhook` trigger, so it has a web address and a token of its own. A service needs only these two, not your API key.
 
-The token is shown once, in the JSON answer when the workflow is created. If you created it without `--json`, ask for a new one. The old one then stops working:
+`tangle workflows create` and `apply` show the token once, in your terminal, when the workflow gets it. If you didn't save it, make a new one. The old one then stops working at once:
 
-{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
 WORKFLOW_ID=PASTE_THE_ID_HERE
 
-curl -sS -X POST "https://id.tangle.tools/v1/workflows/$WORKFLOW_ID/hook-token/rotate" \
-  -H "Authorization: Bearer $TANGLE_API_KEY" | jq .data
+tangle workflows webhook "$WORKFLOW_ID" --rotate
 ```
 
-It prints `url` and `token`. Give both to the service, and try them yourself first:
+It prints the address and the token. In a script, where the output is no terminal, add `--json` and read `url` and `token`; without it the command changes nothing. Give both to the service, and try them yourself first:
 
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 
@@ -109,7 +108,7 @@ curl -sS -X POST "https://id.tangle.tools/v1/hooks/$WORKFLOW_ID" \
   -d '{"text": "Login button does nothing on Safari"}'
 ```
 
-The answer has a `runId`. It comes at once, and the run goes on without the caller. Read its result with `tangle workflows run-detail "$WORKFLOW_ID" <run-id> --json`. To send the result on, add a [`notify`](/sandbox/workflows-yaml#notify) step.
+The answer has a `runId`. It comes at once, and the run goes on without the caller. Read its result with `tangle workflows run-detail "$WORKFLOW_ID" <run-id>`. To send the result on, add a [`notify`](/sandbox/workflows-yaml#notify) step.
 
 Every field you post is there in the YAML: `{"text": "…"}` fills `${trigger.text}`.
 
