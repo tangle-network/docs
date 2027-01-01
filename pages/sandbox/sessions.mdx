@@ -16,13 +16,21 @@ Derive the session id from your own conversation id, for example
 `support-<ticketId>`. Never derive it from a turn id, or each turn starts a new
 conversation.
 
+## Before you start
+
+- **Access:** a Tangle key with prepaid credit in `TANGLE_API_KEY`, and the [SDK or CLI](/sandbox/quickstart).
+- **Cost:** machine time and the agent's model calls, from your credit. Each example sets the most its sandbox may spend.
+- **What it touches:** a new sandbox with a copy of a public repository. Nothing is pushed.
+
 ## Continue a conversation
+
+The first message makes the agent choose something. The second one only says "the test you picked", so it works only if the agent still knows.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: owed model The agent must answer about the repository; the synthetic echo model cannot */}
 
-```ts filename="plan.mts"
+```ts filename="conversation.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
@@ -32,9 +40,16 @@ const box = await client.create({
   maxSpendUsd: 1,
 });
 try {
-  await box.prompt("Read the code and plan input validation for the CLI.", { sessionId: "validation" });
-  const run = await box.prompt("Do step 1 of your plan.", { sessionId: "validation" });
-  console.log(run.response);
+  const session = box.session("first-fix"); // any id you choose
+  const pick = await session.prompt(
+    "Run npm test. Pick one failing test and tell me only its name. Change nothing.",
+  );
+  console.log("picked:", pick.success ? pick.response : pick.error);
+
+  const fix = await session.prompt(
+    "Fix the test you picked. Say in one line what was wrong.",
+  );
+  console.log("fixed: ", fix.success ? fix.response : fix.error);
 } finally {
   await box.delete();
 }
@@ -43,7 +58,7 @@ try {
 <Tabs.Tab>
 {/* sandbox-proof: owed model The agent must answer about the repository; the synthetic echo model cannot */}
 
-```python filename="plan.py"
+```python filename="conversation.py"
 from tangle_sandbox import BackendConfig, GitConfig, PromptOptions, Sandbox
 
 with Sandbox() as client:  # reads TANGLE_API_KEY
@@ -53,10 +68,18 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
         max_spend_usd=1,
     )
     try:
-        validation = PromptOptions(session_id="validation")
-        box.prompt("Read the code and plan input validation for the CLI.", validation)
-        run = box.prompt("Do step 1 of your plan.", validation)
-        print(run.response)
+        session = PromptOptions(session_id="first-fix")  # any id you choose
+        pick = box.prompt(
+            "Run npm test. Pick one failing test and tell me only its name. Change nothing.",
+            session,
+        )
+        print("picked:", pick.response if pick.success else pick.error)
+
+        fix = box.prompt(
+            "Fix the test you picked. Say in one line what was wrong.",
+            session,
+        )
+        print("fixed: ", fix.response if fix.success else fix.error)
     finally:
         box.delete()
 ```
@@ -65,41 +88,58 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle sandbox create --name planner --backend claude-code --max-spend-usd 1 \
+tangle sandbox create --name fixer --backend claude-code --max-spend-usd 1 \
   --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt planner "Read the code and plan input validation for the CLI." --session validation
-tangle agent prompt planner "Do step 1 of your plan." --session validation --stream
-tangle sandbox delete planner --force
+tangle agent prompt fixer --session first-fix \
+  "Run npm test. Pick one failing test and tell me only its name. Change nothing."
+tangle agent prompt fixer --session first-fix \
+  "Fix the test you picked. Say in one line what was wrong."
+tangle sandbox delete fixer --force
 ```
 </Tabs.Tab>
 </Tabs>
 
-The second turn knows the plan, because both use the session `validation`. The sandbox can spend $1 at most, machine and model calls together.
+With TypeScript or Python it prints something like this. The CLI prints the two answers:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+picked: null-guard
+fixed:  The code read a property of a value that can be null, so I check for null first.
+```
+
+The repository has three tests that fail on purpose, so your agent may pick another one. With a different session id, the second message reaches an agent that has picked nothing.
 
 Turns in one session run one at a time. Different sessions in one sandbox run
 side by side.
 
 ## Continue after a stop
 
-`box.prompt()` needs a running sandbox; it does not resume one. Resume a
-stopped sandbox first, then send the backend again with the turn so the
-resumed session has its credential:
+The conversation survives a stop. `box.prompt()` does not start a stopped sandbox, so resume it first. Then send the backend again with the prompt, so the agent has its model credential:
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: owed model The agent must remember a word; the synthetic echo model cannot */}
 
-```ts
+```ts filename="paused.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const backend = { type: "claude-code" } as const;
+const box = await client.create({ backend, maxSpendUsd: 1 });
+try {
+  const session = box.session("memory");
+  await session.prompt("Remember the word harbor. Answer with OK.");
 
-const again = await client.get(sandboxId);
-if (!again) throw new Error("The sandbox was deleted.");
-await again.resume();
-const run = await again.prompt("Do step 2 of your plan.", {
-  sessionId: "validation",
-  backend,
-});
+  await box.stop(); // a stopped sandbox costs nothing
+  await box.resume();
+
+  const run = await session.prompt("Which word did I give you? Answer with the word.", { backend });
+  console.log(run.success ? run.response : run.error);
+} finally {
+  await box.delete();
+}
 ```
 
-`tangle agent prompt` resumes a stopped sandbox for you.
+It prints `harbor`. To come back from another program, keep `box.id` and start with `client.get(id)`. `tangle agent prompt` resumes a stopped sandbox for you.
 
 ## Start a turn and collect it later
 
@@ -121,7 +161,8 @@ if (!sandboxId) {
     maxLifetimeSeconds: 8 * 3600,
   });
   const run = await box.dispatchPrompt(
-    "Upgrade each dependency one at a time. Run the tests after each, and undo any upgrade that breaks them.",
+    "Upgrade each dependency one at a time. Run the tests after each. " +
+      "Undo any upgrade that breaks them.",
     { sessionId: "upgrade-deps", ttlMs: 8 * 3_600_000 }, // a turn ends after 1 hour without this
   );
   console.log(`Later, run: npx tsx upgrade.mts ${box.id} ${run.executionId}`);
@@ -145,61 +186,104 @@ The Python SDK has no `dispatchPrompt`. From Python, use `box.prompt()` with a
 
 ## Retry a turn without running it twice
 
-A `sessionId` stops a second run only while the first is in flight. Once the
-turn finishes, the same call starts a new turn. To make a retry safe after the
-turn finishes, pass a `turnId`: the platform caches each completed turn under
-its `turnId`.
+Your program loses its connection and doesn't know whether the agent finished. Give the turn a `turnId` and send it again with the same one. If the turn had finished, you get its saved answer and the agent doesn't run again.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+This sends one turn twice:
 
-```ts
-const turnId = request.headers.get("x-turn-id")!;
+{/* sandbox-proof: owed model The agent must write a file; the synthetic echo model cannot */}
 
-const cached = await box.findCompletedTurn(turnId, { sessionId });
-if (cached) return cached.result;
+```ts filename="once.mts"
+import { Sandbox } from "@tangle-network/sandbox";
 
-const run = await box.dispatchPrompt(message, { sessionId, turnId });
-if (!run.dispatched) {
-  // A run is already in flight on this session, or the turn already completed.
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ backend: { type: "claude-code" }, maxSpendUsd: 1 });
+try {
+  const turn = { sessionId: "orders", turnId: "order-1042" };
+  for (const attempt of [1, 2]) {
+    const run = await box.prompt("Append 'order 1042' to orders.log. Answer with OK.", turn);
+    console.log("attempt", attempt, run.success ? run.response : run.error);
+  }
+  const lines = await box.exec("grep -c 'order 1042' orders.log");
+  console.log("lines in the file:", lines.stdout.trim());
+} finally {
+  await box.delete();
 }
 ```
 
-`dispatchPrompt()` returns
-`{ sessionId, executionId, status, alreadyExisted, dispatched }`. Read `dispatched`: it is `false` when the call found the turn
-already completed or a run already in flight on the session.
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+attempt 1 OK
+attempt 2 OK
+lines in the file: 1
+```
+
+Use a new `turnId` for each new request. Only a finished turn has a saved answer: one that failed or was cut off runs again, and its first attempt may already have changed files.
+
+- To look for a saved answer without starting anything, call `box.findCompletedTurn(turnId, { sessionId })`. It returns `null` when there is none.
+- [`dispatchPrompt()`](#start-a-turn-and-collect-it-later) takes a `turnId` too. Its `dispatched` is `false` when the turn already finished, or when the session is busy with a run.
+- The Python SDK has no turn id.
 
 ## Drive a turn from a step function
 
-Callers that run in short steps, such as a Worker request, a queue consumer or
-a workflow step, call `driveTurn()` once per step. Each call settles, checks or
-starts the turn and returns without waiting:
+A Worker request, a queue consumer or a workflow step can't wait minutes for an agent. Call `driveTurn()` once per step instead. Each call starts the turn, checks it or returns its result, and comes back without waiting for the agent.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+Here a loop stands in for your steps:
 
-```ts
-const tick = await box.driveTurn("Write the release notes.", {
-  sessionId: "release-notes",
-  turnId: "release-notes-v2",
+{/* sandbox-proof: owed model The agent must describe the repository; the synthetic echo model cannot */}
+
+```ts filename="steps.mts"
+import { setTimeout as sleep } from "node:timers/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
 });
-if (tick.state === "completed") console.log(tick.text);
-// "running": call again on your next step with the same ids.
+try {
+  for (;;) {
+    const step = await box.driveTurn("In one sentence, what is in this repository?", {
+      sessionId: "summary-1", // one session for each turn
+      wallCapMs: 600_000, // give up after 10 minutes
+    });
+    console.log(step.state);
+    if (step.state === "completed") console.log(step.text);
+    if (step.state === "failed") console.log(step.error);
+    if (step.state !== "running") break;
+    await sleep(5_000);
+  }
+} finally {
+  await box.delete();
+}
 ```
 
-A `failed` result is final: calling again with the same ids returns the same
-outcome, never a second run.
+It prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+running
+running
+completed
+A small JavaScript project with an API, a CLI and a worker, and three tests that fail on purpose.
+```
+
+Give every `driveTurn()` task its own session id: a session that has finished returns its result again and starts nothing new. That holds for `failed` too, so use a new id to try again. States that begin with `awaiting_`, and `blocked_on_approval`, mean that [the agent waits for a person](#when-the-agent-waits-for-a-person).
 
 ## Change a running session
 
 Between two prompts you can shorten a long conversation, or change the model or
-effort, without starting again:
+effort, without starting again. Put these lines between the two prompts of
+[the first example](#continue-a-conversation):
 
 <Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Uses the sandbox and session of the preceding examples */}
+{/* sandbox-proof: skip Lines to add to the first example of this page */}
 
 ```ts
-const session = box.session("oauth");
 await session.compact(); // the agent sums up the conversation so far
 await session.setControl("effort", "low"); // or "model", or the permission "mode"
 for (const command of await session.commands()) console.log(command.name);
@@ -208,13 +292,13 @@ for (const command of await session.commands()) console.log(command.name);
 </Tabs.Tab>
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Uses the sandbox and session of the preceding examples */}
+{/* sandbox-proof: skip Lines to add to the first example of this page */}
 
 ```python
-session = box.session("oauth")
-session.compact()  # the agent sums up the conversation so far
-session.set_control("effort", "low")  # or "model", or the permission "mode"
-for command in session.commands():
+controls = box.session("first-fix")
+controls.compact()  # the agent sums up the conversation so far
+controls.set_control("effort", "low")  # or "model", or the permission "mode"
+for command in controls.commands():
     print(command.name)
 ```
 
@@ -224,7 +308,7 @@ for command in session.commands():
 To change the effort for one prompt only, pass it with that prompt: `reasoningEffort: "high"`,
 in Python `PromptOptions(reasoning_effort="high")`.
 
-Not every agent can do each of these. In TypeScript, one that can't throws
+It prints the commands the agent offers in this session. Claude Code can do all three; not every agent can. In TypeScript, one that can't throws
 `SessionControlUnsupportedError`, and the message says why. If the session runs on
 your own model key, pass it: `compact({ apiKey })`, in Python `compact(api_key=key)`.
 
@@ -248,21 +332,24 @@ To answer in the agent's own UI instead, open the session in
 
 ## List, fork and delete sessions
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+A fork copies a conversation, so you can try a second way and keep the first. Add this after the last prompt of [the first example](#continue-a-conversation):
+
+{/* sandbox-proof: skip Lines to add to the first example of this page */}
 
 ```ts
-const sessions = await box.sessions();
-const status = await box.session("validation").status(); // null when the id is unknown
+const { session: second } = await session.fork();
+const other = await second.prompt("Is there a simpler fix? Answer in one sentence.");
+console.log(other.success ? other.response : other.error);
 
-const { session } = await box.session("validation").fork({ messageId });
-await session.prompt("Try the other approach.");
-
-await box.session("validation").delete();
+for (const entry of await box.sessions()) console.log(entry.session.id, entry.info.status);
+await second.delete();
 ```
 
-A fork copies the conversation up to `messageId` into a new session that
-shares the sandbox's files. To copy the files too, take a
-[snapshot](/sandbox/snapshots).
+You see the answer, then both sessions with their status.
+
+Both sessions work on the same files in the sandbox. To copy the files too, take a
+[snapshot](/sandbox/snapshots). To copy only the beginning of a conversation, pass the id of its last message from `session.messages()`: `fork({ messageId })`.
+`box.session(id).status()` returns `null` when there is no session with that id.
 
 ## Serve chat from a Worker
 
