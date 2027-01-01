@@ -274,7 +274,80 @@ after
 | `mkdir(path, { recursive })` | Nothing. `recursive: true` makes the parents too. |
 | `readBatch(paths)` | Several files at once, with per-file errors. |
 | `tree(path)` | File metadata for a whole directory tree. |
-| `usage(path)` | Disk usage including hidden files, dependencies and caches. Check `complete` before you rely on the total. |
+| `usage(path)` | [How much space a folder takes](#see-how-much-space-a-folder-takes). |
+
+## React when files change
+
+`watchDir` calls your function for every change in a folder. Use it to show progress while a build or an agent writes its files:
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts filename="watch-files.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
+try {
+  await box.fs.mkdir("/home/agent/out", { recursive: true });
+  const watch = await box.fs.watchDir(
+    "/home/agent/out",
+    (event) => console.log(event.type, event.name),
+    { recursive: true },
+  );
+  await box.exec("for n in 1 2 3; do echo done > /home/agent/out/part-$n.txt; sleep 1; done");
+  await watch.stop();
+} finally {
+  await box.delete();
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+create part-1.txt
+write part-1.txt
+create part-2.txt
+write part-2.txt
+create part-3.txt
+write part-3.txt
+```
+
+- `event.type` is `create`, `write`, `remove`, `rename` or `chmod`. `event.name` is the path inside the folder you watch. With `includeEntry: true`, `event.entry` has the size and times when they are known.
+- **A watch ends after 60 seconds** unless you set `timeoutMs`. `timeoutMs: 0` keeps it until you stop it.
+- A watch that ends by itself, for example because the connection broke, doesn't start again and doesn't send what you missed. Pass `onExit: (error) => …` to hear about it, list the folder once, and watch again.
+- A sandbox can have 8 watches at a time.
+
+In Python, `box.fs.watch_dir(path)` does the same.
+
+## See how much space a folder takes
+
+`usage` adds up everything in a folder, hidden files and dependencies included. For the whole workspace it also tells you how much of the disk is free:
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts filename="space.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
+const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+try {
+  await box.exec("mkdir -p /home/agent/data && head -c 20000000 /dev/zero > /home/agent/data/big.bin");
+
+  const data = await box.fs.usage("/home/agent/data");
+  console.log(`data: ${data.fileCount} file, ${mb(data.sizeBytes)}`);
+
+  const all = await box.fs.usage("/home/agent");
+  if (!all.complete) console.log("Some folders could not be read; the real total is higher.");
+  if (all.filesystem) console.log(`free: ${mb(all.filesystem.availableBytes)}`);
+} finally {
+  await box.delete();
+}
+```
+
+The first line it prints is `data: 1 file, 20.0 MB`. The free space depends on the size of the sandbox.
 
 ## Search the workspace
 

@@ -313,6 +313,46 @@ It prints the commands the agent offers in this session. Claude Code can do all 
 `SessionControlUnsupportedError`, and the message says why. If the session runs on
 your own model key, pass it: `compact({ apiKey })`, in Python `compact(api_key=key)`.
 
+## Stop the agent and correct it
+
+You see that the agent is on the wrong track. Stop the turn and tell it what you want instead, in the same conversation:
+
+{/* sandbox-proof: owed model The agent must read the repository and write a file; the synthetic echo model cannot */}
+
+```ts filename="correct.mts"
+import { setTimeout as sleep } from "node:timers/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
+});
+try {
+  const session = box.session("guide");
+  const { executionId } = await box.dispatchPrompt(
+    "Read every file in this repository and write a long, detailed guide to GUIDE.md.",
+    { sessionId: session.id },
+  );
+
+  await sleep(20_000); // here you would wait for a click on "Stop"
+  const { cancelled } = await session.interrupt({ executionId });
+  await session.result({ executionId }); // wait until it has really stopped
+  console.log(cancelled ? "stopped" : "it had already finished");
+
+  const second = await session.prompt(
+    "That was too much. Make GUIDE.md five lines long: what this repository is and how to run its tests.",
+  );
+  console.log(second.success ? second.response : second.error);
+  console.log(await box.read("GUIDE.md"));
+} finally {
+  await box.delete();
+}
+```
+
+`interrupt` with an `executionId` stops only that turn, never a newer one. Without it, it stops whatever runs now. Files the agent has already changed stay as they are, and you pay for the work done up to the stop.
+
 ## When the agent waits for a person
 
 A coding agent can stop mid-turn to ask a question, request a permission or
@@ -326,7 +366,7 @@ submit a plan. The turn then reports a status such as `awaiting_question` or
 | Allow or deny a permission | `respondToPermission(permissionId, { response: "allow" })` |
 | Read the plan | `plan()` |
 | Approve or reject the plan | `approvePlan()` or `rejectPlan(feedback)` |
-| Stop the current run | `interrupt({ executionId })`, which returns `{ cancelled }` |
+| Stop the current run | [`interrupt({ executionId })`](#stop-the-agent-and-correct-it) |
 
 To answer in the agent's own UI instead, open the session in
 [interactive mode](/sandbox/interactive).
