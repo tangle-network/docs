@@ -1,0 +1,99 @@
+---
+title: Stop a prompt change that makes your agent worse
+description: Run your old and new prompt on the same tasks in CI, count how many the agent solves, and fail the build when the new one solves fewer.
+---
+
+# Stop a prompt change that makes your agent worse
+
+You changed your agent's prompt and it feels better. Is it? This program gives the agent the same two broken tests twice, once with the prompt you ship and once with the new one. It fails the build when the new prompt fixes fewer.
+
+It starts four sandboxes, each with a limit of $1, so one check costs $4 at most. All are deleted at the end.
+
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
+
+```bash
+npm install @tangle-network/sandbox tsx
+```
+
+{/* sandbox-proof: owed model The agent must repair the repository; the synthetic echo model cannot */}
+
+```ts filename="check-prompt.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const shipped = process.env.SHIPPED_PROMPT ?? "Fix the cause.";
+const candidate = process.env.CANDIDATE_PROMPT ?? "Fix the cause. Change only what the test needs.";
+const tasks = ["cli-flag", "null-guard"]; // tags of tests that fail in the demo project
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+
+async function solves(prompt: string, tag: string) {
+  const box = await client.create({
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    backend: { type: "claude-code" },
+    maxSpendUsd: 1,
+  });
+  await box.prompt(`The test tagged ${tag} fails. ${prompt}`);
+  const test = await box.exec(`npm test -- --test-name-pattern=${tag}`);
+  return test.exitCode === 0;
+}
+
+async function score(prompt: string) {
+  const results = await Promise.all(tasks.map((tag) => solves(prompt, tag)));
+  return results.filter(Boolean).length;
+}
+
+try {
+  const [before, after] = await Promise.all([score(shipped), score(candidate)]);
+  console.log(`shipped: ${before} of ${tasks.length}, candidate: ${after} of ${tasks.length}`);
+  if (after < before) {
+    console.error("The new prompt solves fewer tasks.");
+    process.exitCode = 1;
+  }
+} finally {
+  await client.deleteCreated();
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+shipped: 2 of 2, candidate: 2 of 2
+```
+
+## Run it on every pull request
+
+Keep the prompt in `prompts/fix.md`. The workflow compares the file on your main branch with the one in the pull request. Save your [API key](https://id.tangle.tools/app/keys) as a repository secret named `TANGLE_API_KEY`.
+
+{/* sandbox-proof: skip Runs in the reader's GitHub repository */}
+
+```yaml filename=".github/workflows/check-prompt.yml"
+name: Check the prompt
+on:
+  pull_request:
+    paths: ["prompts/**"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install @tangle-network/sandbox tsx
+      - run: |
+          git fetch --depth 1 origin "$GITHUB_BASE_REF"
+          export SHIPPED_PROMPT="$(git show FETCH_HEAD:prompts/fix.md)"
+          export CANDIDATE_PROMPT="$(cat prompts/fix.md)"
+          npx tsx check-prompt.mts
+        env:
+          TANGLE_API_KEY: ${{ secrets.TANGLE_API_KEY }}
+```
+
+GitHub gives no secrets to pull requests from forks, so the check fails there.
+
+## Trust the number
+
+Two tasks show a prompt that broke. They can't show a small improvement, because an agent doesn't do the same thing twice. Use ten or more tasks from your own work and run each several times before you call one prompt better. [Evaluate agents](/sandbox/evaluation) shows how to score many cases, and how to judge answers that no test can.

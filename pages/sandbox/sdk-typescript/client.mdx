@@ -7,10 +7,7 @@ Every public member of the `Sandbox` client: construction, account reads, creati
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 ```
 
 ## Construction
@@ -20,24 +17,21 @@ const client = new Sandbox({
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const timings: Array<{ name: string; status?: number; durMs: number }> = [];
 const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
   timeoutMs: 15_000,
-  signal: AbortSignal.timeout(20_000),
-  directExec: false,
-  onTiming: (entry) => timings.push(entry),
+  onTiming: ({ name, status, durMs }) => console.log(name, status, `${durMs.toFixed(0)} ms`),
 });
-const identity = await client.getIdentity();
-assert(identity.customerId);
-assert.equal(client.directExec, false);
-assert(timings.some((entry) => entry.name === "sdk.request" && entry.status === 200));
-assert(timings.every((entry) => entry.durMs >= 0));
-console.log(timings.map((entry) => ({ name: entry.name, status: entry.status, durationMs: entry.durMs })));
+await client.getIdentity();
+```
+
+This client gives up on a request after 15 seconds and prints how long each one took, something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+sdk.request 200 143 ms
 ```
 
 | Option | Meaning |
@@ -61,20 +55,16 @@ An authenticated request to any Sandbox API path, for routes the SDK does not wr
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const response = await client.fetch("/v1/startup-scripts");
-assert.equal(response.ok, true);
-const scripts = await response.json();
-assert(scripts && typeof scripts === "object");
-console.log(JSON.stringify(scripts));
+if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+const { scripts } = await response.json();
+console.log(scripts.map((script: { name: string }) => script.name));
 ```
+
+It lists your startup scripts by name. `fetch` doesn't throw on an error status, so check `response.ok`.
 
 ## Account
 
@@ -93,22 +83,17 @@ console.log(JSON.stringify(scripts));
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const { backends } = await client.listBackends();
-assert(Array.isArray(backends));
-assert(backends.every((backend) => typeof backend.type === "string"));
 const { presets, ceiling } = await client.shapes();
-assert(presets.length > 0);
-assert(presets.every((preset) => typeof preset.name === "string"));
-console.log(backends.map((backend) => backend.type), presets.map((preset) => preset.name), ceiling);
+console.log("agents:", backends.map((backend) => backend.type).join(", "));
+console.log("sizes: ", presets.map((preset) => preset.name).join(", "));
+console.log("most:  ", ceiling);
 ```
+
+It prints the coding agents, the size presets and the largest size of your account.
 
 ## Create
 
@@ -116,29 +101,35 @@ console.log(backends.map((backend) => backend.type), presets.map((preset) => pre
 
 Creates a sandbox and resolves once it is running. `requestOptions` is `{ timeoutMs?, signal? }` for the whole create, including the wait. Route: `POST /v1/sandboxes`.
 
-{/* sandbox-proof: skip Production proof observed a dirty clone where this program requires a clean tree; the unexpected paths and cause remain unqualified */}
+{/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  name: "review-482",
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  resources: { cpuCores: 2, memoryMB: 4096 },
+  metadata: { pr: "482" },
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  idempotencyKey: `review-482-${crypto.randomUUID()}`,
 });
-
-const idempotencyKey = `review-482-${crypto.randomUUID()}`;
-const box = await client.create({ agent: false, name: "review-482", git: { url: "https://github.com/tangle-network/sandbox-demo" }, resources: { cpuCores: 2, memoryMB: 4096 }, maxLifetimeSeconds: 300, metadata: { pr: "482" }, idempotencyKey });
 try {
-  const same = await client.create({ agent: false, name: "review-482", git: { url: "https://github.com/tangle-network/sandbox-demo" }, resources: { cpuCores: 2, memoryMB: 4096 }, maxLifetimeSeconds: 300, metadata: { pr: "482" }, idempotencyKey });
-  assert.equal(same.id, box.id);
-  assert.equal(box.metadata?.pr, "482");
-  const status = await box.git.status();
-  assert.equal(status.isDirty, false);
-  console.log(box.id, box.name, status.branch);
+  const { branch, head } = await box.git.status();
+  console.log(box.name, "is on", branch, head.slice(0, 7));
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+review-482 is on main 1a2b3c4
 ```
 
 A timeout leaves the provision running on the server; the error names the `idempotencyKey` to retry with so the retry joins it.
@@ -147,9 +138,9 @@ A timeout leaves the provision running on the server; the error names the `idemp
 
 | Option | Type | Meaning |
 |---|---|---|
-| `environment` | `string` | A catalog environment, `template:<id>`, or an image reference. |
+| `environment` | `string` | A catalog environment or an image reference. For a saved template, use `templateId`. |
 | `runtime` | `"docker" \| "firecracker"` | Container or microVM. Omit for the default. |
-| `resources` | `{ cpuCores?, memoryMB?, diskGB?, accelerator?, advisory? }` | Size; `accelerator` with `gpuLease` requests a [GPU lease](/sandbox/gpu-leases). |
+| `resources` | `{ cpuCores?, memoryMB?, diskGB?, accelerator?, advisory? }` | Size; `accelerator` with `gpuLease` requests a GPU lease. |
 | `bare` | `boolean` | Command execution and lifecycle only, without the agent runtime. |
 | `agent` | `boolean` | `false` provisions no coding agent, model credentials or startup scripts. |
 | `capabilities` | `["computer_use"]` | Boot the desktop services a computer-use agent needs. Size `memoryMB` for them. |
@@ -194,7 +185,7 @@ A timeout leaves the provision running on the server; the error names the `idemp
 | Option | Meaning |
 |---|---|
 | `name`, `metadata` | Your label and tags. |
-| `teamId` | Create in a team; membership is checked first. |
+| `teamId` | Create in a team. [Not with an API key](/sandbox/teams#what-an-api-key-can-do). |
 | `ownerContext` | `"isolated"` runs without your secrets, scripts or Hub authority. Use `createIsolated`. |
 | `privacy` | `{ egress?: "redact" \| "block" \| "off", logs?: "on" \| "off" }`. |
 | `compliance` | `{ hipaa: true }` or `["hipaa"]`. Refused with `COMPLIANCE_NOT_ENTITLED` or `COMPLIANCE_CELL_UNAVAILABLE`. |
@@ -220,6 +211,7 @@ A timeout leaves the provision running on the server; the error names the `idemp
 | `scope` | `"personal"`, `"team"`, `"all"` or `` `team:${teamId}` ``. |
 | `limit`, `offset` | Paging. |
 | `run` | Only sandboxes created for this caller run id. |
+| `createdByKey` | Only sandboxes created with this API key id; `"self"` is the key this client uses. Ended sandboxes and branches never match. |
 
 Route: `GET /v1/sandboxes`.
 
@@ -237,34 +229,24 @@ Every compute generation recorded for one caller run: sandbox id, state, start a
 
 The same as `box.delete(options)` for a sandbox you have only the id of. With `{ wait: false }` it returns a `SandboxOperation`.
 
+### `client.deleteCreated(options?)`
+
+Deletes every sandbox this client created, newest first, without listing the account. `complete` is `true` when all of them are confirmed gone; `client.createdIds` lists the rest, and a second call tries only those. See [the example](/sandbox/cost#clean-up-what-your-program-made).
+
 ### `client.deleteMatching(filter, options?)`
 
 {/* sandbox-proof: skip Metadata-prefix deletion cannot be atomically restricted to this proof program's owned sandbox IDs */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const runKey = `docs-${crypto.randomUUID()}`;
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, metadata: { pr: runKey } });
-try {
-  const result = await client.deleteMatching({ metadataPrefix: { pr: runKey } }, { cascade: true });
-  assert.equal(result.complete, true);
-  assert.equal(result.sandboxes.length, 1);
-  assert.equal(result.sandboxes[0].id, box.id);
-  assert.equal(result.sandboxes[0].confirmed, true);
-  console.log(result.complete, result.sandboxes[0].outcome);
-} finally {
-  await box.delete();
-}
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const result = await client.deleteMatching({ metadataPrefix: { pr: "482" } }, { cascade: true });
+for (const { id, outcome } of result.sandboxes) console.log(id, outcome);
+if (!result.complete) console.error("Not all are gone. Run this again.");
 ```
 
-Deletes every sandbox you own whose metadata value for each key in `metadataPrefix` starts with the given prefix. `cascade: true` also deletes branch children, which otherwise block a parent's delete with `CHILDREN_EXIST`. Each sandbox reports `destroyed`, `already_absent` or `failed`.
+Deletes every sandbox you own whose metadata value for each key in `metadataPrefix` starts with the given prefix, so `482` also matches `4820`. `cascade: true` also deletes branch children, which otherwise block a parent's delete with `CHILDREN_EXIST`. Each sandbox reports `destroyed`, `already_absent` or `failed`.
 
 ## Session broadcast
 

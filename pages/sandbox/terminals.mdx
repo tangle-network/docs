@@ -4,6 +4,10 @@ import { Tabs, Callout } from "nextra/components";
 
 Get a real interactive terminal in a sandbox: SSH from your laptop, a PTY driven from your code, or a terminal in your own web page.
 
+<span id="3-create-a-sandbox" />
+
+<span id="4-connect" />
+
 ## SSH from your terminal
 
 <Tabs items={["CLI", "TypeScript", "Python"]} storageKey="sandbox-lang">
@@ -24,12 +28,9 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
+  maxSpendUsd: 0.1,
   sshEnabled: true,
   sshPublicKeys: [readFileSync(`${homedir()}/.ssh/id_ed25519.pub`, "utf8").trim()],
 });
@@ -45,29 +46,29 @@ try {
 {/* sandbox-proof: skip Requires the local profile, SSH key, or workflow file created in the preceding steps */}
 
 ```python
-import os
 from pathlib import Path
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(
-    ssh_enabled=True,
-    ssh_public_keys=[Path.home().joinpath(".ssh/id_ed25519.pub").read_text().strip()],
-)
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    creds = box.ssh()
-    print(creds.host, creds.port, creds.username)
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        max_spend_usd=0.1,
+        ssh_enabled=True,
+        ssh_public_keys=[Path.home().joinpath(".ssh/id_ed25519.pub").read_text().strip()],
+    )
+    try:
+        creds = box.ssh()
+        print(creds.host, creds.port, creds.username)
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 </Tabs>
 
+Your shell keeps running when the connection drops. Run `tangle ssh dev` again to return to it, with your programs still going. `--session tests` opens a second shell that lasts, and `--no-tmux` gives a plain one that ends with the connection.
+
 `--ssh` with no key flag uploads the first of `~/.ssh/id_ed25519.pub`, `~/.ssh/id_ecdsa.pub` and `~/.ssh/id_rsa.pub`, and fails if none exists. Name a key with `--ssh-key <public-key>`, `--ssh-key-file <path>` or `--ssh-keys <stored-names>`.
 
-`tangle ssh` runs your local `ssh` through a proxy command that connects over the Sandbox API, so the sandbox needs no public SSH port. The API key travels in the `TANGLE_SSH_PROXY_AUTH_TOKEN` environment variable, never in argv. Host keys are not checked. A stopped sandbox is resumed first. Pass extra `ssh` arguments after the sandbox, `-i <path>` to pick a private key, or `--print` to print the command instead of connecting.
+`tangle ssh` runs your local `ssh` through a proxy command that connects over the Sandbox API, so the sandbox needs no public SSH port. The API key travels in the `TANGLE_SSH_PROXY_AUTH_TOKEN` environment variable, never in argv. A stopped sandbox is resumed first. Pass extra `ssh` arguments after the sandbox, `-i <path>` to pick a private key, or `--print` to print the command instead of connecting.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
@@ -75,6 +76,45 @@ finally:
 tangle ssh dev -- -L 5432:localhost:5432   # forward a port
 tangle ssh dev --print
 ```
+
+<span id="5-start-an-agent" />
+
+<span id="6-disconnect" />
+
+<span id="7-come-back" />
+
+<span id="what-keeps-a-sandbox-awake" />
+
+<span id="limits-that-always-apply" />
+
+### Leave an agent running
+
+A coding agent you start in this shell goes on when you close your laptop:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name agents --ssh --max-spend-usd 5
+tangle ssh agents   # then type an agent's name, such as claude
+```
+
+Press `Ctrl-b`, then `d` to leave, or just close the terminal. `tangle ssh agents` brings you back to the same screen.
+
+- **Who pays:** the agent uses your Tangle credit, up to the $5 for machine and model together. To use your own plan, [sign the agent in](/sandbox/own-plan).
+- **How long it runs:** the sandbox stays up while the agent works, until its lifetime ends. A sandbox that work keeps awake bills for that time. When the agent waits for you, the idle timeout runs. See [what counts as activity](/sandbox/concepts#what-counts-as-activity).
+- **While you are connected**, the sandbox stays up and bills, even if nothing runs.
+
+#### Agents you can start by name
+
+Type the name, and the agent opens on a Tangle model with nothing to set up:
+
+`claude`, `codex`, `opencode`, `pi`, `prime-agent`, `qwen`, `kimi`, `hermes`, `openclaw`, `copilot`, `droid`, `grok`, `goose`, `nanocode`, `exo`, `dsh` (DeepSeek Harness) and `braid`.
+
+Once you have signed one in with its own account, it uses that account instead. `cursor-agent`, `amp` and `gemini` run only on your own account or key. [Use your own plan](/sandbox/own-plan) has the sign-in for each.
+
+`tangle` alone shows a list of your sandboxes. Press Enter to connect to one, or `n`, `s`, `r`, `x`, `b` or `d` to create, stop, resume, snapshot, branch or delete.
+
+<span id="2-add-your-ssh-key" />
 
 ### Stored keys
 
@@ -119,45 +159,42 @@ const { command, env } = await box.sshCommand();
 {/* sandbox-proof: skip Production proof does not support the WebSocket upgrade used by terminal attachment */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  const output: string[] = [];
+  const shellEnded = Promise.withResolvers<void>();
   const term = await box.terminals.attach("build-shell", {
-    cols: 120, rows: 32,
-    handlers: { onData: (bytes) => output.push(new TextDecoder().decode(bytes)) },
+    cols: 120,
+    rows: 32,
+    handlers: {
+      onData: (bytes) => process.stdout.write(bytes), // what the terminal prints appears in yours
+      onExit: () => shellEnded.resolve(),
+      onError: shellEnded.reject,
+    },
   });
-  try {
-    term.write("printf 'terminal ready\\n' > /home/agent/terminal.txt; cat /home/agent/terminal.txt\n");
-    term.resize(160, 40);
-    const deadline = Date.now() + 20_000;
-    let completed = false;
-    while (Date.now() < deadline) {
-      if (await box.fs.exists("terminal.txt")) {
-        const content = await box.read("terminal.txt");
-        if (content === "terminal ready\n" && /(?:^|\r?\n)terminal ready\r?\n/.test(output.join(""))) {
-          completed = true;
-          break;
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    assert(completed, "Terminal output and file contents did not arrive before the deadline");
-    console.log("Terminal input, resize, and output succeeded");
-  } finally {
-    await term.close();
-  }
+  term.write("node --version\npython3 --version\nexit\n");
+  await shellEnded.promise;
+  await term.close();
 } finally {
   await box.delete();
 }
 ```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+$ node --version
+v24.12.0
+$ python3 --version
+Python 3.12.3
+$ exit
+```
+
+To type yourself, send your keys with `term.write(data)`, and call `term.resize(cols, rows)` when your window changes.
 
 | Option | Effect |
 |---|---|
@@ -172,44 +209,34 @@ The connection id names the terminal. Attaching with the same id reattaches to t
 
 ### Send input without a socket
 
-The REST side of `box.terminals` works without holding a WebSocket open:
+The REST side of `box.terminals` works without holding a WebSocket open. This program types a command into a terminal and waits for the file it writes:
 
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  const created = await box.terminals.create({ name: "reports", cols: 80, rows: 24 });
-  assert(created.sessionId);
-  await box.terminals.input(created.sessionId, "printf 'report ready\\n' > /home/agent/report-terminal.txt\n");
-  const deadline = Date.now() + 20_000;
-  let completed = false;
-  while (Date.now() < deadline) {
-    if ((await box.fs.exists("report-terminal.txt")) && (await box.read("report-terminal.txt")) === "report ready\n") {
-      completed = true;
-      break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
+  const terminal = await box.terminals.create({ name: "reports", cols: 80, rows: 24 });
+  await box.terminals.input(terminal.sessionId, "df -h / > report.tmp && mv report.tmp /home/agent/report.txt\n");
+
+  for (let second = 0; !(await box.fs.exists("report.txt")); second++) {
+    if (second === 20) throw new Error("No report after 20 seconds");
+    await sleep(1000);
   }
-  assert(completed, "Terminal command did not write its report before the deadline");
-  const terminals = await box.terminals.list();
-  assert(terminals.some((item) => item.sessionId === created.sessionId));
-  const one = await box.terminals.get(created.sessionId);
-  assert(one);
-  assert.equal(one.sessionId, created.sessionId);
-  console.log(one.sessionId, one.isRunning);
+  console.log((await box.read("report.txt")).trim());
+  for (const { sessionId, isRunning } of await box.terminals.list()) {
+    console.log("terminal", sessionId, isRunning ? "is open" : "has ended");
+  }
 } finally {
   await box.delete();
 }
 ```
+
+It prints the disk use and the open terminal. `box.terminals.get(sessionId)` returns one terminal, or `null`.
 
 ## A terminal in your web page
 
@@ -263,4 +290,4 @@ The CLI opens an interactive shell only through `tangle ssh`. To drive a coding 
 
 - [Drive a coding agent interactively](/sandbox/interactive)
 - [Authenticate with API keys, CLI login and browser tokens](/sandbox/authentication)
-- [Isolation, privacy and compliance](/sandbox/security)
+- [Isolation and privacy](/sandbox/security)

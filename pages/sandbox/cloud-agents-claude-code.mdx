@@ -14,6 +14,8 @@ sandbox's compute. For Codex on a ChatGPT plan, see
 
 For a code review, [save a reviewer profile](/sandbox/cloud-agents-profiles) and [share a watch-only link](/sandbox/interactive) after you store your token.
 
+Use this page when a program or script starts the sandboxes: you store the sign-in once and name it on each create. To work in the terminal yourself, [sign in inside the sandbox](/sandbox/own-plan) instead.
+
 ## 1. Create a token
 
 On your machine, with Claude Code installed:
@@ -54,6 +56,8 @@ tangle secret create CLAUDE_TOKEN --value-stdin <<< "$CLAUDE_CODE_OAUTH_TOKEN"
 </Tabs>
 
 [Secrets](/sandbox/secrets) covers how stored values are kept and delivered.
+
+<span id="3-start-the-agent" />
 
 ## 3. Start Claude Code
 
@@ -123,7 +127,7 @@ finally:
 ```bash
 tangle sandbox create --name claude-on-my-plan --backend claude-code \
   --cli-auth CLAUDE_TOKEN --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt <sandbox-id> "Summarize this repository in five bullets." \
+tangle agent prompt "$SANDBOX_ID" "Summarize this repository in five bullets." \
   --session main --stream
 ```
 </Tabs.Tab>
@@ -156,9 +160,10 @@ await box.grantNativeCredential({
 ```
 
 A sandbox already signed in to a different account refuses the switch:
-create a new sandbox for the other account. The Python SDK has no
-`grantNativeCredential`; call `POST /v1/sandboxes/{id}/native-credentials`
-with `client.fetch()` and the same body.
+create a new sandbox for the other account. From Python, call
+`POST /v1/sandboxes/{id}/native-credentials` with `client.fetch()` and the same body.
+
+<span id="rotate-or-revoke" />
 
 ## Rotate the token
 
@@ -185,7 +190,7 @@ client.secrets.update("CLAUDE_TOKEN", os.environ["CLAUDE_CODE_OAUTH_TOKEN"])
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-# The CLI has no update command; sandboxes created after this use the new token.
+# Sandboxes created after this use the new token.
 tangle secret delete CLAUDE_TOKEN --force
 tangle secret create CLAUDE_TOKEN --value-stdin <<< "$CLAUDE_CODE_OAUTH_TOKEN"
 ```
@@ -242,6 +247,18 @@ curl -X POST https://sandbox.tangle.tools/v1/sandboxes \
   }'
 ```
 
+## Keep the model you chose
+
+When a model's safeguards flag a request, Claude Code moves the session to another model and carries on. The run then has a warning, `MODEL_SWITCHED`, that names both models. To stop instead, set this in the agent's [profile](/sandbox/cloud-agents-profiles):
+
+{/* sandbox-proof: skip Configuration or response data; consumed by the adjacent client program */}
+
+```json
+{ "extensions": { "claude-code": { "switchModelsOnFlag": false } } }
+```
+
+A flagged turn then fails with the code `model_request_flagged`. Start a new session from the files the agent saved, or choose another model.
+
 ## Troubleshooting
 
 | Message | Fix |
@@ -249,6 +266,7 @@ curl -X POST https://sandbox.tangle.tools/v1/sandboxes \
 | `Native authentication secret CLAUDE_TOKEN must be listed in secrets` | Add the secret name to `secrets`. |
 | `No stored secret named CLAUDE_TOKEN` | Store the token first, under exactly that name. |
 | `cliAuth cannot be combined with API credentials, baseUrl, or inline authFiles` | Use `cliAuth` alone on the backend. |
+| `401 OAuth access token is invalid` | The token expired, was revoked or was pasted with extra characters. Run `claude setup-token` again and [replace the stored token](#rotate-the-token). |
 
 ## Next
 

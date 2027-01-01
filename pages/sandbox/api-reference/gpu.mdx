@@ -1,0 +1,461 @@
+---
+title: GPU routes
+description: REST reference for GPU leases. Compare providers, attach a GPU to a sandbox, run commands and jobs on it, move files, and give it back.
+---
+
+# GPU routes
+
+Rent a GPU machine next to a sandbox, run commands and jobs on it, move files, and give it back.
+
+Every route is on `https://sandbox.tangle.tools` and takes your account API key as `Authorization: Bearer <key>` unless it says otherwise. Errors use the shape in [Error codes](/sandbox/errors).
+The [OpenAPI document](/sandbox-openapi.json) has the full request and response schemas of every route.
+
+{/* generated:rest by scripts/reference-rest.mjs from the OpenAPI document */}
+
+## GPU
+
+| Route | Does |
+|---|---|
+| `GET /v1/sandboxes/{id}/gpu/leases` | List GPU leases |
+| `POST /v1/sandboxes/{id}/gpu/leases` | Attach a GPU lease |
+| `PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}` | Renew a GPU lease |
+| `DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}` | Detach a GPU lease |
+| `GET /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a GET request to a GPU lease endpoint |
+| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a POST request to a GPU lease endpoint |
+| `PUT /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a PUT request to a GPU lease endpoint |
+| `PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a PATCH request to a GPU lease endpoint |
+| `DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}` | Send a DELETE request to a GPU lease endpoint |
+| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/exec` | Run a command on a GPU lease |
+| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/fs/download` | Read one version-pinned binary chunk from the leased GPU worker |
+| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/fs/upload` | Write a binary chunk to a new file on the leased GPU worker |
+| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/jobs` | Start one detached command on a GPU worker using a caller-supplied job UUID |
+| `POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/jobs/read` | Read a page of GPU job logs by byte offset or request status with limit zero |
+| `GET /v1/sandboxes/{id}/gpu/providers` | List GPU providers |
+
+### List GPU leases
+
+`GET /v1/sandboxes/{id}/gpu/leases`
+
+Needs read access to the sandbox. Each lease's endpointUrl is its serving URL on this API. A destroyed lease in the list has its final charge recorded once.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+
+| Status | Meaning |
+|---|---|
+| 200 | GPU leases. Fields: `leases`. |
+| 400 | The sandbox's driver cannot be routed |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 500 | The leases could not be listed (GPU_LEASE_LIST_FAILED) |
+| 503 | The lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Attach a GPU lease
+
+`POST /v1/sandboxes/{id}/gpu/leases`
+
+Needs admin access to the sandbox and a paid seat or funded balance. The plan's accelerator limit applies per sandbox. maxSpendUsd and maxLifetimeSeconds end the lease when reached. Send an Idempotency-Key to make a retry safe: a repeat of the same request returns the lease the first one placed, never a second one. Every failure says in leasePlaced whether a lease exists.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `Idempotency-Key` | header | No | string | Names this attach on this sandbox. At most 255 characters. |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `provider` | string | No | At most 64 characters. |
+| `image` | string | No | At most 512 characters. |
+| `env` | object | No |  |
+| `diskGb` | integer | No |  |
+| `volumeGb` | integer | No |  |
+| `volumeMountPath` | string | No | At most 2,048 characters. |
+| `region` | string | No | At most 128 characters. |
+| `manifest` | object | No |  |
+| `command` | array of string | No | 1 to 256 items. |
+| `ports` | array of integer | No | At most 32 items. |
+| `endpoint` | object | No |  |
+| `endpoint.port` | integer | Yes | 1 to 65,535. |
+| `endpoint.healthPath` | string | No | At most 2,048 characters. |
+| `allowSpot` | boolean | No |  |
+| `maxHourlyUsd` | number | No |  |
+| `weights` | object | No |  |
+| `weights.manifestSha` | string | Yes |  |
+| `weights.sizeBytes` | integer | Yes |  |
+| `arms` | array of any | No | 1 to 256 items. |
+| `maxSpendUsd` | number | Yes | At most 10,000. |
+| `maxLifetimeSeconds` | integer | Yes | At most 86,400. |
+| `idleTimeoutSeconds` | integer | No |  |
+| `accelerator` | object | Yes |  |
+| `accelerator.kind` | string | Yes | At most 128 characters. |
+| `accelerator.count` | integer | No | Default `1`. |
+| `accelerator.vramGb` | number | No |  |
+
+| Status | Meaning |
+|---|---|
+| 201 | GPU lease attached, or the lease this Idempotency-Key placed, in its current state. Fields: `lease`. |
+| 400 | Invalid request or Idempotency-Key, the plan's accelerator limit or the spend cap refused it, or the sandbox's driver cannot be routed (INVALID_REQUEST, INVALID_IDEMPOTENCY_KEY, ACCELERATOR_LIMIT_EXCEEDED, GPU_SPEND_CAP_EXCEEDED) |
+| 402 | The account has no paid seat or funded balance (PAYMENT_REQUIRED, INSUFFICIENT_BALANCE) |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox not found |
+| 409 | The Idempotency-Key names a different request (IDEMPOTENCY_KEY_REUSED), or the attach was cancelled |
+| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After. OPERATION_IN_PROGRESS while an earlier attempt under this Idempotency-Key is settled |
+
+### Renew a GPU lease
+
+`PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}`
+
+Sets the total lifetime since lease start, up to the original provider deadline, or the spend cap. Send at least one of maxLifetimeSeconds and maxSpendUsd. Needs admin access to the sandbox and a paid seat or funded balance.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `maxSpendUsd` | number | No | At most 10,000. |
+| `maxLifetimeSeconds` | integer | No | At most 86,400. |
+
+| Status | Meaning |
+|---|---|
+| 200 | GPU lease renewed. Fields: `lease`. |
+| 400 | Invalid request, or the spend cap refused it (INVALID_REQUEST, GPU_SPEND_CAP_EXCEEDED) |
+| 402 | The account has no paid seat or funded balance (PAYMENT_REQUIRED, INSUFFICIENT_BALANCE) |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease is not ready |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Detach a GPU lease
+
+`DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}`
+
+Needs write access to the sandbox. Destroys the lease and records its final charge. The response carries the lease's billing summary.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+
+| Status | Meaning |
+|---|---|
+| 200 | GPU lease detached. Fields: `lease`. |
+| 400 | The sandbox's driver cannot be routed |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease is not ready |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Send a GET request to a GPU lease endpoint
+
+`GET /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
+
+Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
+
+| Status | Meaning |
+|---|---|
+| 200 | The serving endpoint's response, relayed with its own status, headers and body |
+| 400 | The path leaves the serving endpoint |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease has no serving endpoint yet, or its credential is unavailable |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Send a POST request to a GPU lease endpoint
+
+`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
+
+Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
+
+Request body (`application/json`): object.
+
+| Status | Meaning |
+|---|---|
+| 200 | The serving endpoint's response, relayed with its own status, headers and body |
+| 400 | The path leaves the serving endpoint |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease has no serving endpoint yet, or its credential is unavailable |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Send a PUT request to a GPU lease endpoint
+
+`PUT /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
+
+Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
+
+Request body (`application/json`): object.
+
+| Status | Meaning |
+|---|---|
+| 200 | The serving endpoint's response, relayed with its own status, headers and body |
+| 400 | The path leaves the serving endpoint |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease has no serving endpoint yet, or its credential is unavailable |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Send a PATCH request to a GPU lease endpoint
+
+`PATCH /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
+
+Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
+
+Request body (`application/json`): object.
+
+| Status | Meaning |
+|---|---|
+| 200 | The serving endpoint's response, relayed with its own status, headers and body |
+| 400 | The path leaves the serving endpoint |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease has no serving endpoint yet, or its credential is unavailable |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Send a DELETE request to a GPU lease endpoint
+
+`DELETE /v1/sandboxes/{id}/gpu/leases/{leaseId}/endpoint/{path}`
+
+Forwards the request to the lease's HTTPS serving endpoint, with its query string, body, Content-Type and Accept. The response status, headers and body are the endpoint's. Needs write access to the sandbox. A request in flight counts as lease activity.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+| `path` | path | Yes | string | Path on the serving endpoint, without a leading slash; empty for its root |
+
+Request body (`application/json`): object.
+
+| Status | Meaning |
+|---|---|
+| 200 | The serving endpoint's response, relayed with its own status, headers and body |
+| 400 | The path leaves the serving endpoint |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease has no serving endpoint yet, or its credential is unavailable |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Run a command on a GPU lease
+
+`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/exec`
+
+Needs write access to the sandbox. Runs the command on the lease's accelerator host and answers when it exits. The call is recorded as a sandbox exec access event.
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `command` | string | Yes | At most 131,072 characters. |
+| `timeoutMs` | integer | No | At most 2,147,453,647. |
+| `env` | object | No |  |
+| `cwd` | string | No | At most 2,048 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Command result. Fields: `lease`, `result`. |
+| 400 | Invalid request (INVALID_REQUEST), or the sandbox's driver cannot be routed |
+| 402 | The account that pays for the sandbox has recorded debt (INSUFFICIENT_BALANCE) |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | The lease is not ready |
+| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Read one version-pinned binary chunk from the leased GPU worker
+
+`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/fs/download`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `path` | string | Yes | At most 2,048 characters. |
+| `offset` | integer | Yes |  |
+| `limit` | integer | No | 0 to 4,194,304. |
+| `version` | string | No |  |
+
+| Status | Meaning |
+|---|---|
+| 200 | Raw bytes. The x-gpu-file-meta header carries URI-encoded JSON with nextOffset, totalBytes, version and done. |
+| 400 | Invalid worker request or transfer metadata |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | Lease not ready, conflicting job, destination exists or source changed |
+| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Write a binary chunk to a new file on the leased GPU worker
+
+`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/fs/upload`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+| `x-gpu-file-meta` | header | Yes | string | URI-encoded JSON with path, transferId (UUID), offset, totalBytes and an optional sha256 digest on the final chunk |
+
+Request body (`application/octet-stream`): string.
+
+| Status | Meaning |
+|---|---|
+| 200 | Next byte offset and publication state. Fields: `nextOffset`, `done`. |
+| 400 | Invalid worker request or transfer metadata |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | Lease not ready, conflicting job, destination exists or source changed |
+| 413 | Chunk too large |
+| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Start one detached command on a GPU worker using a caller-supplied job UUID
+
+`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/jobs`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `jobId` | string | Yes |  |
+| `command` | object | Yes |  |
+| `command.command` | string | Yes | At most 131,072 characters. |
+| `command.timeoutMs` | integer | No | At most 2,147,453,647. |
+| `command.env` | object | No |  |
+| `command.cwd` | string | No | At most 2,048 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Stable job handle. Fields: `jobId`. |
+| 400 | Invalid worker request or transfer metadata |
+| 402 | Payer admission refused |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | Lease not ready, conflicting job, destination exists or source changed |
+| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### Read a page of GPU job logs by byte offset or request status with limit zero
+
+`POST /v1/sandboxes/{id}/gpu/leases/{leaseId}/jobs/read`
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `leaseId` | path | Yes | string | GPU lease ID |
+
+Request body (`application/json`):
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `jobId` | string | Yes |  |
+| `offset` | integer | Yes |  |
+| `limit` | integer | No | 0 to 65,536. |
+
+| Status | Meaning |
+|---|---|
+| 200 | Job log page and exit state. Fields: `jobId`, `output`, `nextOffset`, `done`, `exitCode`, `timedOut`. |
+| 400 | Invalid worker request or transfer metadata |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 404 | Sandbox or lease not found |
+| 409 | Lease not ready, conflicting job, destination exists or source changed |
+| 429 | The paying account's balance is below the admission floor (QUOTA_EXCEEDED) |
+| 500 | GPU lease operation failed |
+| 502 | The upstream gateway failed |
+| 503 | No GPU provider is configured (GPU_PROVIDER_NOT_CONFIGURED lists each provider and its state), the provider failed (GPU_PROVIDER_ERROR), the provider or lease store is unavailable, or the sandbox controller did not answer; retry after Retry-After |
+
+### List GPU providers
+
+`GET /v1/sandboxes/{id}/gpu/providers`
+
+Needs read access to the sandbox. Checks each provider's credential with a fresh read-only call. Send a GPU class ID or unique catalog alias in acceleratorKind to get the quoted class and hourly price. If a configured provider gives no quote, estimateErrorCode distinguishes confirmed lack of stock (no_stock) from an unverified quote (indeterminate).
+
+| Parameter | In | Required | Type | Description |
+|---|---|---|---|---|
+| `id` | path | Yes | string | Sandbox ID |
+| `acceleratorKind` | query | No | string | At most 128 characters. |
+| `acceleratorCount` | query | No | number |  |
+| `acceleratorVramGb` | query | No | number |  |
+| `diskGb` | query | No | number |  |
+| `volumeGb` | query | No | string or number |  |
+| `region` | query | No | string | At most 128 characters. |
+
+| Status | Meaning |
+|---|---|
+| 200 | GPU provider health. Fields: `providers`, `statuses`. |
+| 400 | Invalid query, unknown GPU class, unsupported device count or memory (INVALID_REQUEST), or the sandbox's driver cannot be routed |
+| 403 | The credential or team role cannot use this sandbox (SANDBOX_KEY_RESOURCE_FORBIDDEN, INSUFFICIENT_ROLE, SANDBOX_ACCESS_DENIED, DRIVER_NOT_ALLOWED) |
+| 503 | Provider discovery failed or no provider could verify pricing or availability (GPU_PROVIDER_UNAVAILABLE), or the sandbox controller did not answer; retry after Retry-After |
+
+{/* /generated:rest */}
+
+## Next steps
+
+- [Sandbox routes](/sandbox/api-reference/sandboxes): create the sandbox a lease belongs to.

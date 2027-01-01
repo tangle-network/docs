@@ -80,9 +80,6 @@ Your agent can start the Codex, Cursor, Grok and Amp sign-ins for you and hand y
 answered. "Sign-in page opened" means the link or code appeared and we stopped there.
 "Request reached" means the provider answered a made-up key with its own refusal.
 
-NanoClaw needs Docker. A sandbox created with `--runtime firecracker` can run it: `docker info` starts
-Docker there. We have not tried NanoClaw itself.
-
 ### Claude Code
 
 **You run this**, on your own computer. It opens your browser to approve, then prints a token:
@@ -123,7 +120,8 @@ If you are signed in to Codex on your computer, you can copy that login into the
 {/* sandbox-proof: skip Requires a local Codex login */}
 
 ```bash
-tangle ssh agent-1 -- 'umask 077; mkdir -p ~/.codex; cat > ~/.codex/auth.json' < ~/.codex/auth.json
+tangle ssh agent-1 -- \
+  'umask 077; mkdir -p ~/.codex; cat > ~/.codex/auth.json' < ~/.codex/auth.json
 ```
 
 Your computer and the sandbox then share one login, and Codex on either one may be signed out later.
@@ -143,7 +141,8 @@ read -rs OPENAI_API_KEY && export OPENAI_API_KEY
 {/* sandbox-proof: skip Requires the key from the preceding step */}
 
 ```bash
-exo vault secret create global openai --token-env OPENAI_API_KEY --allow-origin https://api.openai.com
+exo vault secret create global openai \
+  --token-env OPENAI_API_KEY --allow-origin https://api.openai.com
 cat > agent.md <<'EOF'
 ---
 harness: basic
@@ -158,15 +157,108 @@ exo run agent.md --sandbox local-process --prompt "your task"
 
 Change `name` to any model your key can use.
 
+### Factory Droid
+
+By default, Droid copies your sessions to Factory's web app, where you can read the conversations in a browser.
+To turn that off, add `"cloudSessionSync": false` to `~/.factory/settings.json` in the sandbox, or switch it off in Droid's `/settings`.
+If your organization has set **Session Contents Sync** at Factory, its choice applies. [Droid settings](https://docs.factory.com/droid-cli/settings#cloud-session-sync)
+
+### GitHub Copilot
+
+You need a GitHub account with Copilot. In the sandbox's terminal, `copilot login --device-code` shows a code
+to enter on GitHub. Then start `copilot`.
+
+GitHub says that, by default, Copilot CLI uploads a session's conversation history to your GitHub account.
+[Session data](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/session-data#session-syncing)
+You can choose:
+
+- **For every session:** set `remoteExport` to `true` or `false` in `~/.copilot/settings.json` in the sandbox. [Copilot settings](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
+- **For one session:** start it with `copilot --sync-session=on` or `copilot --sync-session=off`. [Copilot commands](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
+
+With `remoteSessions` set to `true`, Copilot uploads the history whatever `remoteExport` says.
+Turning the upload off does not delete what is already on GitHub.
+
+Copilot also sends usage reports to GitHub. `copilot --disable-client-telemetry` turns off the ones the CLI sends. [Copilot commands](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
+A sandbox on the [default network rule](/sandbox/egress) blocks them. One created with `--bare`, as on this page, does not.
+
+### Gemini CLI
+
+Start `gemini` and choose **Sign in with Google**.
+Google asks company accounts to name a Google Cloud project first: `export GOOGLE_CLOUD_PROJECT=<project-id>`. [Gemini CLI authentication](https://geminicli.com/docs/get-started/authentication/)
+
+That sign-in works only with a Gemini Code Assist Standard or Enterprise subscription you already have, and Google is ending those:
+
+| When | What Google ends |
+|---|---|
+| June 18, 2026 | Gemini CLI for individuals and for Google AI Pro and Ultra. These accounts [can no longer sign in](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals). |
+| October 9, 2026 | New Standard and Enterprise subscriptions |
+| After January 31, 2027 | Renewing an annual subscription, and adding licenses to any subscription |
+| After December 31, 2027 | Renewing a monthly subscription |
+
+The last three dates are on Google's [shutdown schedule](https://developers.google.com/gemini-code-assist/docs/deprecations).
+
+Gemini CLI sends Google usage statistics, such as the tools and models it used. Google says they contain no prompts, answers or file contents.
+To turn them off, set `usageStatisticsEnabled` to `false` under `privacy` in `~/.gemini/settings.json`. [Usage statistics](https://geminicli.com/docs/reference/configuration/#usage-statistics)
+A sandbox on the [default network rule](/sandbox/egress) blocks them. One created with `--bare`, as on this page, does not.
+
+### Freepi
+
+[Freepi](https://freepi.ai) is a free coding agent made by a separate company. It shows ads in the terminal to pay for its models.
+Read what it does with your work before you sign in:
+
+- To choose the ads, Freepi sends excerpts of your messages to its ad partners.
+- Freepi stores your sessions, and may use them to train AI and sell them.
+- The free tier has no opt-out you can switch on yourself. Do not use it for confidential work.
+
+This is from Freepi's [privacy policy](https://freepi.ai/privacy) and [terms](https://freepi.ai/terms) of December 30, 2026, which also say what differs for purchased credits and where the law gives you a right to object.
+
+To use it, run `freepi` in the sandbox's terminal, read its terms, and use `/login` to sign in with your own Freepi account.
+It uses none of your Tangle credit for models. The sandbox's compute is billed as usual.
+
+### DeepSeek Harness
+
+This agent runs on a DeepSeek API key, not a plan. [Start it from code](/sandbox/cloud-agents-coding-plans#deepseeks-own-agent).
+
+DeepSeek Harness has a setting that adds the session's log to its requests to `deepseek.com`, and its own default is on.
+For a `dsh` you start in the sandbox's terminal, `~/.dsh/cordis.patch.yml` decides. With this in the file, no log is added:
+
+{/* sandbox-proof: skip A settings file, not a program */}
+
+```yaml
+- id: session-log-deepseek
+  config:
+    enabled: false
+```
+
+With `enabled: true`, DeepSeek gets the log. [Session log upload](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/session/session-log-deepseek#configuration)
+
 ### Use an API key instead of signing in
 
-**You run this** in the sandbox's terminal, then paste the key and press Enter. It stays out of your shell history and lasts for that terminal.
+**You run this** in the sandbox's terminal, then paste the key, press Enter and start your agent as in the table above: `cursor-agent`, `amp` or `droid`. The key stays out of your shell history and lasts for that terminal.
 
 | Agent | Command |
 |---|---|
 | Cursor | `read -rs CURSOR_API_KEY && export CURSOR_API_KEY` |
 | Amp, with the `sgamp_` access token from its settings | `read -rs AMP_API_KEY && export AMP_API_KEY` |
 | Factory Droid | `read -rs FACTORY_API_KEY && export FACTORY_API_KEY` |
+
+### Sign in from the dashboard
+
+Without the CLI: open the sandbox's **Terminal** in the [dashboard](https://sandbox.tangle.tools/dashboard), choose **Connect an account** (**Connect** on a phone) and pick your agent. It starts at its own sign-in in a new terminal, and the sandbox gets access to that provider's sign-in pages. The sign-in works in every terminal of that sandbox. The chat beside it keeps using the model you pick there.
+
+GitHub Copilot, Gemini CLI and [Freepi](#freepi) are on that list too.
+
+### Sign out
+
+Use the agent's own command in the sandbox's terminal:
+
+| Agent | Command |
+|---|---|
+| Claude Code | [`claude auth logout`](https://code.claude.com/docs/en/cli-reference). If you copied a token in, also run `rm ~/.claude-token`, then open a new terminal. |
+| Codex | [`codex logout`](https://learn.chatgpt.com/docs/auth.md) |
+| GitHub Copilot | [`/logout`](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference), typed inside Copilot |
+
+A copy of the sign-in somewhere else may still work. To end access everywhere, [revoke the sign-in at the provider](#keep-it-yours-and-remove-it).
 
 ## 3. Add more computers
 
@@ -203,7 +295,7 @@ Each sandbox you name it on receives a copy.
 - [Codex on your ChatGPT plan](/sandbox/cloud-agents-codex)
 - [GLM and MiniMax plans](/sandbox/cloud-agents-coding-plans). A Kimi plan is for the terminal only: use its row in the table.
 
-For Cursor, Amp or Factory Droid, put your key in a variable on your computer and pass its name.
+For Cursor or Amp, put your key in a variable on your computer and pass its name.
 The key goes to Tangle with the create request.
 
 {/* sandbox-proof: skip Requires a separately provisioned provider key */}
@@ -212,7 +304,7 @@ The key goes to Tangle with the create request.
 tangle sandbox create --name my-amp --backend amp --backend-api-key-env AMP_API_KEY
 ```
 
-Use `--backend cursor` with `CURSOR_API_KEY`, or `--backend factory-droids` with `FACTORY_API_KEY`.
+For Cursor, use `--backend cursor` with `CURSOR_API_KEY`. For Factory Droid, [enter the key in the sandbox's terminal](#use-an-api-key-instead-of-signing-in).
 
 ## Keep it yours, and remove it
 
@@ -228,8 +320,8 @@ When you are done:
 
 ```bash
 tangle sandbox delete agent-1 --force
-tangle snapshot list <sandbox-id> --include-platform
-tangle snapshot delete <sandbox-id> <snapshot-id>
+tangle snapshot list "$SANDBOX_ID" --include-platform
+tangle snapshot delete "$SANDBOX_ID" "$SNAPSHOT_ID"
 ```
 
 Run the last line once for each copy in the list. Then remove the token file from your computer, and the stored secret if you made one:

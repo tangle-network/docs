@@ -1,14 +1,61 @@
 ---
 title: Share sandboxes, secrets and templates with your team
-description: Create a team, invite people with a role, create sandboxes the whole team can use, and share secrets, templates and network rules, from TypeScript, Python, the CLI or the REST API.
+description: Create a team, invite people with a role, create sandboxes the whole team can use, and share secrets, templates and network rules, in the CLI or the dashboard. Manage its members from TypeScript or Python.
 ---
 
-import { Callout, Tabs } from "nextra/components";
+import { Tabs } from "nextra/components";
 
 # Share sandboxes, secrets and templates with your team
 
-A team lets several people use the same sandboxes, secrets and templates. Each member has a role that decides what they can do.
-Create a team, invite people, then create sandboxes in it; everyone on the team can see them.
+A team lets several people use the same sandboxes, secrets and templates. You create it, invite people by email, and start sandboxes in it. Everyone in the team sees them, and each person's role decides what they can do.
+
+## Before you start
+
+- **Access:** the [CLI](/sandbox/quickstart), signed in with `tangle auth login`. Inviting people and starting a sandbox for a team need a sign-in for now, not an API key. The [table below](#what-an-api-key-can-do) shows what a key can do. Each person you invite signs in with their own account.
+- **Cost:** a team costs nothing by itself. Its sandboxes are charged like any other. See [Pricing](/sandbox/cost).
+- **What stays:** the team, until its owner deletes it. An invitation sends an email.
+
+<span id="invite-people" />
+
+<span id="create-sandboxes-the-team-can-use" />
+
+## Create a team
+
+This creates a team, invites one person and puts a sandbox with one file into it. Use the address of somebody who expects it.
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+# The CLI would use these instead of your sign-in
+unset TANGLE_API_KEY TANGLE_API_KEY_FILE
+tangle auth login
+
+tangle team create Acme   # also makes it your active team
+tangle team invite bob@example.com --role member
+tangle sandbox create --name shared-box --max-spend-usd 0.25
+tangle exec shared-box -- sh -c 'echo "Ready for review" > notes.txt'
+```
+
+Creating it again makes a second team. An account can own 25.
+
+In the browser, open your [team page](https://sandbox.tangle.tools/dashboard/team), choose **Create team**, and then **Invite Member**. When you [create a sandbox](https://sandbox.tangle.tools/dashboard/new), choose the team under **Share with**.
+
+### Bob joins
+
+Bob opens the link in the email and signs in with the address you invited. An API key can't accept an invitation. If the email doesn't arrive, copy the link from your [team page](https://sandbox.tangle.tools/dashboard/team). It works for 7 days; `--ttl-hours` sets another time, up to 30 days.
+
+Then Bob signs in to his own CLI and reads the file:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle auth login
+tangle team switch Acme
+tangle sandbox list --team Acme
+tangle exec shared-box -- cat notes.txt
+```
+
+It prints `Ready for review`. When the team no longer needs the sandbox, an owner or admin deletes it with `tangle sandbox delete shared-box`.
 
 ## Roles
 
@@ -21,175 +68,150 @@ Create a team, invite people, then create sandboxes in it; everyone on the team 
 
 Each team has one owner. Invitations can grant `admin`, `member` or `viewer`.
 
-## Create a team
-
-<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Creates a persistent account team; use a separately approved test team */}
-
-```ts
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const team = await client.teams.create({ name: "Acme" });
-console.log(team.id, team.currentUserRole);
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Creates a persistent account team; use a separately approved test team */}
-
-```python
-import os
-
-from tangle_sandbox import CreateTeamOptions, Sandbox
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    team = client.teams.create(CreateTeamOptions(name="Acme"))
-    print(team.id, team.current_user_role)
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle team create Acme
-```
-
-`team create` also makes the new team your active team. Pass `--no-switch` to keep your current one.
-
-</Tabs.Tab>
-</Tabs>
-
-Request: `POST /v1/teams` with `{"name": "Acme"}`. `orgId` (`--org-id`, `org_id`) links the team to an organization.
-
-## Invite people
-
-Owners and admins invite by email with a role. The invitation carries a token; the person accepts it while signed in with the invited email.
-
-<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const invitation = await client.teams.invite(team.id, {
-  email: "bob@example.com",
-  role: "member",
-});
-
-// Bob, signed in with bob@example.com:
-await bobClient.teams.acceptInvitation(invitation.token);
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```python
-from tangle_sandbox import InviteTeamMemberOptions
-
-invitation = client.teams.invite(
-    team.id, InviteTeamMemberOptions(email="bob@example.com", role="member")
-)
-
-# Bob, signed in with bob@example.com:
-bob_client.teams.accept_invitation(invitation.token)
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle team invite bob@example.com --role member
-tangle team invitations
-
-# Bob, logged in as bob@example.com:
-tangle team accept <token>
-```
-
-`--ttl-hours` sets how long the invitation lasts. `team accept` switches Bob to the team unless he passes `--no-switch`.
-
-</Tabs.Tab>
-</Tabs>
-
-Accepting with a different email is refused with 403. To cancel an invitation, revoke it by id: `client.teams.revokeInvitation(id)`, `revoke_invitation(id)` or `tangle team revoke-invitation <id>`.
-
 ## Manage members
 
-| Task | TypeScript | Python | CLI |
+| Task | CLI | TypeScript | Python |
 | --- | --- | --- | --- |
-| List members | `teams.listMembers(teamId)` | `teams.list_members(team_id)` | `tangle team members` |
-| Change a role | `teams.updateMember(teamId, memberId, { role })` | `teams.update_member(team_id, member_id, role=...)` | `tangle team update-member <member-id> --role viewer` |
-| Remove a member | `teams.removeMember(teamId, memberId)` | `teams.remove_member(team_id, member_id)` | `tangle team remove-member <member-id>` |
-| Leave a team | `teams.leave(teamId)` | `teams.leave(team_id)` | `tangle team leave --force` |
-| Hand over ownership | `teams.transferOwnership(teamId, newOwnerCustomerId)` | `client.fetch("POST", f"/v1/teams/{team_id}/transfer", json={"newOwnerCustomerId": ...})` | `tangle team transfer <customer-id> --force` |
-| Rename | `teams.update(teamId, { name })` | `teams.update(team_id, name=...)` | |
-| Delete the team | `teams.delete(teamId)` | `teams.delete(team_id)` | |
+| List members | `tangle team members` | `teams.listMembers(teamId)` | `teams.list_members(team_id)` |
+| Change a role | `tangle team update-member <member-id> --role viewer` | `teams.updateMember(teamId, memberId, { role })` | `teams.update_member(team_id, member_id, role=...)` |
+| Remove a member | `tangle team remove-member <member-id>` | `teams.removeMember(teamId, memberId)` | `teams.remove_member(team_id, member_id)` |
+| Leave a team | `tangle team leave --force` | `teams.leave(teamId)` | `teams.leave(team_id)` |
+| Rename |  | `teams.update(teamId, { name })` | `teams.update(team_id, name=...)` |
+| Delete the team |  | `teams.delete(teamId)` | `teams.delete(team_id)` |
+| List or cancel invitations | `tangle team invitations`, `tangle team revoke-invitation <id>` |  |  |
+| Hand over ownership | `tangle team transfer <customer-id> --force` |  |  |
 
 Only the owner can transfer ownership or delete the team. After a transfer the old owner becomes an admin.
 `team leave` and `team transfer` ask for confirmation; in a script, pass `--force` (`team leave` also accepts `--json`).
 
-## Create sandboxes the team can use
+### Keep roles in step with a list
 
-<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+If you keep the list of your people in a file, a script can set their roles from it. This one shows who has another role than your list says, who isn't on the list, and who still needs an invitation. It changes nothing until you add `--apply`, and it never removes anybody.
+
+Put the list in `people.json`, without the owner:
+
+{/* sandbox-proof: skip Input file for the program below */}
+
+```json filename="people.json"
+{
+  "bob@example.com": "member",
+  "carol@example.com": "viewer"
+}
+```
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+Save as `roles.mts` and run `npx tsx roles.mts Acme`. Add `--apply` to change the roles.
 
-```ts
-const box = await client.create({ name: "shared-box", teamId: team.id });
+{/* sandbox-proof: skip Changes a persistent account team; use a separately approved test team */}
 
-const shared = await client.list({ scope: `team:${team.id}` });
-console.log(shared.map((s) => s.name));
+```ts filename="roles.mts"
+import { readFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+type Role = "admin" | "member" | "viewer";
+
+const teamName = process.argv[2];
+const apply = process.argv.includes("--apply");
+const people: Record<string, Role> = JSON.parse(await readFile("people.json", "utf8"));
+const wanted = new Map(
+  Object.entries(people).map(([email, role]) => [email.toLowerCase(), role]),
+);
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const team = (await client.teams.list()).find((t) => t.name === teamName);
+if (!team) throw new Error(`You are in no team named ${teamName}.`);
+
+for (const member of await client.teams.listMembers(team.id)) {
+  if (member.status !== "active") continue;
+  const email = member.customerEmail.toLowerCase();
+  const role = wanted.get(email);
+  wanted.delete(email);
+  if (member.role === "owner" || member.role === role) continue;
+  if (!role) {
+    console.log(email, "is not on the list");
+    continue;
+  }
+  if (apply) await client.teams.updateMember(team.id, member.id, { role });
+  console.log(email, member.role, "->", role, apply ? "" : "(not changed yet)");
+}
+for (const [email, role] of wanted) {
+  console.log(`tangle team invite ${email} --role ${role}`);
+}
 ```
 
 </Tabs.Tab>
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+Save as `roles.py` and run `python3 roles.py Acme`. Add `--apply` to change the roles.
 
-```python
-from tangle_sandbox import CreateSandboxOptions
+{/* sandbox-proof: skip Changes a persistent account team; use a separately approved test team */}
 
-box = client.create(CreateSandboxOptions(name="shared-box", team_id=team.id))
+```python filename="roles.py"
+import json
+import sys
 
-# client.list(ListSandboxOptions(scope=f"team:{team.id}")) lists the same sandboxes.
-shared = client.fetch("GET", "/v1/sandboxes", params={"scope": f"team:{team.id}"})
-print([s["name"] for s in shared.json()["sandboxes"]])
-```
+from tangle_sandbox import Sandbox
 
-</Tabs.Tab>
-<Tabs.Tab>
+team_name = sys.argv[1]
+apply = "--apply" in sys.argv
+with open("people.json") as file:
+    wanted = {email.lower(): role for email, role in json.load(file).items()}
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    team = next((t for t in client.teams.list() if t.name == team_name), None)
+    if team is None:
+        raise SystemExit(f"You are in no team named {team_name}.")
 
-```bash
-tangle team switch Acme
-tangle sandbox create --name shared-box
-tangle sandbox list --team Acme
+    for member in client.teams.list_members(team.id):
+        if member.status != "active":
+            continue
+        email = member.customer_email.lower()
+        role = wanted.pop(email, None)
+        if member.role in ("owner", role):
+            continue
+        if role is None:
+            print(email, "is not on the list")
+            continue
+        if apply:
+            client.teams.update_member(team.id, member.id, role=role)
+        print(email, member.role, "->", role, "" if apply else "(not changed yet)")
+
+for email, role in wanted.items():
+    print(f"tangle team invite {email} --role {role}")
 ```
 
 </Tabs.Tab>
 </Tabs>
 
-A create with a team id checks that you are the team's owner, an admin or a member before it starts the sandbox; a viewer cannot create one. Without a team id, the sandbox is personal.
+It prints something like:
 
-The CLI keeps an active team per profile:
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+bob@example.com admin -> member (not changed yet)
+dave@example.com is not on the list
+tangle team invite carol@example.com --role viewer
+```
+
+Run the last line yourself, signed in. Somebody who already has an open invitation is shown again until they join.
+
+## What an API key can do
+
+Use a key you [made yourself](https://id.tangle.tools/app/keys). With it you can:
+
+- create, list, rename, delete or leave a team
+- list members, change a role or remove a member
+- [share one folder](#share-one-folder-with-one-person) of your own sandbox
+
+For everything else on this page, sign in with `tangle auth login` or use the dashboard. If a call with a key answers `403`, or `404` for a team's sandbox, sign in and try again.
+
+## Team or personal
+
+A sandbox belongs to a team when you create it with a team ID. Without one it is personal, and only you see it. Owners, admins and members can create team sandboxes; a viewer can't.
+
+The CLI remembers an active team:
 
 | Command | Effect |
 | --- | --- |
@@ -201,7 +223,7 @@ The CLI keeps an active team per profile:
 
 ### List sandboxes by scope
 
-`GET /v1/sandboxes` takes a `scope`:
+`GET /v1/sandboxes` takes a `scope`. A team's sandboxes are in the list only when you are signed in:
 
 | `scope` | Lists |
 | --- | --- |
@@ -210,24 +232,155 @@ The CLI keeps an active team per profile:
 | `team:<id>` | Sandboxes in one team |
 | `all` | Personal and team sandboxes together |
 
-TypeScript passes it as `client.list({ scope })`; the CLI as `sandbox list --team <team>`, `--personal` or `--all-scopes`; Python as `client.list(ListSandboxOptions(scope="team"))`, with `ListSandboxOptions` from `tangle_sandbox`.
+With the CLI it is `tangle sandbox list --team <team>`, `--personal` or `--all-scopes`.
 
-## Share secrets
+## Share one folder with one person
 
-Team secrets are available to every team sandbox. Owners and admins set, reveal and delete them; every member can list their names.
+You can give somebody access to one folder of your sandbox without a team. They can read it, or also write to it. They can't run commands, open a terminal or give access to others.
 
-<Tabs items={["TypeScript", "CLI", "REST"]} storageKey="sandbox-lang-rest">
+The person who gets access needs a Tangle account and key of their own. Here that is Bob.
+
+**1. Bob looks up his id** with his key, and sends it to you:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: skip Needs two accounts */}
 
-```ts
-await client.teams.upsertSecret(team.id, "NPM_TOKEN", process.env.NPM_TOKEN!);
-const names = (await client.teams.listSecrets(team.id)).map((s) => s.name);
+```ts filename="whoami.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads Bob's TANGLE_API_KEY
+const { workspacePrincipal } = await client.getIdentity();
+console.log(workspacePrincipal); // something like { kind: "user", id: "…" }
 ```
 
 </Tabs.Tab>
 <Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```python filename="whoami.py"
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads Bob's TANGLE_API_KEY
+    print(client.workspace_principal())
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```bash
+tangle sandbox workspace whoami   # prints "user" and the id
+```
+
+</Tabs.Tab>
+</Tabs>
+
+**2. You create a sandbox with a folder**, put a file in it and let Bob read it. Put Bob's id in `BOB_ID`:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```ts filename="share.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads your TANGLE_API_KEY
+const box = await client.create({ agent: false, workspace: { name: "notes" }, maxSpendUsd: 0.25 });
+const folder = box.workspaces.named("notes");
+await folder.writeFile("notes.txt", "Ready for review");
+await folder.grant({ kind: "user", id: process.env.BOB_ID! }, "read"); // or "write"
+console.log(box.id);
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```python filename="share.py"
+import os
+
+from tangle_sandbox import Sandbox, WorkspacePrincipal
+
+with Sandbox() as client:  # reads your TANGLE_API_KEY
+    box = client.create(agent=False, workspace={"name": "notes"}, max_spend_usd=0.25)
+    folder = box.workspaces.named("notes")
+    folder.write_file("notes.txt", "Ready for review")
+    folder.grant(WorkspacePrincipal("user", os.environ["BOB_ID"]), "read")  # or "write"
+    print(box.id)
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```bash
+SANDBOX_ID=$(tangle sandbox create --workspace notes --max-spend-usd 0.25 --json | jq -r .id)
+echo "Ready for review" > notes.txt
+
+tangle sandbox workspace write "$SANDBOX_ID" notes notes.txt ./notes.txt
+tangle sandbox workspace grant "$SANDBOX_ID" notes user "$BOB_ID" read   # or write
+echo "$SANDBOX_ID"
+```
+
+</Tabs.Tab>
+</Tabs>
+
+**3. Bob reads the file** with his own key and the sandbox id you sent him:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```ts filename="read.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads Bob's TANGLE_API_KEY
+const folder = client.workspaces(process.env.SANDBOX_ID!).named("notes");
+console.log(new TextDecoder().decode(await folder.readFile("notes.txt"))); // Ready for review
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```python filename="read.py"
+import os
+
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads Bob's TANGLE_API_KEY
+    folder = client.workspaces(os.environ["SANDBOX_ID"]).named("notes")
+    print(folder.read_file("notes.txt").decode())  # Ready for review
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```bash
+tangle sandbox workspace read "$SANDBOX_ID" notes notes.txt   # Ready for review
+```
+
+</Tabs.Tab>
+</Tabs>
+
+To end the access, call `folder.revoke({ kind: "user", id })`, in Python `folder.revoke(WorkspacePrincipal("user", id))`, or run `tangle sandbox workspace revoke "$SANDBOX_ID" notes user "$BOB_ID"`. `folder.grants()` and `tangle sandbox workspace grants` list who has access. For a team or an agent, write `team` or `agent` instead of `user`, with its id.
+
+A new sandbox made from a snapshot of this one starts without the grants. The sandbox stops at its $0.25 limit; delete it when you no longer need it.
+
+## Share secrets
+
+Team secrets are available to every team sandbox. Owners and admins set, reveal and delete them; every member can list their names.
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
@@ -237,89 +390,35 @@ tangle team secret list
 tangle team secret delete NPM_TOKEN --force
 ```
 
-</Tabs.Tab>
-<Tabs.Tab>
+In the browser, use **Add secret** on your [team page](https://sandbox.tangle.tools/dashboard/team).
 
-{/* sandbox-proof: skip Example terminal output or API field reference */}
-
-```text
-GET    /v1/teams/{id}/secrets
-PUT    /v1/teams/{id}/secrets/{name}         {"value": "..."}
-POST   /v1/teams/{id}/secrets/{name}/reveal
-DELETE /v1/teams/{id}/secrets/{name}
-```
-
-</Tabs.Tab>
-</Tabs>
-
-Every reveal is written to the audit log. The Python SDK has no team secret methods; use `client.fetch` with the routes above. [Secrets](/sandbox/secrets) explains how secrets reach a sandbox.
+Every reveal is written to the audit log. [Secrets](/sandbox/secrets) explains how secrets reach a sandbox.
 
 ## Share templates
 
-A team template is a snapshot the whole team can start sandboxes from. Owners and admins create and delete them; every member can list and use them.
+Set up one sandbox, save it, and everyone in the team can start from it. Owners and admins create and delete team templates; every member can use them. [Share a template with your team](/sandbox/templates-gallery#share-a-template-with-your-team) shows how.
 
-<Tabs items={["TypeScript", "CLI", "REST"]} storageKey="sandbox-lang-rest">
-<Tabs.Tab>
+## Set network rules for the team
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+A team can set a default network policy for its sandboxes. Owners and admins set and clear it on the [team page](https://sandbox.tangle.tools/dashboard/team), under **Egress Policy**. Without one, team sandboxes get the platform's default.
 
-```ts
-const template = await client.teams.createTemplate(team.id, {
-  name: "node-base",
-  snapshotId: snapshot.snapshotId,
-});
-const templates = await client.teams.listTemplates(team.id);
-```
+A sandbox's own policy reports where it came from: `sandbox`, `team` or `platform`. See [Network access](/sandbox/egress).
 
-</Tabs.Tab>
-<Tabs.Tab>
+## Choose the team's runtime
+
+Owners and admins can set whether the team's sandboxes run on Docker or Firecracker when a create doesn't say. [How sandboxes work](/sandbox/concepts) explains the difference:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle team templates create node-base <snapshot-id> --description "Node 22 with deps"
-tangle team templates list
-tangle team templates delete <template-id> --force
+tangle sandbox defaults --team Acme --runtime firecracker
+tangle sandbox defaults --team Acme                        # shows it
 ```
 
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Example terminal output or API field reference */}
-
-```text
-GET    /v1/teams/{id}/templates
-POST   /v1/teams/{id}/templates
-DELETE /v1/teams/{id}/templates/{templateId}
-```
-
-</Tabs.Tab>
-</Tabs>
-
-[Templates and images](/sandbox/templates-gallery) covers publishing templates.
-
-## Set network rules for the team
-
-A team can set a default network policy for its sandboxes. Owners and admins set and clear it; this is REST only.
-
-{/* sandbox-proof: skip Example terminal output or API field reference */}
-
-```text
-GET    /v1/teams/{id}/egress
-PUT    /v1/teams/{id}/egress     {"mode": "strict", "allowDomains": ["registry.npmjs.org"]}
-DELETE /v1/teams/{id}/egress
-```
-
-`GET` returns `{"policy": null}` when the team has no policy. After `DELETE`, team sandboxes fall back to the platform default.
-A sandbox's own policy reports where it came from: `sandbox`, `team` or `platform`. See [Network access](/sandbox/egress).
-
-## Python and the team API
-
-The Python SDK covers creating, reading, updating and deleting teams, members and invitations.
-For team secrets, team templates, team network rules and ownership transfer, call the REST routes on this page with `client.fetch(method, path, json=..., params=...)`, which returns the raw response without raising.
+`--runtime platform` clears it.
 
 ## Next
 
 - [Secrets](/sandbox/secrets)
 - [Account, key, secret, team and template commands](/sandbox/cli/account)
-- [Sandbox and AsyncSandbox](/sandbox/sdk-python/client#clientteams)
+- [Teams in the TypeScript SDK](/sandbox/sdk-typescript/resources#teams-clientteams) and [in the Python SDK](/sandbox/sdk-python/client#clientteams)

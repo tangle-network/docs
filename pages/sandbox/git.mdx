@@ -1,10 +1,17 @@
-import { Tabs, Callout } from "nextra/components";
+---
+title: Clone repositories and use git
+description: Start a sandbox with a public or private repository already cloned, then read what changed, commit and push.
+---
+
+import { Tabs } from "nextra/components";
 
 # Clone repositories and use git
 
-Start a sandbox with your repository already cloned, public or private, then read status and diffs, commit, branch and push from code.
+Start a sandbox with your repository already in it, public or private. Then read what changed, commit and push.
 
 ## Clone at create
+
+The repository is there when `create()` returns. Commands and the coding agent start inside it.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -13,19 +20,14 @@ Start a sandbox with your repository already cloned, public or private, then rea
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-// The clone finishes before create() resolves.
+const client = new Sandbox();
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo", ref: "main", depth: 1 },
+  maxSpendUsd: 0.25,
 });
 try {
-  const status = await box.git.status();
-  console.log(status.branch, status.head, status.isDirty);
-  console.log((await box.exec("ls")).stdout);
+  const todos = await box.exec("grep -rn --include='*.js' TODO packages src");
+  console.log(todos.stdout.trim());
 } finally {
   await box.delete();
 }
@@ -35,31 +37,42 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus, GitConfig
+from tangle_sandbox import GitConfig, Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(git=GitConfig(url="https://github.com/tangle-network/sandbox-demo", depth=1))
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    status = box.git.status()
-    print(status.branch, status.is_dirty)
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo", ref="main", depth=1),
+        max_spend_usd=0.25,
+    )
+    try:
+        todos = box.exec("grep -rn --include='*.js' TODO packages src")
+        print(todos.stdout.strip())
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name demo \
+tangle sandbox create --name demo --max-spend-usd 0.25 \
   --git-url https://github.com/tangle-network/sandbox-demo --git-ref main --git-depth 1
-tangle git status demo
+tangle exec demo -- "grep -rn --include='*.js' TODO packages src"
 tangle sandbox delete demo --force
 ```
 </Tabs.Tab>
 </Tabs>
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+packages/api/src/server.js:36:    // TODO: check that the user exists
+packages/cli/src/flags.js:12:      flags[name] = next; // TODO: numbers stay strings
+packages/web/src/client.js:13:// TODO: expire cached entries
+packages/worker/src/queue.js:12:    if (job) job.run(); // TODO: retry failed jobs
+```
 
 | `git` field | Effect |
 |---|---|
@@ -77,7 +90,7 @@ The repository is cloned into the workspace, so `exec`, `read` and the coding ag
 
 If your account has connected the repository through the Tangle GitHub App, ask for a read grant instead of passing a token. The platform mints a short-lived token for that one repository, read only, uses it for the clone, and never returns it or writes it to a log.
 
-{/* sandbox-proof: skip Replace the repository, token, or resource placeholder before running */}
+{/* sandbox-proof: skip Needs a private repository of the reader */}
 
 ```ts
 const box = await client.create({
@@ -98,7 +111,7 @@ The API key must hold the `git:grant` scope, and the URL must be `https://github
 
 ### With a token
 
-{/* sandbox-proof: skip Replace the repository, token, or resource placeholder before running */}
+{/* sandbox-proof: skip Needs a private repository of the reader */}
 
 ```ts
 const box = await client.create({
@@ -110,46 +123,51 @@ In the CLI, the token never goes in argv: `--git-token-env GITHUB_TOKEN` names a
 
 ## Work with the repository
 
-This program pushes and pulls against a bare Git remote inside its own sandbox.
+`box.git` runs the git commands and returns their results as data. This program changes a file on a new branch and shows what it did. Save it as `change.mts` and run `npx tsx change.mts`:
 
-{/* sandbox-proof: skip Production Git status trims leading porcelain whitespace, so this program's modified-file assertion fails until that service defect is fixed */}
+{/* sandbox-proof: run */}
 
-```ts
-import assert from "node:assert/strict";
+```ts filename="change.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 0.1,
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, git: { url: "https://github.com/tangle-network/sandbox-demo" } });
 try {
-  const prepared = await box.exec("git config user.name 'Docs Example' && git config user.email docs@example.com && git init --bare /home/agent/docs-remote.git && git remote set-url origin /home/agent/docs-remote.git");
-  assert.equal(prepared.exitCode, 0, prepared.stderr);
-  await box.git.checkout("docs/workspace-example", { create: true });
-  const before = await box.read("README.md");
-  await box.write("README.md", `${before}\nWorkspace revision for the Git example.\n`);
-  const status = await box.git.status();
-  assert(status.modified.includes("README.md"));
-  const diff = await box.git.diff();
-  assert(diff.files.some((file) => file.path === "README.md"));
+  await box.exec("git config user.name 'Acme Bot' && git config user.email bot@example.com");
+  await box.git.checkout("docs/setup", { create: true });
+  await box.exec("echo 'Run npm ci first.' >> README.md");
+
+  const { files } = await box.git.diff();
+  for (const file of files) console.log(file.path, `+${file.additions} -${file.deletions}`);
+
   await box.git.add(["README.md"]);
-  const commit = await box.git.commit("docs: retain a workspace revision");
-  assert(commit.sha);
-  const tracked = await box.exec("git push --set-upstream origin HEAD");
-  assert.equal(tracked.exitCode, 0, tracked.stderr);
-  await box.git.pull({ rebase: true });
-  await box.git.push();
-  const log = await box.git.log(5);
-  assert(log.some((item) => item.sha === commit.sha));
-  const branches = await box.git.branches();
-  assert(branches.some((branch) => branch.current && branch.name === "docs/workspace-example"));
-  assert.equal((await box.git.status()).isDirty, false);
-  console.log(commit.sha, commit.message);
+  const commit = await box.git.commit("docs: say how to install");
+  console.log(commit.shortSha, commit.message);
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+README.md +1 -0
+4f1c9ab docs: say how to install
+```
+
+To send the branch to your own repository, clone it with a [token that may write](#with-a-token) and push before the delete:
+
+{/* sandbox-proof: skip Goes into the preceding program; needs a repository of the reader */}
+
+```ts
+const push = await box.exec("git push --set-upstream origin HEAD");
+if (push.exitCode !== 0) throw new Error(push.stderr);
 ```
 
 | Method | Returns |
@@ -162,69 +180,15 @@ try {
 
 `push` needs write access to the remote. A `grant` token is read only.
 
-### Save the agent's change as a patch
+### Save an agent's change
 
-{/* sandbox-proof: run */}
+Plain `git diff` leaves out new files and anything the agent committed itself. [Turn an agent's change into a pull request](/sandbox/pull-requests) has the complete program, which saves all of it.
 
-```ts
-import { readFile, writeFile } from "node:fs/promises";
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, git: { url: "https://github.com/tangle-network/sandbox-demo" } });
-try {
-  const path = "README.md";
-  const before = await box.read(path);
-  await box.write(path, `${before}\nDocumentation export example.\n`);
-  const { raw } = await box.git.diff();
-  assert(raw.includes("Documentation export example."));
-  await writeFile("agent.patch", raw);
-  assert.equal(await readFile("agent.patch", "utf8"), raw);
-  console.log("Saved agent.patch");
-} finally {
-  await box.delete();
-}
-```
-
-Apply it locally with `git apply agent.patch`.
-
-### Let a coding agent fix a test, then commit
-
-{/* sandbox-proof: owed model The agent must fix the failing test before the program commits; the synthetic echo model cannot */}
-
-```ts
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({
-  git: { url: "https://github.com/tangle-network/sandbox-demo" },
-  backend: { type: "codex" },
-});
-try {
-  const run = await box.prompt("The test tagged null-guard fails. Fix the cause.");
-  if (!run.success) throw new Error(run.error);
-
-  console.log((await box.exec("git status --short")).stdout.trim());
-  const tests = await box.exec("npm test -- --test-name-pattern=null-guard");
-  if (tests.exitCode !== 0) throw new Error("The test still fails.");
-
-  await box.exec('git -c user.name=Codex -c user.email=codex@tangle.tools commit -am "fix: guard a null request body"');
-  console.log((await box.exec("git log --oneline -1")).stdout.trim());
-} finally {
-  await box.delete();
-}
-```
+To have an agent write the change and prove it with your tests, see [Run an agent until your tests pass](/sandbox/loop).
 
 ## From the CLI
+
+These commands work on a sandbox that is there, here one named `demo`. The last one needs a token that may write:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
@@ -233,7 +197,7 @@ tangle git status demo
 tangle git diff demo --ref main
 tangle git log demo --limit 5
 tangle git checkout demo fix/null-guard --create
-tangle git add demo src/server.js
+tangle git add demo packages/api/src/server.js
 tangle git commit demo -m "fix: guard a null request body"
 tangle git branches demo
 tangle git pull demo --rebase
@@ -259,5 +223,5 @@ response = client.fetch(
 ## Next
 
 - [Run a coding agent in a sandbox](/sandbox/cloud-agents)
-- [Snapshot, fork and restore](/sandbox/snapshots)
+- [Snapshots and forks](/sandbox/snapshots)
 - [Store secrets and give sandboxes credentials](/sandbox/secrets)

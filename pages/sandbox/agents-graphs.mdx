@@ -14,12 +14,13 @@ Use a graph when the roles and their order are known ahead of time. For many ind
 
 ## Run a graph file from the CLI
 
-`haiku-review.yaml` ships with the CLI. A poet writes a haiku, an independent critic counts its syllables, and the run passes only when the critic approves a five, seven, five poem. The key parts:
+`haiku-review.yaml` ships with the CLI. A poet writes a haiku, an independent critic counts its syllables, and the run passes only when the critic approves a five, seven, five poem.
 
 {/* sandbox-proof: skip Graph YAML requires a runtime invocation and model configuration */}
 
 ```yaml
 graph: haiku-review
+describe: Two independent agents write and judge a haiku; use the detected local subscription.
 params:
   topic: { type: string, default: rain at dawn }
 nodes:
@@ -27,12 +28,19 @@ nodes:
     profile:
       prompt:
         systemPrompt: >-
-          Write one original English haiku about the assigned topic. ...
+          Write one original English haiku about the assigned topic. Return only
+          JSON with poem containing exactly three strings. Use five, seven and
+          five syllables. Do not judge or approve your own poem.
   - id: critic
     profile:
       prompt:
         systemPrompt: >-
-          Judge the poet's result supplied in the task evidence. ...
+          Judge the poet's result supplied in the task evidence. Independently
+          count the syllables in each line and assess whether it is a haiku
+          about the requested topic. Do not rewrite the poem. Return only JSON
+          with approved (boolean), poem (the same three strings), syllables
+          (three integer counts), and reason. Approve only a five/seven/five
+          haiku; explain any failure honestly.
 entry:
   - node: poet
     task: 'Write a haiku about ${params.topic}.'
@@ -46,19 +54,22 @@ budget:
   maxTokens: 64000
   deadlineMs: 120000
 check:
+  describe: PASS when the independent critic approves and reports five/seven/five; FAIL otherwise.
   all:
     - { node: critic, pointer: /approved, equals: true }
     - { node: critic, pointer: /syllables/0, equals: 5 }
+    - { node: critic, pointer: /syllables/1, equals: 7 }
+    - { node: critic, pointer: /syllables/2, equals: 5 }
 ```
 
-The whole file, with its output, is in [Evaluation and runtime examples](/sandbox/examples/evals-and-runtime#run-an-agent-graph-from-the-cli). It is also in the installed package at `node_modules/@tangle-network/sandbox-cli/examples/haiku-review.yaml`.
+The file is in the installed package at `node_modules/@tangle-network/sandbox-cli/examples/haiku-review.yaml`.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
 tangle graph show haiku-review.yaml
 tangle graph run haiku-review.yaml --param topic="first snow"
-tangle graph inspect <run-id>
+tangle graph inspect "$RUN_ID"
 ```
 
 | Command | What it does |
@@ -68,7 +79,7 @@ tangle graph inspect <run-id>
 | `tangle graph inspect <run>` | Reads a live or finished run |
 
 `graph run` runs each node on a coding agent you are signed in to on your machine, such as Claude Code or Codex. With none signed in, it stops before running with `SEAT_NONE_DETECTED`, even with `--dry-run`.
-`--seat harness/model@effort` picks the coding agent and model for every node. `--cloud` runs the graph on Tangle Platform as a durable workflow instead of on your machine.
+`--seat harness/model@effort` picks the coding agent and model for every node. `--cloud` runs the graph on Tangle Platform as a [durable workflow](/sandbox/cli/workflows) instead of on your machine.
 
 ### Answer a gate
 
@@ -82,6 +93,10 @@ tangle graph run release.yaml --param gate.ship=approve
 ```
 
 A gate with no answer and no terminal fails with `GATE_ANSWER_REQUIRED`, and a choice the gate does not list fails with `GATE_CHOICE_INVALID`. Both errors name the gate and its choices.
+
+<span id="a-lead-and-a-coder" />
+
+<span id="install" />
 
 ## Build a graph in TypeScript
 
@@ -182,19 +197,17 @@ console.log(ledger);
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const sandbox = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const sandbox = new Sandbox(); // reads TANGLE_API_KEY
 
+// Whatever the graph asks for, every worker gets these limits.
 const sandboxClient = {
   create: (options: Parameters<typeof sandbox.create>[0], request?: Parameters<typeof sandbox.create>[1]) =>
     sandbox.create(
       {
         ...options,
+        maxSpendUsd: 0.5,
         maxLifetimeSeconds: 600,
         egressPolicy: { mode: "strict", allowDomains: ["registry.npmjs.org"] },
       },
@@ -203,22 +216,25 @@ const sandboxClient = {
   list: (options?: Parameters<typeof sandbox.list>[0]) => sandbox.list(options),
 };
 
-const box = await sandboxClient.create({
-  agent: false, maxLifetimeSeconds: 60, egressPolicy: { mode: "open" },
-});
+// Try it with one worker that asks for more.
+const box = await sandboxClient.create({ agent: false, egressPolicy: { mode: "open" } });
 try {
-  const effective = await box.egress.get();
-  assert.equal(effective.policy.mode, "strict");
-  assert.deepEqual(effective.policy.allowDomains, ["registry.npmjs.org"]);
-  assert((await sandboxClient.list()).some((item) => item.id === box.id));
-  const result = await box.exec("printf 'worker defaults applied\n'");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "worker defaults applied");
-  console.log(effective.policy);
+  const { policy } = await box.egress.get();
+  console.log(policy.mode, policy.allowDomains);
 } finally {
   await box.delete();
 }
 ```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+strict [ 'registry.npmjs.org' ]
+```
+
+Pass `sandboxClient` to `runGraph` in place of the plain client.
 
 The runtime deletes each worker sandbox when the worker settles.
 

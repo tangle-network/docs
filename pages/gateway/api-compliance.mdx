@@ -1,34 +1,33 @@
 ---
-title: Provider Compliance API
+title: Provider list for privacy rules
 description: Read which providers are listed for zero data retention and no training.
 ---
 
-# Provider Compliance API
+# Provider list for privacy rules
 
-This endpoint reports each provider's Zero Data Retention (ZDR) and no-train guarantees.
+`GET /api/gateway/compliance` returns every provider with its [zero data retention](/gateway/zdr) and [no-training](/gateway/no-train) entry.
 
-## GET /api/gateway/compliance
-
-List compliance data for all providers. Requires authentication (API key or session).
+This prints the providers listed for zero data retention:
 
 ```bash
-curl https://router.tangle.tools/api/gateway/compliance \
-  -H "Authorization: Bearer sk-tan-YOUR_KEY"
+curl -sS https://router.tangle.tools/api/gateway/compliance \
+  -H "Authorization: Bearer $TANGLE_API_KEY" |
+  jq -r '.providers[] | select(.zdr) | .name'
 ```
+
+An entry has these fields, among others:
 
 ```json
 {
-  "providers": [
-    {
-      "provider": "anthropic",
-      "name": "Anthropic",
-      "zdr": true,
-      "no_train": true,
-      "supports_prompt_caching": true,
-      "caching_type": "explicit",
-      "policy_url": "https://platform.claude.com/docs/en/build-with-claude/zero-data-retention",
-      "verified_at": "2026-04-10T00:00:00.000Z"
-    }
-  ]
+  "provider": "anthropic",
+  "name": "Anthropic",
+  "zdr": true,
+  "no_train": true,
+  "supports_prompt_caching": true,
+  "caching_type": "explicit",
+  "policy_url": "https://platform.claude.com/docs/en/build-with-claude/zero-data-retention",
+  "verified_at": "2026-04-10T00:00:00.000Z"
 }
 ```
+
+`policy_url` is the provider's own policy.

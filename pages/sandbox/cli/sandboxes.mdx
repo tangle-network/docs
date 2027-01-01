@@ -202,6 +202,7 @@ tangle sandbox create --name my-box --ssh --git-url https://github.com/tangle-ne
 - Size flags are sent only when typed; an unsized create gets the platform default shape.
 - `--profile <value>`: a value starting with '.' or '/' or ending in .json is read as a local AgentProfile file; anything else is resolved as a platform profile name.
 - `--cli-auth` needs `--backend` claude-code or `--backend` codex and cannot be combined with `--backend-api-key-env`/`--backend-api-key-stdin`.
+- With a model key of your own, also give the provider's address in `--backend-base-url`, such as `https://api.openai.com/v1`. For an Anthropic key passed with `--backend-api-key-env` or `--backend-api-key-stdin`, use `--backend claude-code` or `--backend pi` with `--backend-model anthropic/<model>` instead. Amp, Cursor and Gemini need neither.
 - `--secret` accepts bare names only; names containing '@' or ':' are refused in favor of `--proxy-secret`.
 - Each sensitive value comes from an environment variable named by a `-env` flag or from stdin with a `-stdin` flag, never from argv; passing both forms for one value is refused.
 - `--json` prints `{id, name, status, resources, createdAt, expiresAt, connection, teamId, gpuLease, confidential, attestation, attestationNonce}`; connection.authToken and execToken are replaced by [REDACTED].
@@ -1035,6 +1036,13 @@ tangle snapshot restore <sandbox-id> <snapshot-id>
 - The first argument must be a sandbox id; names are not resolved here.
 - `--json` prints `{sandboxId, restoredFrom, status}`.
 - To roll an existing sandbox back in place, use `tangle snapshot revert`.
+- To start from a snapshot with a spending limit, create the sandbox from it:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --from-snapshot <snapshot-id> --from-sandbox <sandbox-id> --max-spend-usd 0.25
+```
 
 ### `tangle snapshot revert`
 
@@ -1337,7 +1345,7 @@ tangle usage tag <sandbox-id> customer=acme project=reviews
 
 ## GPUs
 
-`tangle sandbox gpu` rents a GPU machine next to a sandbox, with a spend cap and a lifetime. [GPU leases](/sandbox/gpu-leases) shows a complete run.
+`tangle sandbox gpu` rents a GPU machine next to a sandbox, with a spend cap and a lifetime. The lease bills until you detach it or it reaches one of those limits, also while the sandbox is stopped.
 
 ### `tangle sandbox gpu providers`
 

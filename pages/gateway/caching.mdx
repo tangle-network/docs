@@ -1,13 +1,13 @@
 ---
-title: Automatic Caching
-description: Enable prompt caching across providers with a single flag.
+title: Caching
+description: Pay less for a prompt you send again, and get a repeated answer for free.
 ---
 
-# Automatic Caching
+# Caching
 
-Some providers require explicit cache markers to enable prompt caching, while others cache automatically. Use `caching: 'auto'` to let the gateway handle it.
+Many providers charge less for the part of a prompt they have just seen. Router asks each one for it in its own way, so you don't set anything. Put what stays the same, such as your instructions, first.
 
-## Usage
+## Turn it off for a request
 
 ```json
 {
@@ -18,35 +18,13 @@ Some providers require explicit cache markers to enable prompt caching, while ot
   ],
   "providerOptions": {
     "gateway": {
-      "caching": "auto"
+      "caching": false
     }
   }
 }
 ```
 
-## Per-provider behavior
-
-| Provider                       | Caching Type | What `auto` does                                                                                                               |
-| ------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| OpenAI                         | Implicit     | No change needed. Caching happens automatically.                                                                               |
-| Google                         | Implicit     | No change needed.                                                                                                              |
-| DeepSeek                       | Implicit     | No change needed.                                                                                                              |
-| Anthropic                      | Explicit     | Adds `cache_control: { type: 'ephemeral' }` to the last system message.                                                        |
-| Anthropic (via Bedrock/Vertex) | Not applied  | The gateway only injects `cache_control` for providers flagged `caching_type: explicit`, which is Anthropic direct only today. |
-
-For Anthropic, the gateway converts:
-
-```json
-{"role": "system", "content": "You are helpful..."}
-```
-
-Into:
-
-```json
-{"role": "system", "content": [{"type": "text", "text": "You are helpful...", "cache_control": {"type": "ephemeral"}}]}
-```
-
-This caches the system prompt so subsequent messages in the same conversation reuse it at the provider's price for cached input.
+In an answer that isn't streamed, `usage.prompt_cache` shows what came from the cache.
 
 ## Response caching
 
@@ -69,4 +47,4 @@ Disable per-request:
 }
 ```
 
-Response caching is on unless you turn it off. The cache key includes: model, messages, temperature, max_tokens, tools, response_format, top_p and web_search. Other parameters, such as `stop`, `seed` and `tool_choice`, are not part of it: two requests that differ only in those can get the same cached answer. Set `cache` to `false` when you vary them.
+Router keeps such an answer for an hour, for your account only. A request with [zero data retention](/gateway/zdr) is never kept. The cache key includes: model, messages, temperature, max_tokens, tools, response_format, top_p and web_search. Other parameters, such as `stop`, `seed` and `tool_choice`, are not part of it: two requests that differ only in those can get the same cached answer. Set `cache` to `false` when you vary them.

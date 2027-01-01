@@ -1,10 +1,10 @@
 import {
-  ArrowLeftRight,
   Gauge,
   MonitorPlay,
   Route,
   ScanSearch,
   SquareTerminal,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import CodeDisplay from "./CodeDisplay";
@@ -15,17 +15,20 @@ const firstSandbox = [
   {
     language: "typescript",
     title: "TypeScript",
-    code: `import { Sandbox } from "@tangle-network/sandbox";
+    code: `// npm install @tangle-network/sandbox tsx
+// npx tsx run-code.mts
+import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const box = await client.create();
+// 10 cents at most
+const box = await client.create({ maxSpendUsd: 0.1 });
 try {
-  const result = await box.exec("python3 -c 'print(sum(range(1_000_000)))'");
+  const result = await box.exec(
+    "python3 -c 'print(sum(range(1_000_000)))'",
+  );
   console.log(result.exitCode, result.stdout);
+  // 0 499999500000
 } finally {
   await box.delete();
 }`,
@@ -33,13 +36,19 @@ try {
   {
     language: "python",
     title: "Python",
-    code: `from tangle_sandbox import Sandbox
+    code: `# pip install tangle-sandbox
+# python3 run_code.py
+from tangle_sandbox import Sandbox
 
 with Sandbox() as client:  # reads TANGLE_API_KEY
-    box = client.create(name="hello")
+    # 10 cents at most
+    box = client.create(name="hello", max_spend_usd=0.1)
     try:
-        result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
+        result = box.exec(
+            "python3 -c 'print(sum(range(1_000_000)))'"
+        )
         print(result.exit_code, result.stdout)
+        # 0 499999500000
     finally:
         box.delete()`,
   },
@@ -59,6 +68,13 @@ const tasks: Task[] = [
     description:
       "Create a Linux computer, run code in it and delete it, from TypeScript, Python or the CLI.",
     href: "/sandbox/quickstart",
+  },
+  {
+    icon: Wrench,
+    title: "Fix a failing test",
+    description:
+      "An agent works on your repository until the tests pass, and you get the change as a patch.",
+    href: "/sandbox/loop",
   },
   {
     icon: MonitorPlay,
@@ -88,17 +104,19 @@ const tasks: Task[] = [
       "Billing by the second, a dollar cap per sandbox and a budget per key.",
     href: "/sandbox/cost",
   },
-  {
-    icon: ArrowLeftRight,
-    title: "Switch from E2B",
-    description:
-      "Each E2B call mapped to its Tangle call, and the same program rewritten for Tangle.",
-    href: "/sandbox/migrate-e2b",
-  },
 ];
 
 const button =
   "inline-flex h-11 items-center justify-center rounded-lg px-5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
+
+const TextLink = ({ href, children }: { href: string; children: string }) => (
+  <a
+    href={href}
+    className="text-indigo-700 underline underline-offset-2 hover:text-indigo-500 dark:text-indigo-300"
+  >
+    {children}
+  </a>
+);
 
 const LandingPage = () => (
   <main className="mx-auto max-w-6xl px-4 pb-24 pt-12 sm:px-8 sm:pt-20">
@@ -123,7 +141,7 @@ const LandingPage = () => (
             Run your first sandbox
           </a>
           <a
-            href="https://id.tangle.tools/app/keys/new"
+            href="https://id.tangle.tools/app/keys/new?for=sandbox"
             className={`${button} border border-gray-300 text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:text-white dark:hover:bg-gray-800`}
           >
             Get an API key
@@ -163,6 +181,13 @@ const LandingPage = () => (
           </li>
         ))}
       </ul>
+      <p className="mt-6 text-gray-700 dark:text-gray-300">
+        More to copy: <TextLink href="/sandbox/examples">all examples</TextLink>.
+        Moving a project? Start from{" "}
+        <TextLink href="/sandbox/migrate-e2b">E2B</TextLink>,{" "}
+        <TextLink href="/sandbox/migrate-daytona">Daytona</TextLink> or{" "}
+        <TextLink href="/sandbox/migrate-modal">Modal</TextLink>.
+      </p>
     </section>
   </main>
 );

@@ -14,7 +14,9 @@ and [Codex on your ChatGPT plan](/sandbox/cloud-agents-codex).
 
 Every recipe has three parts: store the key as a secret, name it with
 `apiKeyEnv`, and grant it with `secrets`. The key never appears in the create
-request, and the platform mints no Router key for the sandbox.
+request, but treat it as [readable in the sandbox](/sandbox/secrets#what-the-agent-can-and-cannot-see).
+The platform mints no Router key for the sandbox. With your own key,
+send your prompts with `box.prompt()` or `box.streamPrompt()`, as the first example does.
 
 ## Z.ai GLM Coding Plan
 
@@ -38,7 +40,7 @@ const box = await client.create({
       provider: "zai-coding-plan",
       model: "<model-id>",
       apiKeyEnv: "ZAI_KEY",
-      // For keys bought on z.ai; omit for open.bigmodel.cn keys.
+      // For keys bought on z.ai. BigModel keys have another address, see below.
       baseUrl: "https://api.z.ai/api/coding/paas/v4",
     },
   },
@@ -53,9 +55,9 @@ try {
 }
 ```
 
-Without `baseUrl`, `zai-coding-plan` calls
+For a key bought on open.bigmodel.cn, set `baseUrl` to
 `https://open.bigmodel.cn/api/coding/paas/v4`. Keys from z.ai and from BigModel
-belong to separate accounts, so match the endpoint to where you bought the
+belong to separate accounts, so match the address to where you bought the
 plan. Use the model ids from your plan's model list.
 
 ## Kimi, MiniMax and other OpenAI-compatible providers
@@ -95,6 +97,28 @@ The Kimi address takes a pay-as-you-go API key. Kimi Code plans are for interact
 [Kimi Code in a sandbox terminal](/sandbox/own-plan) instead.
 
 Each provider publishes its own model list; take the model id from there.
+
+### DeepSeek's own agent
+
+DeepSeek Harness is DeepSeek's coding agent. With your DeepSeek key it calls DeepSeek directly, so it needs no `baseUrl`:
+
+{/* sandbox-proof: skip Requires a separately provisioned DeepSeek key */}
+
+```ts
+await client.secrets.create("DEEPSEEK_KEY", process.env.DEEPSEEK_API_KEY!);
+
+const box = await client.create({
+  backend: {
+    type: "deepseek-harness",
+    model: { model: "deepseek-v4-pro", apiKeyEnv: "DEEPSEEK_KEY" },
+  },
+  secrets: ["DEEPSEEK_KEY"],
+});
+```
+
+Use DeepSeek's own model names, such as `deepseek-v4-pro` or `deepseek-flash`. Without a key of yours, the agent runs on Tangle Router.
+
+### Names OpenCode accepts
 
 OpenCode accepts these `provider` values: `openai`, `anthropic`,
 `openai-compat`, `openrouter`, `zai` (and `zai-` variants such as

@@ -1,6 +1,6 @@
-# Isolation, privacy and compliance
+# Isolation and privacy
 
-What separates your sandbox from other workloads, what data leaves it, and how to run under HIPAA.
+What separates your sandbox from other workloads, what data leaves it, and how to keep credentials safe.
 
 ## Pick the isolation
 
@@ -18,14 +18,11 @@ A create that asks for trusted hardware with `confidential` is refused on `sandb
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   runtime: "firecracker",
   egressPolicy: { mode: "blocked" },
+  maxSpendUsd: 0.1,
 });
 try {
   console.log((await box.exec("uname -r")).stdout);
@@ -43,23 +40,20 @@ A normal sandbox runs with your account's context: your startup scripts run in i
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.createIsolated({
+  name: "pr-1234",
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
 });
-
-const box = await client.createIsolated({ agent: false, name: "untrusted-pr-1234", maxLifetimeSeconds: 300 });
 try {
   const receipt = box.createReceipt();
-  assert.equal(receipt?.ownerContext, "isolated");
-  assert.deepEqual(receipt?.injectedSecrets, []);
-  const result = await box.exec("python3 -c 'print(6 * 7)'");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "42");
-  console.log("Isolated owner context confirmed");
+  console.log("owner context:", receipt?.ownerContext); // isolated
+  console.log("secrets inside:", receipt?.injectedSecrets.length); // 0
+  console.log("tests:", (await box.exec("python3 -c 'print(\"2 passed\")'")).stdout.trim()); // your command
 } finally {
   await box.delete();
 }
@@ -90,38 +84,27 @@ const box = await client.create({
 
 These settings act at the sandbox's boundary. Files in the workspace and snapshots keep your content unchanged.
 
-## Run under HIPAA
+<span id="run-under-hipaa" />
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+## Patient data
 
-```ts
-const box = await client.create({ compliance: { hipaa: true } });
-```
+Don't use Tangle for patient data (PHI).
 
-`compliance` also takes `["hipaa"]`. The sandbox is placed only where your HIPAA entitlement allows, or the create is refused:
+<span id="credentials-that-can-leak" />
 
-| Code | Cause |
-|---|---|
-| `COMPLIANCE_NOT_ENTITLED` | Your account is not enabled for HIPAA workloads. |
-| `COMPLIANCE_CELL_UNAVAILABLE` | No HIPAA-eligible placement can take the sandbox now. |
-
-`GET /v1/sandboxes/{id}/placement-attestation` returns the verified evidence, minted by the platform's controller, of where a HIPAA sandbox was placed. How to enable HIPAA and pin model traffic: [Enable HIPAA](/gateway/hipaa/enable) and [Sandbox compliance pinning](/gateway/hipaa/sandbox-pinning).
-
-## Credentials that can leak
+## Keep credentials safe
 
 | Credential | Where it can end up | What to do |
 |---|---|---|
 | Your API key | Browser bundles, logs | Keep it on your server. Give browsers a [scoped token](/sandbox/authentication). |
 | `sshCommand()` output | Terminal history, logs | Its `env` holds your API key. Treat the output as a secret. |
 | Preview link URLs | Chat messages, issue trackers | Anyone with the URL can open it. Remove links you no longer need. See [Preview links](/sandbox/ports-previews). |
-| Secrets the sandbox can read | Agent transcripts, command output | Use [proxy custody](/sandbox/secrets#choose-who-holds-the-value) so the sandbox holds only a placeholder. |
-| A credential a tool wrote to a file in the box | Snapshots of the sandbox | A snapshot copies the home folder, and a deleted sandbox's snapshots are kept ~30 days. Use [proxy custody](/sandbox/secrets#choose-who-holds-the-value) so no real value is on disk. See [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps). |
+| Secrets the sandbox can read | Agent transcripts, command output | Create the sandbox with the secret in [proxy custody](/sandbox/secrets#choose-who-holds-the-value), and it gets only a placeholder. Code in the sandbox can read [any other secret you pass](/sandbox/secrets#what-the-agent-can-and-cannot-see). |
+| A credential a tool wrote to a file in the box | Snapshots of the sandbox | A snapshot copies the home folder, and a deleted sandbox's snapshots are kept ~30 days. Create the sandbox with the secret in [proxy custody](/sandbox/secrets#choose-who-holds-the-value), and the tool has only a placeholder to write. See [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps). |
 
 ## Python and REST
 
-The Python client accepts `runtime`, `egress_policy`, `privacy` and `compliance` in [create options](/sandbox/sdk-python/client). To start an isolated sandbox, use `client.create_isolated()`. For placement attestation, use the HTTP route and check the response status.
-
-Read the attestation with `GET /v1/sandboxes/{id}/placement-attestation`.
+The Python client accepts `runtime`, `egress_policy` and `privacy` in [create options](/sandbox/sdk-python/client). To start an isolated sandbox, use `client.create_isolated()`.
 
 ## Next
 

@@ -28,16 +28,16 @@ Match an existing call to its TypeScript or Python equivalent, then run a small 
 | Pause and resume | `box.stop()` and `box.resume()`. Files are kept, memory is not; see [What behaves differently](#what-behaves-differently). | `box.stop()`, `box.resume()` |
 | `sandbox.kill()` | `box.delete()` | `box.delete()` |
 | `Template()` and `Template.build` | Install in a sandbox, then `box.snapshot()` and `client.createTemplate()`, or build a Dockerfile; see [Custom templates](#custom-templates) | `environment=`, `template_id=`, `from_snapshot=` with `from_sandbox_id=` |
-| Volumes | `client.volumes.create()`, then `volumes: [{ volumeId, mountPath }]` on create. One sandbox at a time; see [Volumes](https://sandbox.tangle.tools/docs/volumes) | `client.volumes.create()`, then `volumes=[SandboxVolumeMount(...)]` |
+| Volumes | `client.volumes.create()`, then `volumes: [{ volumeId, mountPath }]` on create. One sandbox at a time; see [Volumes](/sandbox/volumes) | `client.volumes.create()`, then `volumes=[SandboxVolumeMount(...)]` |
 | PTY | `box.terminals`; see [Shells and terminals](/sandbox/terminals) | `box.terminals` |
 
 ## What behaves differently
 
-- **A timeout stops the sandbox; it does not delete it.** The sandbox keeps its files until you delete it or the configured [deletion delay](/sandbox/lifecycle) passes. Delete it in `finally` for a one-off job.
-- **A stop does not save memory.** Files and installed packages come back on resume. Do not count on running processes, `/tmp` or kernel variables: start servers again and reload data after `resume()`.
+- **A timeout stops the sandbox; it does not delete it.** The sandbox keeps its files for at least 30 days while your account has credit, or for the [time you set](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). Delete it in `finally` for a one-off job.
+- **A stop does not save memory.** Files in the workspace come back on resume. Do not count on running processes, `/tmp`, kernel variables or packages installed with `apt`: start servers again and reload data after `resume()`, and [put `apt` packages in an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 - **A call to a stopped sandbox fails** with `INVALID_STATE`. `client.get(id)` finds the sandbox but does not wake it, so call `resume()` first.
 - **The home directory is `/home/agent`.** Change hard-coded `/home/user` paths. File calls take paths in the workspace; list `/` with `box.exec("ls /")`.
-- **Do not rely on `sudo`.** `pip install` and `npm install -g` work without root. For `apt` packages, [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
+- **Do not rely on `sudo`.** `pip install` and `npm install -g` work without root. For `apt` packages, [run commands as root](/sandbox/commands#run-commands-as-root) or [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 - **Kernels run Python, JavaScript, TypeScript and Bash.** R and Java have no kernel; run them with `box.exec()` in an image that has them.
 
 ## The same program on Tangle

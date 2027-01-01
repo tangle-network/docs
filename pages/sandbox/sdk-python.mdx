@@ -3,8 +3,6 @@ title: Python SDK
 description: Install tangle-sandbox, create a sandbox from Python, run commands, read and write files, prompt a coding agent and clean up, with the sync and async clients.
 ---
 
-import { Callout } from "nextra/components";
-
 # Python SDK
 
 `tangle-sandbox` drives sandboxes from Python: create one, run commands, read and write files, give a coding agent a task, snapshot the workspace and delete it.
@@ -15,117 +13,93 @@ import { Callout } from "nextra/components";
   <source src="/images/docs/python-quickstart.mp4" type="video/mp4" />
 </video>
 
+## Before you start
+
+- **Access:** a Tangle key with prepaid credit, set as `TANGLE_API_KEY`. Create one at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys). [API keys and tokens](/sandbox/authentication) covers limits for a key.
+- **Cost:** the sandbox and the agent's model calls are paid from your credit. The examples set a limit, and the sandbox stops when it is reached. [Pricing](/sandbox/cost) has the rates.
+- **What it touches:** new sandboxes, which each program deletes at the end.
+
 ## Install
 
-The SDK needs Python 3.10 or newer.
+You need Python 3.10 or newer. On a new Ubuntu or Debian, run `sudo apt install -y python3-venv` first.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate
 pip install tangle-sandbox
 ```
 
-| Extra | Adds | Unlocks |
-| --- | --- | --- |
-| `tangle-sandbox[gateway]` | `websockets` | `tangle_sandbox.session_gateway`, a WebSocket client for a session's live events |
+For a session's live events over WebSocket, install `"tangle-sandbox[gateway]"`. Everything else is in the base package.
 
-Everything else, including fleets, batches, secrets, teams and trace export, is in the base install.
+<span id="create-a-client" />
 
-## Create a client
+<span id="run-a-command" />
 
-{/* sandbox-proof: skip Client construction reference; it makes no production request */}
-
-```python
-import os
-
-from tangle_sandbox import Sandbox
-
-client = Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-)
-```
-
-You can also call `Sandbox()` or `AsyncSandbox()` with `TANGLE_API_KEY` in the environment. See [how the clients choose a host](/sandbox/authentication).
-Keys start with `sk-tan-`; create one at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys). [API keys and tokens](/sandbox/authentication) covers scopes and budgets.
-
-`timeout_ms` (default 30000) bounds each request. Use the client as a context manager, or call `client.close()`, to close its connection pool.
+<span id="stop-and-resume" />
 
 ## Run your first sandbox
 
-{/* sandbox-proof: run */}
+This runs a command, asks a coding agent about a file, then stops the sandbox and starts it again. Save as `first.py` and run `python3 first.py`.
 
-```python
-import os
+{/* sandbox-proof: owed model The agent must read a file and answer; the synthetic echo model cannot */}
 
-from tangle_sandbox import Sandbox
+```python filename="first.py"
+from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create(name="hello-python")
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(name="hello-python", max_spend_usd=0.5)
     try:
         result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
         print(result.exit_code, result.stdout.strip())
 
-        box.write("notes.md", "first draft\n")
-        print(box.read("notes.md").strip())
-
-        turn = box.prompt("Reply with exactly the word OK")
+        box.write("notes.md", "The launch is on Tuesday.\n")
+        turn = box.prompt("Read notes.md. On which day is the launch? Answer with one word.")
         if not turn.success:
             raise RuntimeError(turn.error)
         print(turn.response)
+
+        box.stop()
+        print(box.status.value)
+
+        box.resume()
+        box.wait_for(SandboxStatus.RUNNING)
+        print(box.read("notes.md").strip())
     finally:
         box.delete()
 ```
+
+It prints:
 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
 0 499999500000
-first draft
-OK
-```
-
-A sandbox created without a `backend` runs the `opencode` coding agent. [Run a coding agent](/sandbox/cloud-agents) shows how to pick Claude Code, Codex or another one.
-
-## Stop and resume
-
-`stop()` keeps the disk and stops billing; a stopped sandbox accrues nothing, disk included. `resume()` starts it again; wait for `RUNNING` before the next runtime call.
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```python
-box.write("notes.md", "first draft\n")
-box.stop()
-print(box.status.value)
-
-box.resume()
-box.wait_for(SandboxStatus.RUNNING)
-print(box.read("notes.md").strip())
-```
-
-{/* sandbox-proof: skip Example terminal output or API field reference */}
-
-```text
+Tuesday
 stopped
-first draft
+The launch is on Tuesday.
 ```
+
+The file is still there after the stop: `stop()` keeps the disk, and a stopped sandbox costs nothing. The agent here is OpenCode, which a sandbox runs unless you choose [Claude Code, Codex or another one](/sandbox/cloud-agents). To prompt it again after a resume, [send the backend with the prompt](/sandbox/sessions#continue-after-a-stop).
+
+`with` closes the client's connections. Without it, call `client.close()`. To set the key or the host yourself, pass `api_key` and `base_url` to `Sandbox()`.
+
+<span id="use-asyncio" />
 
 ## Async client
 
+`AsyncSandbox` has the same methods. This counts words in three sandboxes at the same time:
+
 {/* sandbox-proof: run */}
 
-```python
+```python filename="count.py"
 import asyncio
-import os
 
 from tangle_sandbox import AsyncSandbox, SandboxStatus
 
 
 async def word_count(client: AsyncSandbox, text: str) -> str:
-    box = await client.create()
+    box = await client.create(agent=False, max_spend_usd=0.1)
     try:
         await box.wait_for(SandboxStatus.RUNNING)
         await box.write("input.txt", text)
@@ -135,10 +109,7 @@ async def word_count(client: AsyncSandbox, text: str) -> str:
 
 
 async def main() -> None:
-    async with AsyncSandbox(
-        api_key=os.environ["TANGLE_API_KEY"],
-        base_url="https://sandbox.tangle.tools",
-    ) as client:
+    async with AsyncSandbox() as client:  # reads TANGLE_API_KEY
         texts = ["one two three", "four five", "six"]
         print(await asyncio.gather(*(word_count(client, t) for t in texts)))
 
@@ -146,13 +117,28 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+It prints:
+
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
 ['3', '2', '1']
 ```
 
-## Things that catch Python users
+`agent=False` starts a sandbox without a coding agent, for when you only run commands.
+
+<span id="loop" />
+
+<span id="choose-docker-or-firecracker" />
+
+## Agent loops and virtual machines
+
+- **Run an agent until a check passes.** `box.loop(...)` asks the agent, runs your check command, and asks again until the command exits 0 or a limit is reached. [See the whole program](/sandbox/loop).
+- **Choose what the sandbox runs on.** `client.create(runtime="docker")` starts a container. `runtime="firecracker"` starts a virtual machine with its own kernel, for code you don't trust. `client.set_sandbox_defaults(runtime="firecracker")` makes it the default for your account. [Run code you don't trust](/sandbox/untrusted-code#make-a-virtual-machine-the-default).
+
+<span id="things-that-catch-python-users" />
+
+## Good to know in Python
 
 - `create()` waits until the sandbox runs. If the sandbox exists but does not become ready, it raises `PartialFailureError`, whose `resource_id` is the sandbox to look at or delete.
 - `resume()` can return while the sandbox is still starting, and so can a create you send yourself with `client.fetch`. Then `exec`, `read`, `write`, `prompt` and the other calls raise `StateError` until you call `box.wait_for(SandboxStatus.RUNNING)`.
@@ -184,18 +170,23 @@ If `create()` times out, the `TimeoutError` message names the key. Call `create(
 - To start Claude Code, use `box.session().interactive()`. [Share the live terminal](/sandbox/interactive) with `box.share`, list links with `box.list_shares()` and end access with `box.revoke_share(link.id)`.
 - To cap compute and Router calls, set `max_spend_usd` in `CreateSandboxOptions`. Read [spent, held and remaining amounts](/sandbox/cost#cap-what-can-be-spent) with `box.get_spend_cap()`.
 
+<span id="call-the-http-api" />
+
 ## Call an HTTP route
 
 `client.fetch(method, path, json=..., params=...)` sends your key and returns
 an `httpx.Response`. Check its status or call `raise_for_status()` before using the result.
 
-For example, list the coding agents the service offers:
+This prints the coding agents the service offers. It starts no sandbox and costs nothing:
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: run */}
 
-```python
-response = client.fetch("GET", "/v1/backends")
-print(response.status_code, [b["type"] for b in response.json()["backends"]][:3])
+```python filename="agents.py"
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    response = client.fetch("GET", "/v1/backends").raise_for_status()
+    print([agent["type"] for agent in response.json()["backends"]])
 ```
 
 ## Reference
@@ -204,5 +195,6 @@ print(response.status_code, [b["type"] for b in response.json()["backends"]][:3]
 - [SandboxInstance](/sandbox/sdk-python/instance): everything you do to one sandbox.
 - [Fleets and optional modules](/sandbox/sdk-python/fleets-and-extras): fleets, the agent tool, trace export and the extras.
 - [Types and errors](/sandbox/sdk-python/types-and-errors): every option and result type, and `SandboxError`.
-- [Python examples](/sandbox/examples/python): complete programs with their output.
+- [All members](/sandbox/sdk-python/members): every member with its signature and return type.
+- [Examples](/sandbox/examples): complete programs, by task.
 - [Error codes](/sandbox/errors)

@@ -1,86 +1,118 @@
 ---
 title: Use the dashboard
-description: A tour of the Tangle Sandbox dashboard at sandbox.tangle.tools, from creating a sandbox and working in it to templates, secrets, teams, billing and settings.
+description: Start an agent from your browser, watch every sandbox on one page, answer its questions, take over its desktop and raise its spending limit.
 ---
 
 # Use the dashboard
 
-The dashboard at [sandbox.tangle.tools/dashboard](https://sandbox.tangle.tools/dashboard) shows the same sandboxes as the SDKs, the CLI and the API.
-Sign in with your Tangle account to create sandboxes, work in them, and manage templates, secrets, teams and billing.
+On [sandbox.tangle.tools/dashboard](https://sandbox.tangle.tools/dashboard) you can give an agent a job, see what it is doing and step in when it needs you, without writing code.
+It shows the same sandboxes as the SDKs, the CLI and the API.
 
-## Sandboxes
+## Give an agent a job
 
-The first page after sign-in lists your sandboxes with their status. Switch between your personal sandboxes and a team's from the workspace selector.
+1. Open [New sandbox](https://sandbox.tangle.tools/dashboard/new) and sign in with your Tangle account.
+2. Write the job in the box at the top. For example:
 
-A sandbox's status is one of `pending`, `provisioning`, `running`, `stopped`, `failed`, `expired` or `deleted`; [How sandboxes work](/sandbox/concepts#sandbox-states) explains each.
+   {/* sandbox-proof: skip A job typed into the dashboard, not a program */}
 
-Open a sandbox to work in it. The sandbox page has these tabs:
+   ```text
+   Build a page that shows the next train from our office. Use made-up times for now.
+   ```
 
-| Tab | What it shows |
+3. Under **Start with**, choose **Web app**. A React app is then already running, with its preview open.
+4. Under **Stop at**, write `2`. The sandbox stops when it has spent $2, model calls included, and keeps its files.
+5. Press **Start**.
+
+The sandbox opens with the chat beside the running app. Write in the chat to change the page. When you are done, open the menu on the sandbox's name and press **Stop**, or delete it from the [Sandboxes](https://sandbox.tangle.tools/dashboard) page.
+
+### What you can choose
+
+| Setting | What it does |
 |---|---|
-| Overview | Uptime, coding-agent sessions, exposed ports, snapshots, secrets, and the sandbox's id and SSH command |
-| Console | A terminal in the sandbox |
-| AI Workspace | A chat with the sandbox's coding agent, beside its files |
-| Desktop | The sandbox's remote screen, when the sandbox was created with a desktop |
-| Metrics | Live CPU, memory and disk use, and coding-agent latency |
-| Settings | Environment variables, processes, ports, the egress policy and the coding agent's settings |
-| Snapshots | Saved copies of the sandbox's files |
-| Logs | The sandbox's logs |
+| Start with | **Empty**, a **Repository** that is cloned before the agent starts, or something already running: a **Web app**, a **Data app** with charts in Python, or a **Desktop** with a browser. |
+| Agent | The coding agent, and the model or [your own plan](/sandbox/own-plan) it runs on. |
+| Size | CPU, memory and disk. The price is shown before you start. |
+| Network | **Developer hosts** reaches GitHub, npm, PyPI and the other places code comes from. **My hosts** reaches only its model and the hosts you add. **Open** reaches any public host. See [Network access](/sandbox/egress). |
+| Stop at | The most this sandbox may spend. Empty means no limit. See [Pricing and spend](/sandbox/cost#cap-what-can-be-spent). |
 
-## Create a sandbox
+**More options** has the rest:
 
-**New sandbox** opens the create form at [sandbox.tangle.tools/dashboard/new](https://sandbox.tangle.tools/dashboard/new).
-
-<picture>
-  <source media="(max-width: 640px)" srcSet="/images/docs/new-sandbox-phone.png" />
-  <img src="/images/docs/new-sandbox.png" alt="The New sandbox form at sandbox.tangle.tools/dashboard/new: workspace size, Desktop, Advanced options, the hourly compute estimate and Create Sandbox" />
-</picture>
-
-| Setting | Choices |
+| Setting | What it does |
 |---|---|
-| Image | **Standard**, which includes the coding-agent tools, or **Custom image** with an image reference such as `ubuntu:24.04`. |
-| Bare container | With a custom image, run commands and the lifecycle without the managed runtime or a coding agent. |
-| Workspace size | A preset size, or exact CPU, memory and storage. A compute estimate updates as you change it. |
-| Desktop | **Enable remote desktop** gives the sandbox a remote screen and computer controls. It needs an image that supports the coding agent. |
-| Share with | Yourself or one of your teams. |
-| Egress policy | Which hosts the sandbox can reach, with its allowed domains. See [Network access](/sandbox/egress). |
+| Name | What the sandbox is called. Without one, it is named after its job. |
+| Exact size | CPU, memory and storage in numbers. |
+| Stops when quiet for | 5 minutes, 30 minutes, 2 hours or 8 hours without work. A longer time helps a job that mostly waits, and you pay until the sandbox stops. |
+| Desktop | **Enable remote desktop** gives the sandbox a screen that you and the agent share. |
+| Image | **Standard**, or **Custom image** with a reference such as `ubuntu:24.04`. |
 | Environment variables | Variables the sandbox starts with. |
-| SSH access | The SSH key that can open a shell in the sandbox. See [Shells and terminals](/sandbox/terminals). |
+| Secrets | The [saved secrets](/sandbox/secrets) this sandbox gets. Its agent can read each one you choose. |
+| SSH access | The SSH key that can open a shell. See [Shells and terminals](/sandbox/terminals). |
+| Startup scripts | Which of your [startup scripts](/sandbox/startup-scripts) run. |
+| Share with | Only you, or one of your [teams](/sandbox/teams). |
 
-To give a sandbox your stored secrets, add them to a startup script or pass `secrets` when you create it from an SDK or the CLI. See [Secrets](/sandbox/secrets).
+## See what needs you
+
+The [Sandboxes](https://sandbox.tangle.tools/dashboard) page puts the sandboxes that wait for you first, then those at work, those that are done and those that have stopped. **Screens** shows each one's desktop or terminal as it is now. **List** shows one row each.
+
+| The card says | Press |
+|---|---|
+| A question from the agent | One of its answers, or **Answer** to write your own |
+| The agent needs a host its network rule refuses | **Allow it** |
+| A step only you can do, such as typing a one-time code | **Take control** |
+| `Stopped at its $2 limit` | **Raise to $4**. It continues with its files. |
+| It reached its time limit while it was still working | **Resume** |
+| It did not start, and why | **Try again**, when it came from a snapshot or a template. You see the size before anything starts. |
+
+A sandbox that never started stays on the page for 24 hours. To find out why any other one stopped, see [Why a sandbox stopped](/sandbox/lifecycle#why-a-sandbox-stopped).
+
+The menu on a card has **Open terminal**, **Keep alive**, **Save a snapshot**, **Stop**, **Resume** and **Delete**.
+
+## Work in a sandbox
+
+Open a sandbox to see the agent's chat beside its computer:
+
+| Part | What it shows |
+|---|---|
+| Desktop | The sandbox's screen, with the agent's pointer. **Take control** lets you use it with your own mouse and keyboard. **Return control** gives it back. |
+| Terminal | A shell in the sandbox |
+| Files | The files in the workspace |
+| Preview | The app that runs in the sandbox |
+| Changes | What changed in the repository |
+| Network | Every host the sandbox asked for, which were refused, and the rule that decides. You can change the rule here. |
+
+The menu on the sandbox's name has **Stop** and **Resume**, and these pages: Overview, Notebook, Metrics, Snapshots, Logs and Settings.
+
+It also has **Spending limit**, which sets or changes the limit of a running sandbox. The sandbox stops to take it and then resumes. Its files stay, and the agent's current turn ends. A first limit counts from that moment.
 
 ## Templates
 
-[Templates](https://sandbox.tangle.tools/dashboard/templates) has a **Public** tab and an **Owned** tab for the templates you saved.
-Creating a sandbox from a template starts it from the template's snapshot and environment variables; anything you set on the create wins.
-The public gallery is also at [sandbox.tangle.tools/templates](https://sandbox.tangle.tools/templates). See [Templates and images](/sandbox/templates-gallery).
+Set a sandbox up once, save it as a [template](https://sandbox.tangle.tools/dashboard/templates), and start as many copies as you need. **New template** copies a sandbox's files as they are now, or from one of its snapshots.
+A copy doesn't get the original's secrets, running programs or size.
+Ready-made ones are at [sandbox.tangle.tools/templates](https://sandbox.tangle.tools/templates). See [Templates and images](/sandbox/templates-gallery).
 
 ## Secrets
 
-[Secrets](https://sandbox.tangle.tools/dashboard/secrets) stores encrypted values for your account. Create, update and delete them here; a sandbox gets a secret only when a create or a startup script names it.
-Team secrets are managed on the team's page. See [Secrets](/sandbox/secrets).
+On [Secrets](https://sandbox.tangle.tools/dashboard/secrets) you save a key once, give it a new value or delete it. **Import .env** saves a whole file of them.
+A sandbox gets only the secrets you choose under **More options**, name in code, or name in a startup script. [Which running sandboxes get a new value](/sandbox/secrets#rotate-a-secret) depends on how the secret is stored.
+Team secrets are on the team's page. See [Secrets](/sandbox/secrets).
 
 ## Startup scripts
 
-[Startup scripts](https://sandbox.tangle.tools/dashboard/startup-scripts) run when a sandbox with a coding agent starts. Use them to install tools, clone repositories or write configuration. See [Startup scripts](/sandbox/startup-scripts).
+[Scripts](https://sandbox.tangle.tools/dashboard/startup-scripts) run in the sandboxes you create, before the agent starts. Use them to install tools or write configuration.
+When one fails, the sandbox doesn't start, and the page names the script and shows the last lines it printed. See [Startup scripts](/sandbox/startup-scripts).
 
 ## Workflows
 
-[Workflows](https://sandbox.tangle.tools/dashboard/workflows) lists your workflows and their schedules. **Create workflow** opens an assistant that writes one with you. See [Workflows](/sandbox/workflows).
-
-## GPUs
-
-When the GPU market is available, [GPUs](https://sandbox.tangle.tools/dashboard/gpus) lists GPU classes and signed price quotes.
-Cloud GPUs attach to a sandbox through the SDK and CLI; see [GPU leases](/sandbox/gpu-leases).
+[Workflows](https://sandbox.tangle.tools/dashboard/workflows) lists work that repeats: on a schedule, on an event, or when you press **Run now**. On **New workflow**, describe what it should do and the assistant builds it with you, or start from a template. See [Workflows](/sandbox/workflows).
 
 ## Teams
 
-[Teams](https://sandbox.tangle.tools/dashboard/team) lists your teams. A team's page shows its members and roles, open invitations, shared sandboxes, team secrets and the team's egress policy.
+[Team](https://sandbox.tangle.tools/dashboard/team) lists your teams. A team's page shows its members and roles, open invitations, shared sandboxes, team secrets and the team's egress policy.
 Invite people by email or by copying an invitation link. Roles are Owner, Admin, Member and Viewer. See [Teams](/sandbox/teams).
 
 ## Billing
 
-[Billing](https://sandbox.tangle.tools/dashboard/billing) shows:
+[Usage](https://sandbox.tangle.tools/dashboard/billing) shows:
 
 - **Credit balance**, with your lifetime spend.
 - **Account activity**: sandboxes created and messages today.
@@ -93,7 +125,9 @@ Prices are on the [pricing page](https://sandbox.tangle.tools/pricing). See [Pri
 
 | Section | What it holds |
 |---|---|
-| [Account](https://sandbox.tangle.tools/dashboard/settings) | Your photo, name, email and plan; a link to your API keys at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys); and account deletion, which removes your API keys, sandboxes and usage history. |
+| [Account](https://sandbox.tangle.tools/dashboard/settings) | Your photo, name, email and plan; a link to your API keys at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys); and deleting your account. Read there what it deletes and what you delete first. |
+| [Coding plans](https://sandbox.tangle.tools/dashboard/settings/coding-plans) | The coding subscriptions you connected, such as Claude or ChatGPT. See [Use your own plan](/sandbox/own-plan). |
+| [Sandbox defaults](https://sandbox.tangle.tools/dashboard/settings/sandbox-defaults) | Which runtime a sandbox uses when you don't choose one. |
 | [Security](https://sandbox.tangle.tools/dashboard/settings/security) | The SSH public keys you use to reach sandboxes, and a link to two-step sign-in in your Tangle account. |
 | [Notifications](https://sandbox.tangle.tools/dashboard/settings/notifications) | Whether Tangle emails you security alerts and product updates. |
 

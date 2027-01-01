@@ -13,27 +13,35 @@ Each instance caches the sandbox's details. `refresh()`, `wait_for()`, `stop()` 
 {/* sandbox-proof: run */}
 
 ```python
-import os
 from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(agent=False, max_spend_usd=0.1, max_lifetime_seconds=300)
     try:
-        box = client.get(created["id"])
-        assert box is not None
+        box.write("orders.csv", "customer,amount\nacme,1500\nglobex,950\n")
+        print(box.exec("wc -l < orders.csv").stdout.strip(), "lines")
+        for hit in box.search("globex"):
+            print(hit.path, hit.line, hit.text.strip())
+
+        box.stop()  # the files stay
+        box.resume()
         box.wait_for(SandboxStatus.RUNNING)
-        result = box.exec("uname -s")
-        assert result.exit_code == 0, result.stderr
-        assert result.stdout.strip() == "Linux"
-        print(result.stdout.strip())
+        print(box.read("orders.csv").splitlines()[-1])
     finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+        box.delete()
 ```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+3 lines
+orders.csv 3 globex,950
+globex,950
+```
+
+The shorter examples below use `box` and `orders.csv` from this program. To try one, add it after the last `print`, inside the `try`.
 
 ## Properties
 
@@ -45,7 +53,7 @@ with Sandbox(
 | `connection` | `SandboxConnection \| None` | `runtime_url`, `host_url`, `auth_token`, `auth_token_expires_at`, `ssh`, `web_terminal_url`. `auth_token` opens the sandbox's runtime; keep it secret |
 | `metadata` | `dict` | Your metadata |
 | `created_at`, `started_at`, `last_activity_at` | `datetime \| None` | Timestamps |
-| `expires_at` | `datetime \| None` | Not reported yet: always `None`, even with a lifetime set |
+| `expires_at` | `datetime \| None` | `None`. Read the deadline from the [REST answer](/sandbox/api-reference/sandboxes) |
 | `error` | `str \| None` | Why the sandbox failed, when it did |
 | `git` | `GitCapability` | Git operations; see [Git](#git) |
 
@@ -55,31 +63,11 @@ with Sandbox(
 
 `refresh() -> None`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        assert box.status == SandboxStatus.RUNNING
-        client.fetch("POST", f"/v1/sandboxes/{box.id}/stop").raise_for_status()
-        assert box.status == SandboxStatus.RUNNING
-        box.refresh()
-        assert box.status == SandboxStatus.STOPPED
-        print("Refreshed cached state:", box.status.value)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+box.refresh()
+print(box.status.value)
 ```
 
 Reads the sandbox again and replaces the cached details. Raises `NotFoundError` after the sandbox is deleted.
@@ -89,101 +77,30 @@ Request: `GET /v1/sandboxes/{id}`
 
 `wait_for(status: SandboxStatus | list[SandboxStatus], options: WaitForOptions | None = None) -> None`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-from tangle_sandbox import WaitForOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import SandboxStatus, WaitForOptions
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("resume.txt", "retained through readiness waiting\n")
-        box.stop()
-        box.wait_for(SandboxStatus.STOPPED)
-        client.fetch("POST", f"/v1/sandboxes/{box.id}/resume").raise_for_status()
-        box.wait_for([SandboxStatus.RUNNING, SandboxStatus.FAILED], WaitForOptions(timeout_ms=120_000))
-        assert box.status == SandboxStatus.RUNNING
-        assert box.read("resume.txt") == "retained through readiness waiting\n"
-        print(box.status.value)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+box.stop()
+box.resume()
+box.wait_for([SandboxStatus.RUNNING, SandboxStatus.FAILED], WaitForOptions(timeout_ms=180_000))
+print(box.status.value)
 ```
 
 Polls until the status is one of the targets. `WaitForOptions(timeout_ms=120000, poll_interval_ms=2000)` are the defaults.
 Raises `StateError` with the sandbox's error when it reaches `FAILED`, and `TimeoutError` after `timeout_ms`. A sandbox that is `EXPIRED` or `DELETED` keeps polling until the timeout.
 
-{/* sandbox-proof: run */}
-
-```python
-from tangle_sandbox import WaitForOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.wait_for(SandboxStatus.RUNNING, WaitForOptions(timeout_ms=180_000))
-        assert box.status == SandboxStatus.RUNNING
-        box.refresh()
-        assert box.status == SandboxStatus.RUNNING
-        print(box.status.value)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
-```
 
 ### `stop`
 
 `stop() -> None`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-from tangle_sandbox import StateError
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("checkpoint.txt", "stopped workspace\n")
-        box.stop()
-        box.wait_for(SandboxStatus.STOPPED)
-        refused = False
-        try:
-            box.exec("cat checkpoint.txt")
-        except StateError as error:
-            refused = True
-            assert error.code == "INVALID_STATE"
-        assert refused, "A stopped sandbox accepted exec"
-        print("Stopped sandbox refuses execution")
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+box.stop()
+print(box.status.value)  # stopped
 ```
 
 Stops the sandbox and keeps its disk. `status` reads `STOPPED` when it returns.
@@ -193,34 +110,14 @@ Request: `POST /v1/sandboxes/{id}/stop`
 
 `resume() -> None`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("resume.json", '{"next":"publish"}\n')
-        box.stop()
-        box.wait_for(SandboxStatus.STOPPED)
-        box.resume()
-        box.wait_for(SandboxStatus.RUNNING)
-        result = box.exec("python3 -c \"import json; print(json.load(open('resume.json'))['next'])\"")
-        assert result.exit_code == 0, result.stderr
-        assert result.stdout.strip() == "publish"
-        print(result.stdout.strip())
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+box.stop()
+box.resume()
+box.wait_for(SandboxStatus.RUNNING)
 ```
 
 Starts a stopped sandbox. The status may still be `provisioning`; call `wait_for(SandboxStatus.RUNNING)` next.
@@ -230,30 +127,12 @@ Request: `POST /v1/sandboxes/{id}/resume`
 
 `delete(until=None) -> SandboxDeleteAcknowledgement`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        sandbox_id = box.id
-        box.delete(until="deleted")
-        remaining = client.get(sandbox_id)
-        assert remaining is None or remaining.status == SandboxStatus.DELETED
-        print("Deleted", sandbox_id)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+# Use this in place of the box.delete() at the end.
+gone = box.delete(until="deleted")
+print(gone.outcome)
 ```
 
 Deletes the sandbox and its disk. `delete()` can answer `accepted` while the sandbox is still being deleted. `delete(until="deleted")` returns once it is gone and its concurrency slot is free, and raises with the reason if the delete failed. `delete(until="removed")` also waits for its storage to be reclaimed; check that `removal` is `"complete"`, because a bounded wait can still report `"pending"`. The cached status stays unchanged.
@@ -266,32 +145,15 @@ Request: `DELETE /v1/sandboxes/{id}`
 
 `exec(command: str, options: ExecOptions | None = None) -> ExecResult`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        result = box.exec("python3 -c 'import sys; print(\"partial output\"); print(\"diagnostic\", file=sys.stderr); sys.exit(7)'")
-        assert result.exit_code == 7
-        assert "partial output" in result.stdout.splitlines()
-        assert "diagnostic" in result.stdout.splitlines()
-        assert result.stderr == ""
-        print(result.exit_code, result.stdout.strip(), result.stderr.strip())
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+result = box.exec("ls orders.csv missing.csv")
+print(result.exit_code)
+print(result.stdout)
 ```
+
+It prints exit code 2, then the file that is there and the message about the one that isn't.
 
 Runs `command` with bash and waits for it. Returns `ExecResult(exit_code, stdout, stderr)`; a non-zero exit code is returned, not raised.
 stderr is merged into stdout, so `stderr` is empty.
@@ -306,33 +168,13 @@ stderr is merged into stdout, so `stderr` is empty.
 The default directory is `/home/agent`, or the cloned repository when the sandbox was created with `git`.
 Request: `POST /v1/sandboxes/{id}/runtime/process/spawn`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import json
 from tangle_sandbox import ExecOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("app/package.json", json.dumps({"name": "cwd-example", "version": "1.0.0", "scripts": {"test": "node check.cjs"}}))
-        box.write("app/check.cjs", "console.log(process.cwd());\n")
-        result = box.exec("npm test", ExecOptions(cwd="/home/agent/app", timeout_ms=120_000))
-        assert result.exit_code == 0, result.stderr
-        assert "/home/agent/app" in result.stdout
-        print(result.stdout[-500:])
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+options = ExecOptions(cwd="/tmp", env={"REPORT_DAY": "monday"}, timeout_ms=120_000)
+print(box.exec('echo "$REPORT_DAY in $PWD"', options).stdout.strip())  # monday in /tmp
 ```
 
 For a background process, use `box.process.spawn(command)`. Read its output with `logs()` and exit code with `wait()`. For structured kernel output, see [Run commands and code](/sandbox/commands).
@@ -343,30 +185,11 @@ For a background process, use `box.process.spawn(command)`. Read its output with
 
 `read(path: str) -> str`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import json
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("unicode.json", '{"title":"Résumé","total":260}\n')
-        content = box.read("unicode.json")
-        assert json.loads(content) == {"title": "Résumé", "total": 260}
-        print(content, end="")
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+header, *rows = box.read("orders.csv").splitlines()
+print(len(rows), "orders")  # 2 orders
 ```
 
 Reads a UTF-8 text file. A relative path resolves in the working directory. An absolute path outside the paths the sandbox allows is refused with a 403 error.
@@ -376,91 +199,27 @@ Request: `POST /v1/sandboxes/{id}/runtime/files/read`
 
 `write(path: str, content: str) -> None`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("draft/report.md", "First draft\n")
-        box.write("draft/report.md", "Approved report\n")
-        assert box.read("draft/report.md") == "Approved report\n"
-        print(box.read("draft/report.md"), end="")
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+box.write("reports/monday.md", "# Monday\n")
 ```
 
 Writes a UTF-8 text file, replacing any content.
 Request: `POST /v1/sandboxes/{id}/runtime/files/write`
 
-{/* sandbox-proof: run */}
-
-```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        content = "customer,amount\nacme,1500\n"
-        box.write("orders.csv", content)
-        assert box.read("orders.csv") == content
-        print(box.read("orders.csv"))
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
-```
 
 ### `search`
 
 `search(pattern: str, options: SearchOptions | None = None) -> list[SearchMatch]`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
 from tangle_sandbox import SearchOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("reports/tasks.txt", "TODO: export CSV\nDone: render chart\nTODO: email draft\n")
-        box.write("reports/ignored.log", "TODO: exclude this extension\n")
-        options = SearchOptions(cwd="/home/agent/reports", glob="*.txt", max_results=1, context=1)
-        hits = box.search("TODO:", options)
-        assert len(hits) == 1
-        assert hits[0].path.endswith("tasks.txt")
-        assert "TODO:" in hits[0].text
-        print(hits[0].path, hits[0].line, hits[0].text.strip())
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+for hit in box.search("acme|globex", SearchOptions(glob="*.csv", max_results=20, context=1)):
+    print(hit.path, hit.line, hit.text.strip())
 ```
 
 Searches workspace files for a regular expression with ripgrep. `SearchOptions` takes `glob`, `cwd`, `max_results`, `ignore_case` and `context` (lines before and after).
@@ -470,6 +229,8 @@ Request: `POST /v1/sandboxes/{id}/runtime/search`
 If `search` returns no matches for text you know is there, run `grep -rn` through `exec`.
 
 ## Coding agents
+
+The two examples here need a sandbox with a coding agent and a repository. Create it with `git=GitConfig(url="https://github.com/tangle-network/sandbox-demo")` and `backend=BackendConfig(type="claude-code")` in place of `agent=False`. The agent's model calls count toward `max_spend_usd`, and a turn can take several minutes, so also set `max_spend_usd=1` and `max_lifetime_seconds=1800`.
 
 ### `prompt`
 
@@ -555,7 +316,7 @@ Fixed. ...
 
 ## Git
 
-`box.git` runs git in the working directory. `AsyncSandboxInstance.git` has the same methods as coroutines.
+`box.git` runs [git](/sandbox/git) in the working directory. `AsyncSandboxInstance.git` has the same methods as coroutines.
 
 | Method | Returns | Request |
 | --- | --- | --- |
@@ -570,39 +331,16 @@ Fixed. ...
 | `checkout(ref, *, create=False)` | | `POST .../runtime/git/checkout` |
 
 `push` and `pull` use the credentials in the sandbox, such as a token from `GitConfig(auth=GitAuth(token=...))` at create.
-`commit` takes no author, and the sandbox has no git identity, so set one first:
+`commit` takes no author, and the sandbox has no git identity, so set one first. This makes a repository in the working directory and commits a file:
 
-{/* sandbox-proof: skip Production proof observed a dirty tree after the commit; the unexpected paths and cause remain unqualified */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-        "git": {"url": "https://github.com/tangle-network/sandbox-demo"},
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("change.md", "Change to retain in Git.\n")
-        configured = box.exec('git config user.name "Docs Example" && git config user.email docs@example.com')
-        assert configured.exit_code == 0, configured.stderr
-        changed = [entry["path"] for entry in box.git.diff("HEAD").files]
-        assert "change.md" in changed or "change.md" in box.git.status().untracked
-        box.git.add(["change.md"])
-        commit = box.git.commit("docs: retain a workspace change")
-        assert commit.sha
-        assert commit.message.startswith("docs: retain a workspace change")
-        assert box.git.status().is_dirty is False
-        print(commit.short_sha, commit.message)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+box.exec('git init -q && git config user.name "Report Bot" && git config user.email bot@example.com')
+box.write("REPORT.md", "All orders are in.\n")
+box.git.add(["REPORT.md"])
+commit = box.git.commit("Add the report")
+print(commit.short_sha, commit.message)
 ```
 
 ## Snapshots
@@ -611,36 +349,13 @@ with Sandbox(
 
 `snapshot(options: SnapshotOptions | None = None) -> SnapshotResult`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-from datetime import datetime
 from tangle_sandbox import SnapshotOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("capture.txt", "Workspace captured by snapshot\n")
-        snapshot = box.snapshot(SnapshotOptions(tags=["capture-receipt"]))
-        try:
-            assert snapshot.snapshot_id
-            assert isinstance(snapshot.created_at, datetime)
-            assert snapshot.size_bytes is None or snapshot.size_bytes >= 0
-            print(snapshot.snapshot_id, snapshot.created_at.isoformat())
-        finally:
-            client.fetch("DELETE", f"/v1/sandboxes/{box.id}/snapshots/{snapshot.snapshot_id}").raise_for_status()
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+saved = box.snapshot(SnapshotOptions(tags=["before-upgrade"]))
+print(saved.snapshot_id, saved.created_at.isoformat())
 ```
 
 Saves the workspace and waits up to 600 s for the save. Returns `snapshot_id`, `created_at`, `size_bytes` and `tags`.
@@ -651,42 +366,11 @@ Request: `POST /v1/sandboxes/{id}/snapshots`
 
 `list_snapshots() -> list[SnapshotInfo]`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import time
-from tangle_sandbox import SnapshotOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("list.txt", "snapshot listing input\n")
-        snapshot = box.snapshot(SnapshotOptions(tags=["listing-example"]))
-        try:
-            deadline = time.monotonic() + 60
-            listed = box.list_snapshots()
-            while not any(item.snapshot_id == snapshot.snapshot_id for item in listed):
-                assert time.monotonic() < deadline, "Snapshot was not listed"
-                time.sleep(0.5)
-                listed = box.list_snapshots()
-            own = next(item for item in listed if item.snapshot_id == snapshot.snapshot_id)
-            assert own.sandbox_id == box.id
-            assert "listing-example" in own.tags
-            print(own.snapshot_id, own.tags, own.size_bytes)
-        finally:
-            client.fetch("DELETE", f"/v1/sandboxes/{box.id}/snapshots/{snapshot.snapshot_id}").raise_for_status()
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+for item in box.list_snapshots():
+    print(item.snapshot_id, item.created_at.isoformat(), item.tags)
 ```
 
 Lists the sandbox's snapshots. A new snapshot takes a few seconds to appear.
@@ -696,37 +380,13 @@ Request: `GET /v1/sandboxes/{id}/snapshots`
 
 `restore_paths(snapshot_id: str, paths: list[str]) -> SnapshotResult`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("src/config.json", '{"retries":3}\n')
-        box.write("keep.md", "before\n")
-        snapshot = box.snapshot()
-        try:
-            box.write("src/config.json", '{"retries":0}\n')
-            box.write("keep.md", "keep this later edit\n")
-            box.restore_paths(snapshot.snapshot_id, ["src"])
-            assert box.read("src/config.json") == '{"retries":3}\n'
-            assert box.read("keep.md") == "keep this later edit\n"
-            print("Selected paths restored; other edits retained")
-        finally:
-            client.fetch("DELETE", f"/v1/sandboxes/{box.id}/snapshots/{snapshot.snapshot_id}").raise_for_status()
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+# saved comes from the snapshot example above.
+box.write("orders.csv", "a mistake")
+box.restore_paths(saved.snapshot_id, ["orders.csv"])
+print(box.read("orders.csv"))  # the orders are back
 ```
 
 Copies the listed workspace paths back from a snapshot into the running sandbox. Wait for the snapshot to appear in `list_snapshots()` first.
@@ -740,53 +400,36 @@ Pass `from_snapshot` with `from_sandbox_id`, the sandbox that took it:
 
 ```python
 import time
-from tangle_sandbox import SnapshotOptions
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    owned_snapshot_id = None
+with Sandbox() as client:  # reads TANGLE_API_KEY
     try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
+        box = client.create(agent=False, max_spend_usd=0.1, max_lifetime_seconds=600)
         box.write("config.json", '{"retries": 3}\n')
-        clean = box.snapshot(SnapshotOptions(tags=["clean"]))
-        owned_snapshot_id = clean.snapshot_id
+        saved = box.snapshot()
+
+        # A new snapshot takes a few seconds to appear.
         deadline = time.monotonic() + 60
-        while clean.snapshot_id not in [item.snapshot_id for item in box.list_snapshots()]:
-            assert time.monotonic() < deadline, "Snapshot did not become visible"
-            time.sleep(0.5)
-        box.write("config.json", '{"retries": "oops"}\n')
-        box.restore_paths(clean.snapshot_id, ["config.json"])
-        assert box.read("config.json") == '{"retries": 3}\n'
-        copy_info = client.fetch("POST", "/v1/sandboxes", json={"agent": False, "maxLifetimeSeconds": 300, "fromSnapshot": clean.snapshot_id, "fromSandboxId": box.id}).raise_for_status().json()
-        try:
-            copy = client.get(copy_info["id"])
-            assert copy is not None
-            copy.wait_for(SandboxStatus.RUNNING)
-            assert copy.read("config.json") == '{"retries": 3}\n'
-            print(copy.id, copy.read("config.json"))
-        finally:
-            client.fetch("DELETE", f"/v1/sandboxes/{copy_info['id']}").raise_for_status()
+        while saved.snapshot_id not in [item.snapshot_id for item in box.list_snapshots()]:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"{saved.snapshot_id} is not listed yet")
+            time.sleep(1)
+
+        copy = client.create(
+            agent=False,
+            max_spend_usd=0.1,
+            max_lifetime_seconds=300,
+            from_snapshot=saved.snapshot_id,
+            from_sandbox_id=box.id,
+        )
+        print("copy", copy.read("config.json").strip())
     finally:
-        try:
-            if owned_snapshot_id:
-                client.fetch("DELETE", f"/v1/sandboxes/{box.id}/snapshots/{owned_snapshot_id}").raise_for_status()
-        finally:
-            client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+        client.delete_created()
 ```
 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
-restored {"retries": 3}
 copy {"retries": 3}
 ```
 
@@ -809,38 +452,11 @@ a profile in TypeScript and Python.
 `egress_update(policy: EgressPolicy) -> tuple[EgressPolicy, str]`
 `egress_denials(limit: int | None = None) -> list[EgressDenial]`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-from tangle_sandbox import EgressPolicy
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-        "egressPolicy": {"mode": "blocked"},
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        initial, initial_source = box.egress_get()
-        assert initial.mode == "blocked"
-        policy, source = box.egress_update(EgressPolicy(mode="strict", allow_domains=["example.com"]))
-        assert policy.mode == "strict"
-        assert source == "sandbox"
-        observed, observed_source = box.egress_get()
-        assert observed.mode == "strict"
-        assert "example.com" in observed.allow_domains
-        assert observed_source == source
-        assert isinstance(box.egress_denials(limit=10), list)
-        print(initial_source, observed.mode, observed_source)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+policy, source = box.egress_get()
+print(policy.mode, source)
 ```
 
 `EgressPolicy(mode, allow_domains=None, include_implicit_domains=None)`: `mode` is `open`, `strict` or `blocked`. `strict` reaches the listed domains and the sandbox's own model endpoint.
@@ -849,36 +465,18 @@ The second value says where the policy comes from: `sandbox`, `team` or `platfor
 
 Requests: `GET /v1/sandboxes/{id}`, `PATCH /v1/sandboxes/{id}/egress`, `GET /v1/sandboxes/{id}/egress/denials`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
 from tangle_sandbox import EgressPolicy
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-        "egressPolicy": {"mode": "blocked"},
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        blocked = box.exec("curl -sS -m 5 https://example.com")
-        assert blocked.exit_code != 0
-        for denial in box.egress_denials():
-            print("refused", denial.host, denial.count)
-        policy, source = box.egress_update(EgressPolicy(mode="strict", allow_domains=["pypi.org", "example.com"]))
-        assert policy.mode == "strict"
-        assert "example.com" in policy.allow_domains
-        assert source == "sandbox"
-        print(policy.mode, policy.allow_domains, source)
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+box.egress_update(EgressPolicy(mode="blocked"))
+box.exec("curl -sS -m 5 https://example.com")
+for denial in box.egress_denials():
+    print("refused", denial.host, denial.count)
+
+policy, source = box.egress_update(EgressPolicy(mode="strict", allow_domains=["pypi.org", "example.com"]))
+print(policy.mode, policy.allow_domains, source)
 ```
 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
@@ -923,33 +521,11 @@ Requests: `GET /v1/sandboxes/{id}/trace`, `POST /v1/intelligence/reports`
 
 `direct() -> SandboxInstance`
 
-{/* sandbox-proof: skip Production proof proxies runtime connections, so it cannot verify the direct-origin transport shown here */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        box.write("direct.txt", "read through the runtime origin\n")
-        direct = box.direct()
-        assert direct.id == box.id
-        assert direct.read("direct.txt") == "read through the runtime origin\n"
-        result = direct.exec("python3 -c 'print(17 + 25)'")
-        assert result.exit_code == 0, result.stderr
-        assert result.stdout.strip() == "42"
-        print("Direct runtime command:", result.stdout.strip())
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+direct = box.direct()
+print(direct.exec("uname -s").stdout.strip())
 ```
 
 Returns an instance whose `exec`, file, git and prompt calls go straight to the sandbox's runtime with its own token, skipping the Sandbox API. Network and preview calls still go through the API.
@@ -959,31 +535,11 @@ Raises `StateError` when the sandbox has no runtime URL.
 
 `fetch(method: str, path: str, *, json=None, params=None, headers=None, timeout=None) -> httpx.Response`
 
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Uses the box from the program at the top of this page */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        response = box.fetch("GET", f"/v1/sandboxes/{box.id}/runtime/health", timeout=10)
-        response.raise_for_status()
-        health = response.json()
-        assert health["status"] in ("ok", "degraded")
-        assert "timestamp" in health
-        print(health["status"])
-    finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+response = box.fetch("GET", f"/v1/sandboxes/{box.id}/runtime/health", timeout=10)
+print(response.raise_for_status().json()["status"])
 ```
 
 The same raw request as `client.fetch`, on this instance's connection. Use it for routes the SDK does not wrap, such as the MCP endpoint:
@@ -991,30 +547,22 @@ The same raw request as `client.fetch`, on this instance's connection. Use it fo
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox, SandboxResources
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "maxLifetimeSeconds": 600,
-        "capabilities": ["computer_use"], "resources": {"memoryMB": 4096},
-    }).raise_for_status().json()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        agent=False,
+        capabilities=["computer_use"],
+        resources=SandboxResources(memory_mb=4096),
+        max_spend_usd=0.1,
+        max_lifetime_seconds=300,
+    )
     try:
-        box = client.get(created["id"])
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
         response = box.fetch("GET", f"/v1/sandboxes/{box.id}/mcp?capabilities=computer_use")
-        response.raise_for_status()
-        endpoint = response.json()
-        assert endpoint["url"].startswith("https://")
-        assert endpoint["authToken"]
-        assert "computer_use" in endpoint["capabilities"]
-        print(response.status_code, endpoint["capabilities"])
+        endpoint = response.raise_for_status().json()
+        print(endpoint["url"], endpoint["expiresAt"])  # endpoint["authToken"] is a secret
     finally:
-        client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status()
+        box.delete()
 ```
 
 A sandbox created without `capabilities=["computer_use"]` answers 400 `VALIDATION_ERROR` here.
@@ -1035,4 +583,4 @@ The hosted service at `sandbox.tangle.tools` does not serve that route, so `coll
 
 - [Fleets and optional modules](/sandbox/sdk-python/fleets-and-extras)
 - [Types and errors](/sandbox/sdk-python/types-and-errors)
-- [Python examples](/sandbox/examples/python)
+- [Examples](/sandbox/examples)

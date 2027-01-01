@@ -24,26 +24,21 @@ curl -s https://sandbox.tangle.tools/v1/sandboxes \
   -H "Authorization: Bearer $TANGLE_API_KEY"
 ```
 
+Before you deploy a key, check whose it is and who pays for what it does. These programs start no machine and cost nothing. [Install the SDK or CLI](/sandbox/quickstart#install) first:
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 
 {/* sandbox-proof: run */}
 
-```ts
-import assert from "node:assert/strict";
+```ts filename="whoami.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const identity = await client.getIdentity();
-assert(identity.customerId.length > 0);
-assert(identity.billingOwnerId.length > 0);
-assert(identity.apiKeyId === null || typeof identity.apiKeyId === "string");
-assert.equal(typeof identity.billingDelegationAuthorized, "boolean");
-console.log("The API accepted this key and identified its billing owner");
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const me = await client.getIdentity();
+console.log("account  ", me.customerId);
+console.log("billed to", me.billingOwnerId);
+console.log("key id   ", me.apiKeyId ?? "none, signed in without a key");
 ```
 
 In Node.js, `new Sandbox()` reads `TANGLE_API_KEY`. Pass `apiKey` explicitly to override it.
@@ -54,23 +49,14 @@ In Node.js, `new Sandbox()` reads `TANGLE_API_KEY`. Pass `apiKey` explicitly to 
 
 {/* sandbox-proof: run */}
 
-```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+```python filename="whoami.py"
+from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    response = client.fetch("GET", "/v1/me")
-    response.raise_for_status()
-    body = response.json()
-    assert body["success"] is True
-    identity = body["data"]
-    assert isinstance(identity["customer_id"], str) and identity["customer_id"]
-    assert isinstance(identity["billing_owner_id"], str) and identity["billing_owner_id"]
-    assert isinstance(identity["billing_delegation_authorized"], bool)
-    print("The API accepted this key and returned its billing identity")
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    me = client.fetch("GET", "/v1/me").raise_for_status().json()["data"]
+    print("account  ", me["customer_id"])
+    print("billed to", me["billing_owner_id"])
+    print("key id   ", me["api_key_id"] or "none, signed in without a key")
 ```
 
 `Sandbox()` and `AsyncSandbox()` read `TANGLE_API_KEY`. Pass `api_key` explicitly to override it.
@@ -82,13 +68,15 @@ with Sandbox(
 
 ```bash
 export TANGLE_API_KEY="sk-tan-..."
-tangle sandbox list
+tangle auth status
 ```
 
 The CLI reads `TANGLE_API_KEY` when no other credential is set. See [How the CLI finds a credential](#how-the-cli-finds-a-credential).
 
 </Tabs.Tab>
 </Tabs>
+
+The SDK programs print the three ids. Two keys with the same `billed to` spend from the same account. A revoked or mistyped key stops the program; [When a key is refused](#when-a-key-is-refused) explains its message.
 
 The key can create, run and delete every sandbox on your account. Keep it on a server, in a CI secret or in the CLI's keychain.
 Never put it in browser JavaScript, local storage, a URL or an error message. Browsers get a [scoped token](#give-a-browser-a-scoped-token).
@@ -97,6 +85,50 @@ Both clients use `https://sandbox.tangle.tools` by default. To use a
 different host, pass the URL explicitly or set `TANGLE_BASE_URL`.
 The clients check `SANDBOX_BASE_URL` last.
 
+### When a key is refused
+
+Ask the API what is wrong. This starts nothing:
+
+{/* sandbox-proof: run */}
+
+```bash
+answer=$(curl -sS -w '\n%{http_code}' https://sandbox.tangle.tools/v1/me \
+  -H "Authorization: Bearer $TANGLE_API_KEY")
+http_status=$(printf '%s\n' "$answer" | tail -n 1)
+body=$(printf '%s\n' "$answer" | sed '$d')
+
+case "$http_status" in
+  2??) echo "The key works." ;;
+  *) echo "HTTP $http_status"
+     printf '%s\n' "$body" | jq -er '.error.message? // .message // .error // empty' 2>/dev/null ||
+       printf '%s\n' "$body" | head -c 300 ;;
+esac
+```
+
+It prints `The key works.` only when the API accepted the key. Starting a sandbox can still be refused, for example when the key's budget is spent. Anything else prints the HTTP status and the API's own words:
+
+- **401:** the API doesn't accept the key. Find the message in the table.
+- **403:** the API knows the key, but something else is missing. The table has these too.
+- **Any other status here** says nothing about your key. After a 429 or a 5xx, wait a moment and try again. `HTTP 000` means that no answer came; the line from `curl` says why.
+
+For every 401, the CLI prints `Authentication failed` and the reason after it.
+
+| Status | The message | What to do |
+|---|---|---|
+| none | `API key is required: pass { apiKey } or set TANGLE_API_KEY.` | Your program didn't find a key, so nothing was sent. Run the `export` line in this terminal. In CI or a container, pass the variable on. |
+| 401 | `Missing or invalid authentication` | No key arrived. Look for an empty variable, a header without `Bearer `, or a value that doesn't begin with `sk-tan-`. |
+| 401 | `Platform does not recognize this key` | It was cut off or mistyped. Copy it again, or [make a new one](https://id.tangle.tools/app/keys). |
+| 401 | `This Platform key was revoked`, `This Platform key has expired` | Make a new one. Read [what ends with the old key](/platform/authentication#keep-a-key-safe) first. |
+| 401 | `The parent key this credential was issued from was revoked` | It was made with another key, and ended with it. Make one on the [keys page](https://id.tangle.tools/app/keys) instead. |
+| 401 or 402 | `This key's budget is fully spent or reserved…`, or the code `KEY_BUDGET_EXHAUSTED` | Raise the key's budget, or use another key. You can still list, stop and delete sandboxes and read their files with it. |
+| 403 | `This key serves a different product…; it serves router` | It was made for one product. Make one for `sandbox`, or for all. |
+| 403 | `Add and confirm your email to go on.` | [Confirm your email](https://id.tangle.tools/app/account/sign-in). The key then works as it is. |
+| 403 | `A paid seat or positive funded balance is required` | [Add credit](https://id.tangle.tools/app/billing). |
+| 403 | `API key … created this sandbox: wake it with that key…` | The key is fine, but it can't resume this sandbox. Use the key that created it, or press **Resume** in the [dashboard](https://sandbox.tangle.tools/dashboard). |
+
+Some messages end with the key's id, `(evaluated key …)`. Compare it with the ids on the [keys page](https://id.tangle.tools/app/keys): a program often uses an older key from another variable.
+If only the CLI fails, `tangle auth status` shows which credential it takes, and [the order it looks in](#how-the-cli-finds-a-credential).
+
 ### Limit what a key can do
 
 `tangle keys create` creates a key with limits and prints it once:
@@ -104,25 +136,52 @@ The clients check `SANDBOX_BASE_URL` last.
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle keys create ci-agents --product sandbox --budget-usd 25 --rpm-limit 120 --expires-in-days 30
+tangle keys create ci-agents --product sandbox --budget-usd 25 --rpm-limit 20 --expires-in-days 30
 ```
 
 | Flag | Effect |
 |---|---|
 | `--product <product>` | The key works only for one product: `sandbox`, `router`, `blueprint-agent`, `evals` or `agent-builder`. Omit it for all products. |
-| `--budget-usd <amount>` | A hard spending cap in USD for this key. |
-| `--rpm-limit <limit>` | A requests-per-minute cap for this key. |
+| `--budget-usd <amount>` | A hard spending cap in USD for this key, over its whole life. For a cap that starts again each month, [create the key through the API](#create-a-key-from-your-own-code). |
+| `--rpm-limit <limit>` | A requests-per-minute cap for this key. A number above your plan's limit is refused with `RPM_EXCEEDS_PLAN`. |
 | `--expires-in-days <days>` | The key stops working after this many days. |
 
 `tangle keys list` shows each key's id, prefix, product, last use and expiry. `tangle keys revoke <keyId>` revokes a key after a confirmation; pass `--yes` to skip it.
 
-`tangle keys create` and `tangle keys revoke` refuse a browser-login session. Sign in with an API key first (`tangle auth login --api-key`) or set `TANGLE_API_KEY`.
+`tangle keys create` and `tangle keys revoke` refuse a browser-login session. Sign in with an API key first (`tangle auth login --api-key`) or set `TANGLE_API_KEY`. Use a key you made yourself: one that a coding agent asked you to approve can't manage keys.
+
+### Create a key from your own code
+
+A key can create other keys, for example one for each customer or each agent. Give each one its own budget:
+
+{/* sandbox-proof: skip Creates a key on the account that runs it */}
+
+```bash
+curl -sS https://id.tangle.tools/v1/keys \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "customer-42", "product": "sandbox", "monthlyBudgetUsd": 20 }'
+```
+
+The answer is a 201 with the new key in `data.key` and its id in `data.id`. The key is shown only this once.
+
+| Field | Effect |
+|---|---|
+| `monthlyBudgetUsd` | The most this key can spend in a calendar month, in USD. It starts again on the first of the month, UTC. |
+| `budgetUsd` | The most this key can spend over its whole life, in USD. |
+| `rpmLimit` | Requests per minute for this key, up to your plan's limit. |
+| `product`, `expiresAt` | The one product the key works for, and the time it stops working. |
+
+A key made this way is a child of the key that made it, and it ends when that key is revoked. Its spending counts towards the budget of the key that made it too.
+`PATCH /v1/keys/{id}` changes a budget, and `DELETE /v1/keys/{id}` revokes the key.
 
 ### Rotate a key
 
 1. Create the new key.
 2. Deploy it to every service and CI secret that uses the old one.
 3. Revoke the old key with `tangle keys revoke <keyId>` or at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys).
+
+Revoking stops the sandboxes the old key pays for, and ends every key that was made with it. Make the new key on the keys page, not with the old key, and read [what to save first](/platform/authentication#keep-a-key-safe).
 
 ## Sign in the CLI
 
@@ -151,32 +210,47 @@ Each command takes the first credential it finds, in this order:
 The CLI does not read `.env` files. Export the variables in your shell, or load the file for one terminal with `set -a; . ./.env; set +a`.
 
 Profiles keep several accounts on one machine. `tangle auth login --profile work` signs a profile in, `tangle auth profiles use work` makes it active, and `TANGLE_PROFILE=work` selects it for one command.
-There is no global `--profile` flag.
 
 ## Give a browser a scoped token
 
 A browser never receives your account key. Your server checks that the user owns the sandbox and session, mints a short-lived token for exactly that access, and returns only the token.
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+This program plays both parts. It mints a read-only token, and then uses only that token, as a browser would. Save as `token.mts` and run `npx tsx token.mts`:
 
-```ts filename="server.ts"
-const box = await client.get(ownedSandboxId);
-if (!box) throw new Error("Sandbox not found");
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
-const scoped = await box.mintScopedToken({
-  scope: "session-runtime",
-  sessionId: ownedRuntimeSessionId,
-  ttlMinutes: 5,
-});
+```ts filename="token.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+import { createSandboxRuntimeClient } from "@tangle-network/sandbox/runtime";
 
-return {
-  token: scoped.token,
-  expiresAt: scoped.expiresAt.toISOString(),
-  baseUrl: scoped.sidecarProxyUrl,
-};
+// Your server. It has the account key.
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1 });
+try {
+  await box.write("hello.txt", "Hello from the sandbox");
+  const scoped = await box.mintScopedToken({ scope: "read-only", ttlMinutes: 5 });
+
+  // The browser. It gets two values from your server and no key.
+  const runtime = createSandboxRuntimeClient({
+    baseUrl: scoped.sidecarProxyUrl,
+    token: scoped.token,
+  });
+  const { files } = await runtime.readFiles(["hello.txt"]);
+  console.log("read: ", files[0]?.content);
+
+  try {
+    await runtime.writeFile("hello.txt", "changed");
+  } catch (error) {
+    console.log("write:", (error as Error).message);
+  }
+} finally {
+  await box.delete();
+}
 ```
 
-Your server chooses `ownedRuntimeSessionId` from its own records. Never mint a token for a session id the browser sends without checking that the user owns it.
+The read prints `Hello from the sandbox`. The write prints why it was refused.
+
+In your product, the first half is a route on your server and the second half is your page. Choose the sandbox and the session from your own records. Never mint a token for an id the browser sends without checking that the signed-in user owns it.
 
 | `scope` | Gives the browser | Use with |
 |---|---|---|
@@ -188,74 +262,32 @@ Your server chooses `ownedRuntimeSessionId` from its own records. Never mint a t
 
 `ttlMinutes` defaults to 5 and is clamped between 1 and 15. `expiresAt` is a `Date`; convert it before you send it as JSON.
 
-In the browser, build the runtime client from those fields:
-
-{/* sandbox-proof: skip Browser application fragment requires its runtime-token server */}
-
-```ts filename="browser.ts"
-import { createSandboxRuntimeClient } from "@tangle-network/sandbox/runtime";
-
-const delegated = await fetch("/api/sandbox/runtime-token", {
-  method: "POST",
-  credentials: "include",
-}).then((response) => response.json());
-
-const runtime = createSandboxRuntimeClient({
-  baseUrl: delegated.baseUrl,
-  token: delegated.token,
-});
-
-await runtime.health();
-```
-
 Before the token expires, fetch a new one from your server and call `runtime.updateToken(nextToken)`. Existing code that holds `runtime` keeps working.
 
 <Callout>
 Scoped tokens are a TypeScript SDK feature. From Python or another language, call `POST /v1/sandboxes/{id}/scoped-token` with the same body; Python's `client.fetch("POST", path, json=...)` sends it with your key.
 </Callout>
 
-## Stream a session to a browser and resume after a drop
+<span id="stream-a-session-to-a-browser-and-resume-after-a-drop" />
 
-For a chat view that survives reloads and network changes, mint a read-only `session-runtime` token and pass `sidecarProxyUrl` to `SessionGatewayClient`.
-It replays the running turn after a reconnect and asks your server for a fresh token when the old one expires.
+To show an agent's work in a page, also after a reload or a dropped connection, [stream to a browser](/sandbox/streaming#stream-to-a-browser). That page has the server part and the browser part.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+## Get a sandbox's own token over HTTP
 
-```ts filename="server.ts"
-const scoped = await box.mintScopedToken({
-  scope: "session-runtime",
-  sessionId: runtimeSessionId,
-  access: "read-only",
-});
-return {
-  token: scoped.token,
-  expiresAt: scoped.expiresAt.getTime() / 1000,
-  url: scoped.sidecarProxyUrl,
-};
+A sandbox has a token of its own for its files, commands and terminals. Both SDKs ask for it and use it for you. Over HTTP, ask for it with a header; it comes back as `connection.authToken`. `SANDBOX_ID` is the `id` that the [create call](/sandbox/api-reference#a-first-request) answered with:
+
+{/* sandbox-proof: skip curl usage requires the page authentication and resource setup */}
+
+```bash
+curl -sS "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "X-Tangle-Include: runtime-bearer" \
+  | jq -r '.connection.authToken // .message // .error // "No token in the answer"'
 ```
 
-{/* sandbox-proof: skip Browser application fragment requires its session-token server and UI callbacks */}
+Only a caller who may change the sandbox gets it. A team viewer and a read-only key don't.
 
-```ts filename="browser.ts"
-import { SessionGatewayClient } from "@tangle-network/sandbox/session-gateway";
-
-const client = new SessionGatewayClient({
-  url: initial.url,
-  token: initial.token,
-  sessionId,
-  runtimeSessionId,
-  onTokenRefresh: () => fetchScopedToken(sessionId),
-  handlers: {
-    onAgentEvent: (channel, data, seq) => render({ channel, data, seq }),
-    onStreamGap: () => void client.replay(),
-    onError: (message, code) => console.error(code, message),
-  },
-});
-client.connect();
-```
-
-`sessionId` is your browser's own stable id, kept across reloads; `runtimeSessionId` is the coding-agent session your server authorized for it.
-[Stream output](/sandbox/streaming) covers the event types and what to do with each.
+Treat it like your account key. An answer can hold it even when you didn't ask, so never write a whole sandbox answer to a log.
 
 ## Agents that share a sandbox
 

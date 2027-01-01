@@ -1,7 +1,7 @@
 // What the reference scripts share: reading a published npm package without installing or running it, and
 // rewriting the generated part of a page.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, inflateRawSync } from 'node:zlib';
 import { join, relative } from 'node:path';
 
 export const ROOT = new URL('..', import.meta.url).pathname;
@@ -20,16 +20,57 @@ function* untar(buf) {
   }
 }
 
-export const getJson = (url) => fetch(url, { signal: AbortSignal.timeout(30000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+// Minimal zip reader, for Python wheels: yields [path, Buffer] for each file in the central directory.
+function* unzip(buf) {
+  let end = buf.length - 22;
+  while (buf.readUInt32LE(end) !== 0x06054b50) end -= 1;
+  for (let i = 0, off = buf.readUInt32LE(end + 16); i < buf.readUInt16LE(end + 10); i += 1) {
+    const [method, size, nameLength, extra, comment, at] = [buf.readUInt16LE(off + 10), buf.readUInt32LE(off + 20), buf.readUInt16LE(off + 28), buf.readUInt16LE(off + 30), buf.readUInt16LE(off + 32), buf.readUInt32LE(off + 42)];
+    const from = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
+    const body = buf.subarray(from, from + size);
+    yield [buf.toString('utf8', off + 46, off + 46 + nameLength), method === 8 ? inflateRawSync(body) : body];
+    off += 46 + nameLength + extra + comment;
+  }
+}
+
+// The response body, or null after three attempts; the build log then says why.
+async function read(url, how) {
+  let why = '';
+  for (let i = 0; i < 3; i += 1) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
+      if (r.ok) return await r[how]();
+      why = `HTTP ${r.status}`;
+    } catch (error) { why = String(error.cause?.code ?? error.cause ?? error); }
+  }
+  console.warn(`${url}: ${why}`);
+  return null;
+}
+export const getJson = (url) => read(url, 'json');
 
 // The newest published version as { name, version, files: Map(path inside the package -> text) }, or null when npm
 // cannot be reached; the caller then keeps what is committed.
 export async function npmPackage(name) {
   const meta = await getJson(`https://registry.npmjs.org/${name.replace('/', '%2f')}/latest`);
-  const tarball = meta && await fetch(meta.dist.tarball, { signal: AbortSignal.timeout(60000) }).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+  const tarball = meta && await read(meta.dist.tarball, 'arrayBuffer');
   if (!tarball) return null;
   const files = new Map([...untar(gunzipSync(Buffer.from(tarball)))].map(([path, b]) => [path.replace(/^package\//, ''), b.toString('utf8')]));
   return { name, version: meta.version, files };
+}
+
+// The newest version on PyPI, in the same form.
+export async function pythonPackage(name) {
+  const meta = await getJson(`https://pypi.org/pypi/${name}/json`);
+  const wheel = meta?.urls.find((u) => u.packagetype === 'bdist_wheel');
+  const body = wheel && await read(wheel.url, 'arrayBuffer');
+  if (!body) return null;
+  return { name, version: meta.info.version, files: new Map([...unzip(Buffer.from(body))].map(([path, b]) => [path, b.toString('utf8')])) };
+}
+
+// A JSON document the service publishes, in the same form. Its version is the document's own.
+export async function publishedJson(url) {
+  const json = await getJson(url);
+  return json && { name: url, version: json.info?.version ?? '', json };
 }
 
 export const readPage = (page) => readFileSync(join(ROOT, 'pages', page), 'utf8');
@@ -40,12 +81,22 @@ export function writePage(page, next) {
   return true;
 }
 
-// Every page as { page: 'sandbox/errors.mdx', lines }.
+// Every page as { page: 'sandbox/errors.mdx', lines }, with the generated parts left blank: a check of what people wrote
+// must not stop the build over a package's own text.
+function handWritten(lines) {
+  let generated = false;
+  return lines.map((l) => {
+    if (l.startsWith('{/* generated:')) generated = true;
+    const keep = !generated;
+    if (l.startsWith('{/* /generated:')) generated = false;
+    return keep ? l : '';
+  });
+}
 export function allPages(dir = join(ROOT, 'pages')) {
   return readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => {
     const path = join(dir, e.name);
     if (e.isDirectory()) return allPages(path);
-    return e.name.endsWith('.mdx') ? [{ page: relative(join(ROOT, 'pages'), path), lines: readFileSync(path, 'utf8').split('\n') }] : [];
+    return e.name.endsWith('.mdx') ? [{ page: relative(join(ROOT, 'pages'), path), lines: handWritten(readFileSync(path, 'utf8').split('\n')) }] : [];
   });
 }
 
@@ -60,6 +111,7 @@ export function writeRegion(page, region, body) {
 
 // The docs say "coding agent", "sandbox" and "Tangle" where the packages say "harness", "box" and "the operator".
 const SITE_WORDS = [
+  [/\bsidecar\b(?!_)/g, 'sandbox runtime'],
   [/(?<![-./<"'\w])\b(H|h)arness(?:(es)|)\b(?![-./:>"=]\S)/g, (_, h, es) => `${h === 'H' ? 'Coding' : 'coding'} agent${es ? 's' : ''}`],
   [/(?<![-./<"'\w])\bbox(?:(es)|)\b(?![-./:>"=]\S)/g, (_, es) => (es ? 'sandboxes' : 'sandbox')],
   [/\b([Aa])sk the operator\b/g, '$1sk support'],

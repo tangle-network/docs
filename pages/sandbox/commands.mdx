@@ -6,6 +6,8 @@ Run a shell command and read its exit code and output, run Python or TypeScript 
 
 ## Run a command
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -13,17 +15,11 @@ Run a shell command and read its exit code and output, run Python or TypeScript 
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create();
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ maxSpendUsd: 0.1 });
 try {
-  const { exitCode, stdout, stderr } = await box.exec(
-    "python3 -c 'import platform; print(platform.platform())'",
-  );
-  console.log(exitCode, stdout, stderr);
+  const { exitCode, stdout } = await box.exec("python3 -c 'print(sum(range(1_000_000)))'");
+  console.log(exitCode, stdout.trim());
 } finally {
   await box.delete();
 }
@@ -33,29 +29,30 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus
+from tangle_sandbox import Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create()
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
-    print(result.exit_code, result.stdout)
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(max_spend_usd=0.1)
+    try:
+        result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
+        print(result.exit_code, result.stdout.strip())
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle exec my-project -- python3 -c 'import platform; print(platform.platform())'
+tangle sandbox create --name my-project --max-spend-usd 0.10
+tangle exec my-project -- python3 -c 'print(sum(range(1_000_000)))'
 echo $?   # the remote exit code
+tangle sandbox delete my-project --force
 ```
 </Tabs.Tab>
 </Tabs>
+
+The SDK programs print `0 499999500000`: the exit code, then the output.
 
 `exec` returns `{ exitCode, stdout, stderr }`. A non-zero exit code is a result, not an error, so check `exitCode` yourself. The command runs under `/bin/sh -c` in the workspace.
 
@@ -67,70 +64,158 @@ echo $?   # the remote exit code
 | `sessionId` | Resolves `cwd` inside that task session's isolated workspace. |
 | `signal` | An `AbortSignal` that cancels the call. |
 
+This program runs a project's tests in its own folder, with a time limit, and prints the totals:
+
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 0.1,
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
 try {
-  await box.fs.mkdir("app", { recursive: true });
-  await box.write("app/package.json", JSON.stringify({
-    name: "ci-example", version: "1.0.0", private: true,
-    scripts: { test: "node check.cjs" },
-  }));
-  await box.write("app/check.cjs", 'if (process.env.CI !== "true") process.exit(1); console.log("CI environment received");');
-  const lock = await box.exec("npm install --package-lock-only --ignore-scripts", { cwd: "/home/agent/app" });
-  assert.equal(lock.exitCode, 0, lock.stderr);
-  const build = await box.exec("npm ci && npm test", {
-    cwd: "/home/agent/app", env: { CI: "true" }, timeoutMs: 60_000,
+  const tests = await box.exec("npm ci --silent && npm test", {
+    cwd: "/home/agent/sandbox-demo",
+    env: { CI: "true" },
+    timeoutMs: 120_000,
   });
-  assert.equal(build.exitCode, 0, build.stderr || build.stdout);
-  assert(build.stdout.includes("CI environment received"));
-  console.log(build.stdout);
+  console.log("exit code", tests.exitCode);
+  console.log(tests.stdout.match(/(tests|pass|fail) \d+$/gm)?.join(", "));
 } finally {
   await box.delete();
 }
 ```
 
-For work longer than the exec ceiling, start a [background process](#run-a-long-running-process).
+Three tests of this demo project fail on purpose, so it prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+exit code 1
+tests 9, pass 6, fail 3
+```
+
+For longer work, start a [background process](#run-a-long-running-process).
+
+### When a command hangs
+
+A command that isn't done in time is stopped, and the call fails with `PROCESS_TIMEOUT` (408) and `Process timed out after 30000ms`. What it printed until then is on the error, and usually shows where it waits:
+
+{/* sandbox-proof: run */}
+
+```ts filename="hang.mts"
+import { Sandbox, SandboxError } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
+try {
+  // A web server never ends, so this call can't either.
+  await box.exec("echo building; echo serving; python3 -m http.server 8000", { timeoutMs: 5_000 });
+} catch (error) {
+  if (!(error instanceof SandboxError) || error.code !== "PROCESS_TIMEOUT") throw error;
+  console.log(error.code, "- the last line was:", error.stdout?.trim().split("\n").at(-1));
+} finally {
+  await box.delete();
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+PROCESS_TIMEOUT - the last line was: serving
+```
+
+| The last line | Why it waits | What to do |
+|---|---|---|
+| A server's address, or `watching for changes` | It is meant to run forever. | Start it with [`box.process.spawn()`](#run-a-long-running-process). For tests, turn watch mode off, for example with `CI=true`. |
+| A question such as `Continue? [y/N]` | `exec` has no keyboard, so nobody answers. | Pass the command's own flag, such as `--yes`, or use a [terminal](/sandbox/terminals). |
+| A download or an install that stands still | It is large, or the host can't be reached. | Look for refused hosts with [`box.egress.denials()`](/sandbox/egress). If there are none, raise `timeoutMs`. |
+| It goes on printing | It only needs more time. | Raise `timeoutMs` up to [the limit](/sandbox/limits#commands-and-code), or run it in the background. |
+| Nothing at all | Many programs keep their output back until they end. | Run Python with `-u`, and read the output [while it runs](/sandbox/streaming#stream-a-processs-output). |
+
+In the CLI, `tangle exec --timeout 300000` sets the time in milliseconds.
+Python's error has the same code, but not the output. Send it to a file to read it afterwards: `box.exec("npm test > /tmp/test.log 2>&1", timeout_ms=300_000)`.
 
 ### From the CLI
 
 `tangle exec <sandbox> -- <command>` writes the remote stdout and stderr to your local streams and exits with the remote exit code. Put `--` before the command so its flags are not read as `tangle` flags. One argument runs as a shell script; several arguments are each shell-quoted and joined.
 
+This starts a sandbox with the same demo project. The CLI examples further down use it too:
+
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle exec my-project --cwd /home/agent/app --env CI=true -- npm test
-tangle exec my-project -- 'cd app && npm ci && npm test'
+tangle sandbox create --name my-project --max-spend-usd 0.50 \
+  --git-url https://github.com/tangle-network/sandbox-demo
+tangle exec my-project -- 'npm ci --silent && npm test'
+tangle exec my-project --cwd /home/agent/sandbox-demo --env CI=true -- npm test
 ```
+
+Three of the demo's tests fail on purpose, so both test runs list them and end with exit code 1.
+Delete the sandbox with `tangle sandbox delete my-project --force` when you're done.
+
+## Run commands as root
+
+Create a Firecracker sandbox with `privilege: "rootless"`, and its commands run as root. They can install packages with `apt-get` and make folders such as `/app`:
+
+{/* sandbox-proof: run */}
+
+```ts filename="root.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  runtime: "firecracker",
+  privilege: "rootless",
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+});
+try {
+  const setup = await box.exec(
+    "apt-get update -qq && apt-get install -y -qq --no-install-recommends htop && mkdir -p /app && id -un",
+    { timeoutMs: 180_000 },
+  );
+  if (setup.exitCode !== 0) throw new Error(setup.stderr || setup.stdout);
+  const run = await box.exec("cd /app && htop --version > out.txt && cat out.txt");
+  console.log(run.stdout);
+} finally {
+  await box.delete();
+}
+```
+
+In the CLI, add `--runtime firecracker --privilege rootless` to `tangle sandbox create`. Over HTTP, send the same two fields.
+
+- **Who sees it:** only commands run this way see the packages and the new top-level folders. Terminals, agent turns, file calls and the sandbox's own Docker don't.
+- **The folder:** start with `cd /app && …`. The `cwd` option doesn't find a folder outside the home folder that a command made.
+- **What stays:** both come back when the sandbox resumes on its own disk. A snapshot holds only the home folder, so a sandbox made from one doesn't have them.
+- **How far root goes:** it is root inside the sandbox only, with no access to the machine's devices. It needs `runtime: "firecracker"`.
+- **Network:** a sandbox with an agent or a [network policy](/sandbox/egress) needs the package servers on its list.
+
+To start many sandboxes with the same packages, [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 
 ## Install Debian packages for a build
 
-If a build needs `apt-get`, run it in a private Debian container inside a Firecracker sandbox. The ordinary sandbox shell runs without sudo. Inside the container, root maps to your unprivileged sandbox user.
+You can also keep a build's packages out of the sandbox: run it in a private Debian container inside a Firecracker sandbox. This needs no `privilege`. Inside the container, root maps to your unprivileged sandbox user.
 
-This example installs `jq` and writes its version to a file. `--workspace` mounts the sandbox’s `project` directory at `/workspace` in the container, so a second command can read the file after the container exits.
+This example installs `jq` and adds up some orders with it. `--workspace` mounts the sandbox’s `project` directory at `/workspace` in the container, so you can read the result after the container exits.
 
 {/* sandbox-proof: run */}
 
 ```ts copy
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const apiKey = process.env.TANGLE_API_KEY;
-if (!apiKey) throw new Error("Set TANGLE_API_KEY first");
-const client = new Sandbox({ apiKey, baseUrl: "https://sandbox.tangle.tools" });
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   agent: false,
   runtime: "firecracker",
   ownerContext: "isolated",
+  maxSpendUsd: 0.1,
   maxLifetimeSeconds: 300,
   egressPolicy: {
     mode: "strict",
@@ -143,23 +228,35 @@ const box = await client.create({
   },
 });
 try {
+  await box.write("project/orders.json", JSON.stringify([
+    { customer: "acme", amount: 1200 },
+    { customer: "globex", amount: 950 },
+    { customer: "acme", amount: 300 },
+  ]));
+  await box.write("project/totals.jq", "group_by(.customer)[] | [.[0].customer, (map(.amount) | add)] | @tsv");
+
   const image = "docker.io/library/debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
   const build = await box.exec(`
-    mkdir project &&
     tangle-oci-run --workspace "$PWD/project" ${image} sh -ec '
       apt-get -o APT::Update::Error-Mode=any update -qq
       apt-get install -y -qq jq
-      jq --version > version.txt
+      jq -r -f totals.jq orders.json > totals.tsv
     '
   `, { timeoutMs: 180_000 });
-  assert.equal(build.exitCode, 0, build.stderr || build.stdout);
-  const result = await box.exec("cat project/version.txt");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.match(result.stdout, /^jq-\d/);
-  console.log(result.stdout.trim());
+  if (build.exitCode !== 0) throw new Error(build.stderr || build.stdout);
+  console.log((await box.read("project/totals.tsv")).trim());
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+acme	1500
+globex	950
 ```
 
 This example pulls Debian for each build. Its image layers use workspace disk space until the command ends. Run the install and the build in the same call, since the container is discarded on exit. The [network policy](/sandbox/egress) must allow both the registry and the package sources.
@@ -173,111 +270,105 @@ For a build that needs Node.js, Python or a C compiler, use `docker.io/library/n
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+// Every call shares the session "orders", so the loaded data stays in memory.
+async function python(code: string) {
+  const run = await box.runCode("python", code, { sessionId: "orders" });
+  if (run.exitCode !== 0) throw new Error(run.stderr);
+  return run.stdout.trim();
+}
+
 try {
-  const initialized = await box.runCode("python", "values = [1, 2, 3]", { sessionId: "analysis" });
-  assert.equal(initialized.exitCode, 0, initialized.stderr);
-  const run = await box.runCode("python", "print(sum(values))", { sessionId: "analysis" });
-  assert.equal(run.exitCode, 0, run.stderr);
-  assert.equal(run.stdout.trim(), "6");
-  console.log(run.stdout);
+  await box.write("orders.csv", "customer,amount\nacme,1200\nglobex,950\nacme,300\n");
+  await python(`
+import csv
+from collections import Counter
+totals = Counter()
+for row in csv.DictReader(open("/home/agent/orders.csv")):
+    totals[row["customer"]] += int(row["amount"])
+`);
+  console.log("total       ", await python("print(sum(totals.values()))"));
+  console.log("best customer", await python("print(*totals.most_common(1)[0])"));
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+total         2450
+best customer acme 1500
 ```
 
 The result adds `durationMs` and `results` to the exit code and output. Each entry in `results` is typed: `text`, `json`, `image`, `html`, `dataframe` or `error`, so a chart or a table arrives as data rather than printed text.
 
-`cwd` applies when the kernel is created. `idempotencyKey` makes a retried call return the first call's result instead of running twice.
+`env` sets variables for one call, and the next call has the old values back. Put this inside the `try` of the program above:
 
-A full example that writes a CSV and sums it:
-
-{/* sandbox-proof: run */}
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
 
 ```ts
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create();
-try {
-  await box.write("/home/agent/orders.csv", [
-    "customer,amount",
-    "acme,1200",
-    "globex,950",
-    "acme,300",
-  ].join("\n"));
-  const run = await box.runCode("python", `
-import csv, json
-from collections import defaultdict
-totals = defaultdict(float)
-for row in csv.DictReader(open("/home/agent/orders.csv")):
-    totals[row["customer"]] += float(row["amount"])
-print(json.dumps(sorted(totals.items(), key=lambda kv: -kv[1])))
-`);
-  console.log(run.exitCode, JSON.parse(run.stdout));
-} finally {
-  await box.delete();
-}
+const source = 'import os; print(os.environ.get("REGION", "none"))';
+const first = await box.runCode("python", source, { sessionId: "orders", env: { REGION: "eu" } });
+const second = await box.runCode("python", source, { sessionId: "orders" });
+console.log(first.stdout.trim(), second.stdout.trim()); // eu none
 ```
+
+A name the sandbox sets itself, such as `PATH` or `HOME`, is refused with status 400.
+
+`cwd` applies when the kernel is created. `idempotencyKey` makes a retried call return the first call's result instead of running twice.
 
 In the CLI, `tangle run` sends a file, or stdin with `-`, to the same kernels. The language comes from the file extension or `--lang`, and `--session` keeps state between calls. Image results are written to a local directory; `--save-images <dir>` picks it.
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+echo 'values = [1, 2, 3]' > analysis.py
 tangle run my-project analysis.py --session analysis
-echo 'print(df.shape)' | tangle run my-project - --lang python --session analysis
+echo 'print(sum(values))' | tangle run my-project - --lang python --session analysis   # 6
 ```
 
 ## Run a long-running process
 
-`process.spawn` starts a command in the background and returns a handle at once.
+`process.spawn` starts a command in the background and returns a handle at once. Use it for a server: one started inside `exec`, even with `nohup`, can stop when that command ends. This program starts a web server, waits until it is ready and requests a page from it:
 
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  const server = await box.process.spawn("python3 -u -m http.server 8000", { timeoutMs: 30_000 });
-  assert(Number.isInteger(server.pid));
-  try {
-    const status = await server.status();
-    assert.equal(status.running, true);
-    let ready = false;
-    for await (const chunk of server.stdout()) {
-      if (chunk.includes("Serving HTTP")) { ready = true; break; }
-    }
-    assert(ready, "Server exited before its startup message");
-  } finally {
-    await server.kill("SIGTERM");
+  await box.write("site/index.html", "<h1>Hello from a sandbox</h1>\n");
+  const server = await box.process.spawn("python3 -u -m http.server 8000 --directory site");
+
+  // The server says when it is ready. If it ends first, this loop ends too.
+  for await (const text of server.stdout()) {
+    if (text.includes("Serving HTTP")) break;
   }
-  const exit = await server.wait();
-  assert(Number.isInteger(exit));
-  assert.equal((await server.status()).running, false);
-  console.log("Server stopped with exit code", exit);
+
+  const page = await box.exec("curl -fsS http://localhost:8000/");
+  if (page.exitCode !== 0) throw new Error(page.stderr);
+  console.log("process", server.pid, "answers", page.stdout.trim());
+  await server.kill("SIGTERM");
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+process 4211 answers <h1>Hello from a sandbox</h1>
 ```
 
 | Handle member | Returns |
@@ -295,68 +386,98 @@ try {
 
 `spawnExact(executable, args, options)` runs a program without a shell, so arguments are passed exactly. Its `stdin` option writes those bytes and then closes stdin. For a program you need to type into, open a [terminal](/sandbox/terminals).
 
+Use it when a value comes from a user. Here the customer's name would break a shell command, and the data goes in through stdin without a file:
+
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const customer = `Bob's "Bikes" & Co`; // typed by a user
+const orders = `customer,amount
+"Bob's ""Bikes"" & Co",120
+acme,300
+"Bob's ""Bikes"" & Co",45
+`;
+const script = `
+import csv, sys
+print(sum(int(row["amount"]) for row in csv.DictReader(sys.stdin) if row["customer"] == sys.argv[1]))
+`;
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  const proc = await box.process.spawnExact("python3", ["-c", "import pathlib,sys; text=sys.stdin.read().upper(); pathlib.Path('upper.txt').write_text(text)"], {
-    stdin: "hello from the caller\n", timeoutMs: 30_000,
+  const proc = await box.process.spawnExact("python3", ["-c", script, customer], {
+    stdin: orders,
+    timeoutMs: 30_000,
   });
-  assert.equal(await proc.wait(), 0);
-  assert.equal(await box.read("upper.txt"), "HELLO FROM THE CALLER\n");
-  console.log(await box.read("upper.txt"));
+  let output = "";
+  for await (const text of proc.stdout()) output += text;
+  if ((await proc.wait()) !== 0) throw new Error("the script failed");
+  console.log(customer, output.trim());
 } finally {
   await box.delete();
 }
 ```
 
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+Bob's "Bikes" & Co 165
+```
+
 ### Jobs that survive restarts
 
-`process.jobs` runs a process the platform owns. It is admitted durably, retried by your restart policy, and readable from any client after your own process exits.
+`process.jobs` runs a process the platform owns. It is admitted durably, retried by your restart policy, and readable from any client after your own process exits. For that, keep the sandbox's id and the job's id.
+
+The report below fails on its first try with exit code 75, which `restart` lists as worth another try:
 
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  await box.write("build_index.py", "from pathlib import Path\nPath('index.txt').write_text('indexed\\n')\n");
-  const spec = {
-    id: "nightly-index", executable: "/bin/sh", args: ["-c", "python3 build_index.py"],
-    cwd: "/home/agent", envKeys: [], deadlineAt: Date.now() + 30_000,
+  await box.write("report.sh", `
+if [ ! -f .tried ]; then touch .tried; echo "source not ready" >&2; exit 75; fi
+echo "3 orders, USD 2450" > report.txt
+`);
+  await box.process.jobs.submit({
+    id: "nightly-report",
+    executable: "/bin/sh",
+    args: ["report.sh"],
+    cwd: "/home/agent",
+    envKeys: [],
+    deadlineAt: Date.now() + 60_000,
     restart: { maxAttempts: 3, initialBackoffMs: 1_000, maxBackoffMs: 10_000, exitCodes: [75], afterInterruption: true },
-  };
-  await box.process.jobs.submit(spec);
-  const deadline = Date.now() + 35_000;
-  let job = await box.process.jobs.get(spec.id);
-  while (job && ["queued", "running", "retrying"].includes(job.state) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    job = await box.process.jobs.get(spec.id);
+  });
+
+  // Another program can ask too, with the sandbox's id and the job's id.
+  let job = await box.process.jobs.get("nightly-report");
+  while (job && ["queued", "running", "retrying", "stopping"].includes(job.state)) {
+    await sleep(1000);
+    job = await box.process.jobs.get("nightly-report");
   }
-  assert(job, "Managed job disappeared");
-  assert.equal(job.state, "succeeded");
-  assert.equal(job?.lastExitCode, 0);
-  assert.equal(await box.read("index.txt"), "indexed\n");
-  console.log(job.state, job.attempt);
+  if (job?.state !== "succeeded") throw new Error(`Job ended as ${job?.state ?? "missing"}`);
+  console.log(job.state, "on attempt", job.attempt);
+  console.log((await box.read("report.txt")).trim());
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+succeeded on attempt 2
+3 orders, USD 2450
 ```
 
 States are `queued`, `running`, `retrying`, `stopping`, `succeeded`, `failed`, `cancelled` and `expired`. `jobs.cancel(id)` stops a job, and `jobs.resume(id, options)` retries a failed attempt with the same command, deadline and attempt budget.
@@ -370,10 +491,10 @@ States are `queued`, `running`, `retrying`, `stopping`, `succeeded`, `failed`, `
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle process spawn my-project 'python3 -m http.server 8000'   # prints the pid
+tangle process spawn my-project 'python3 -m http.server 8000'   # prints the pid; use it instead of 4211
 tangle process list my-project
 tangle process get my-project 4211
-tangle process logs my-project 4211          # until the process exits
+tangle process logs my-project 4211          # until the process exits; Ctrl-C leaves it running
 tangle process logs my-project 4211 --json   # one JSON entry per line
 tangle process kill my-project 4211
 ```
@@ -387,15 +508,10 @@ tangle process kill my-project 4211
 {/* sandbox-proof: run */}
 
 ```python
-import os
-
 from tangle_sandbox import CodeExecutionOptions, ExecOptions, Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(max_spend_usd=0.1)
     try:
         result = box.exec(
             'echo "$GREETING from $PWD"',
@@ -407,6 +523,33 @@ with Sandbox(
         box.run_code("python", "values = [1, 2, 3]", kernel)
         run = box.run_code("python", "print(sum(values))", kernel)
         print(run.exit_code, run.stdout.strip())
+    finally:
+        box.delete()
+```
+
+`run_code` also returns `results`, with the same types as in TypeScript: `text`, `json`, `image`, `html`, `dataframe` and `error`. A matplotlib figure arrives as an `image` whose `data` is the PNG in base64, so you can save a chart without a file in the sandbox:
+
+{/* sandbox-proof: run */}
+
+```python
+import base64
+from pathlib import Path
+
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create()
+    try:
+        run = box.run_code("python", """
+import matplotlib.pyplot as plt
+plt.bar(["acme", "globex"], [1500, 950])
+plt.show()
+""")
+        if run.exit_code != 0:
+            raise RuntimeError(run.stderr)
+        for number, part in enumerate(run.results):
+            if part["type"] == "image":
+                Path(f"chart-{number}.{part['format']}").write_bytes(base64.b64decode(part["data"]))
     finally:
         box.delete()
 ```

@@ -8,7 +8,7 @@ const Footer = () => {
       <div className="w-full p-4 border-t border-gray-700 shadow bg-tangleLogoTextColor md:flex md:items-center md:justify-between md:p-6 dark:bg-gray-800 dark:border-gray-600">
         <span className="text-sm !text-gray-300 sm:text-center">
           {/* One footer line on every Tangle site; the shared SiteFooter prints the same. */}
-          © {new Date().getUTCFullYear()}{" "}
+          © {process.env.BUILD_YEAR}{" "}
           <a href="https://tangle.tools/" className="hover:underline">
             Tangle
           </a>
