@@ -175,7 +175,7 @@ on:
 
 No provider connection is needed. Creating the workflow returns its hook URL, `POST /v1/hooks/{workflowId}`, and a bearer token, shown once; rotate the token with `POST /v1/workflows/{id}/hook-token/rotate`.
 Callers post a JSON object with `Authorization: Bearer <token>`, and the body becomes `${trigger.*}`: `${trigger.brief}` reads a posted `brief` field.
-Limits: 256 KiB body, 120 requests a minute per workflow, and a repeat on the same day (UTC) starts no second run. A repeat is a delivery with the same `Idempotency-Key` header or, without that header, the same body.
+Limits: 256 KiB body, 120 requests a minute per workflow, and a repeat on the same day (UTC) starts no second run. A repeat is a delivery with the same `Idempotency-Key` header or, without that header, the same body. If two events can look the same, give each its own key. A new run answers `202`, a repeat `200`, both with the run's id in `runId`.
 
 <span id="action-kinds-do" />
 
@@ -955,7 +955,11 @@ A valid path that finds no data resolves to an empty string, with no error, so u
 
 ### Text you post
 
-When `integration.invoke` or a decision's `notify` posts to GitHub, Slack, Discord, Telegram, Microsoft Teams, Linear or Jira, each `${...}` in the text appears as it was written. It notifies nobody, loads no picture and hides no address. What you type around it works as usual. Three functions choose something else:
+When `integration.invoke` or a decision's `notify` posts to GitHub, Slack, Discord, Telegram, Microsoft Teams, Linear or Jira, each `${...}` in the text appears as it was written. It notifies nobody, loads no picture and hides no address. What you type around it works as usual.
+
+Every other app gets each value as it is, with its links, pictures and names. Mail, GitLab and Mattermost are among them. There, put text that an agent or another person wrote in `forComment`, or in `forChat` for a chat.
+
+Three functions choose how a value is written:
 
 | Function | Result |
 | --- | --- |
@@ -1012,6 +1016,8 @@ What each condition can read:
 | Step `if`                           | `trigger.*` and the steps the step is certain to run after, by id or index |
 | `needs[].when`                      | `trigger.*` and any step, by id or index                                   |
 | `wait.event` and `decision` `match` | The delivery (`trigger.*`) only; put step data in `value`                  |
+
+In a trigger's `when`, `value` can name another field of the same event: `{ path: trigger.payload.pull_request.base.ref, op: eq, value: "${trigger.payload.repository.default_branch}" }` matches only pull requests into the default branch.
 
 <span id="artifacts-and-kv-state" />
 
