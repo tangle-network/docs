@@ -52,7 +52,7 @@ tangle sandbox delete my-project --force
 </Tabs.Tab>
 </Tabs>
 
-`tangle sandbox create` waits until the sandbox runs and prints its id, SSH line and URLs. It has no `--no-wait` flag. Its `--timeout` flag is the HTTP request timeout in milliseconds, not the sandbox lifetime.
+`tangle sandbox create` waits until the sandbox runs and prints its id, SSH line and URLs. Its `--timeout` flag is the HTTP request timeout in milliseconds, not the sandbox lifetime.
 
 ## Choose the image, isolation and size
 
@@ -181,9 +181,8 @@ stops by 2026-12-31T09:10:00.000Z
 
 A running sandbox reports its deadline: `box.lifetime` holds `maxSeconds`,
 `startedAt` and `endsAt`, as of the last read. The [REST answer](/sandbox/api-reference/sandboxes)
-has the same field; the Python SDK does not have it yet. `expiresAt` is a
-different field and can be empty. `maxLifetimeSeconds` is not guaranteed
-uptime: the idle timeout or a stop can end the sandbox earlier.
+has the same field; from Python, read it there. `expiresAt` is a different field and
+can be empty. The idle timeout or a stop can end the sandbox before its deadline.
 
 The CLI flags are `--lifetime` and `--idle-timeout`. Each takes seconds or a duration such as `90m`. Their defaults are in the [CLI reference](/sandbox/cli/sandboxes#tangle-sandbox-create).
 
@@ -261,7 +260,7 @@ First read what `create()` said:
 |---|---|---|
 | `Sandbox create did not complete within 120000ms.` | Your program stopped waiting. The start may still go on, and the end of the message has the key to join it. | Create again with that `idempotencyKey`. You get the same sandbox, not a second one. |
 | `SANDBOX_CREATE_READINESS_FAILED`, `Sandbox … did not become ready` | It exists, but didn't reach `running`. | Read it with the id in the message, or delete it. |
-| `CAPACITY_EXHAUSTED`, `HOST_PRESSURE` | No room right now. Nothing was created. | [The SDKs have already tried for a while](/sandbox/errors#retry-the-right-errors). Try later. |
+| `CAPACITY_EXHAUSTED`, `HOST_PRESSURE` | There was no room. Nothing was created. | [The SDKs have already tried for a while](/sandbox/errors#retry-the-right-errors). Try later. |
 | `STARTUP_SCRIPT_FAILED` | Your own script ended with an error. | [Read its last lines](/sandbox/startup-scripts). |
 | `GIT_CLONE_REFUSED` | The repository is private or the address is wrong. | [Give it access](/sandbox/git#clone-a-private-repository). |
 

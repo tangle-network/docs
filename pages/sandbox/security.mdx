@@ -1,6 +1,6 @@
-# Isolation, privacy and compliance
+# Isolation and privacy
 
-What separates your sandbox from other workloads, what data leaves it, and how to run under HIPAA.
+What separates your sandbox from other workloads, what data leaves it, and how to keep credentials safe.
 
 ## Pick the isolation
 
@@ -84,24 +84,15 @@ const box = await client.create({
 
 These settings act at the sandbox's boundary. Files in the workspace and snapshots keep your content unchanged.
 
-## Run under HIPAA
+<span id="run-under-hipaa" />
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+## Patient data
 
-```ts
-const box = await client.create({ compliance: { hipaa: true } });
-```
+Don't use Tangle for patient data (PHI).
 
-`compliance` also takes `["hipaa"]`. The sandbox is placed only where your HIPAA entitlement allows, or the create is refused:
+<span id="credentials-that-can-leak" />
 
-| Code | Cause |
-|---|---|
-| `COMPLIANCE_NOT_ENTITLED` | Your account is not enabled for HIPAA workloads. |
-| `COMPLIANCE_CELL_UNAVAILABLE` | No HIPAA-eligible placement can take the sandbox now. |
-
-`GET /v1/sandboxes/{id}/placement-attestation` returns the verified evidence, minted by the platform's controller, of where a HIPAA sandbox was placed. How to enable HIPAA and pin model traffic: [Enable HIPAA](/gateway/hipaa/enable) and [Sandbox compliance pinning](/gateway/hipaa/sandbox-pinning).
-
-## Credentials that can leak
+## Keep credentials safe
 
 | Credential | Where it can end up | What to do |
 |---|---|---|
@@ -113,9 +104,7 @@ const box = await client.create({ compliance: { hipaa: true } });
 
 ## Python and REST
 
-The Python client accepts `runtime`, `egress_policy`, `privacy` and `compliance` in [create options](/sandbox/sdk-python/client). To start an isolated sandbox, use `client.create_isolated()`. For placement attestation, use the HTTP route and check the response status.
-
-Read the attestation with `GET /v1/sandboxes/{id}/placement-attestation`.
+The Python client accepts `runtime`, `egress_policy` and `privacy` in [create options](/sandbox/sdk-python/client). To start an isolated sandbox, use `client.create_isolated()`.
 
 ## Next
 

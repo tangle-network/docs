@@ -137,13 +137,13 @@ Only your account can use a personal template.
 
 ## Public templates
 
-Save a personal template, or [share one with your team](#share-a-template-with-your-team). The public gallery isn't open yet: publishing answers `PUBLIC_TEMPLATES_NOT_OPEN` (403) and stores nothing. Want your template in it? Email [drew@tangle.tools](mailto:drew@tangle.tools?subject=Public%20template).
+Ready-made ones are at [sandbox.tangle.tools/templates](https://sandbox.tangle.tools/templates).
 
 ## Share a template with your team
 
 A team template is visible to everyone in the team.
 
-Owners and admins of the team save it in the dashboard, from a sandbox that belongs to the team. Open [Templates](https://sandbox.tangle.tools/dashboard/templates), choose **New template** and the sandbox, and pick the team under **Who can use it**. [An API key can't do this](/sandbox/teams#what-an-api-key-can-do).
+Owners and admins of the team save it in the dashboard, from a sandbox that belongs to the team. Open [Templates](https://sandbox.tangle.tools/dashboard/templates), choose **New template** and the sandbox, and pick the team under **Who can use it**.
 
 A teammate finds it on the same page, when the team is chosen in the workspace menu. In the CLI, signed in with `tangle auth login`, you list and delete a team's templates:
 
@@ -154,7 +154,7 @@ tangle team templates list
 tangle team templates delete "$TEMPLATE_ID"
 ```
 
-The CLI has no command that saves a personal template. Over REST, create with `POST /v1/templates` (`name`, `snapshotId`, `sourceSandboxId`, optional `description`, `environment` and `config`), list with `GET /v1/templates`, and delete with `DELETE /v1/templates/{id}`. They appear in `environments.list()` as `template:<id>`.
+For a personal template over REST, create with `POST /v1/templates` (`name`, `snapshotId`, `sourceSandboxId`, optional `description`, `environment` and `config`), list with `GET /v1/templates`, and delete with `DELETE /v1/templates/{id}`. They appear in `environments.list()` as `template:<id>`.
 
 <span id="custom-images" />
 
@@ -231,13 +231,9 @@ const box = await client.create({ environment: image.id, runtime: "docker", maxS
 
 The build runs on a machine of its own that is deleted when it ends. It can't reach your other sandboxes.
 
-### Publish an image from a running sandbox
-
-`box.images.publish` needs a deployment with an image builder. `sandbox.tangle.tools` has none, so the call fails there with a `501`. Build the image from its Dockerfile with `Image`, as above.
-
 ## Python and REST
 
-Python lists environments and starts from a template with `template_id` on create. It has no methods to create templates or build images. Call those routes with `client.fetch`, which returns the raw response and does not raise on an error status:
+Python lists environments and starts from a template with `template_id` on create. To create templates and build images, use `client.fetch`. It returns the raw response and does not raise on an error status:
 
 {/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
 

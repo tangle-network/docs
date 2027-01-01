@@ -81,7 +81,7 @@ curl -sS -X PUT "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/spend-cap
 </Tabs.Tab>
 </Tabs>
 
-The Python SDK reads the limit but can't change it; use the REST call there.
+From Python, change the limit with the REST call.
 
 ### Check a ten-cent limit
 
@@ -161,7 +161,6 @@ held and remaining amounts in dollars, in that order.
 
 - Give each automation a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). All its sandboxes draw from that budget. When it runs out, running sandboxes stop and new calls fail.
 - Set `budgetUsd` on `client.fleets.create()` and read `fleet.spend()` to limit a fleet. `policy.maxSpendUsd` checks only the estimate at creation.
-- Set a separate budget and time limit on each [GPU lease](/sandbox/gpu-leases). Detach the lease to stop its charges even when the machine is stopped.
 
 ## See what you have spent
 
@@ -356,7 +355,7 @@ To tag a sandbox you already have, call `client.setUsageTags(box.id, { customer:
 | `since`, `until` | The period. Default: the last 24 hours, or the last 30 days with `day`. |
 | `tags` | Count only sandboxes that have all of these tags. |
 
-Each row also has `start`, `end` and `costUsd`. The last minute of a sandbox that is still running can be missing until the next read. GPU leases and egress are not in these rows.
+Each row also has `start`, `end` and `costUsd`. The last minute of a sandbox that is still running can be missing until the next read. For data sent out, read [`box.egress.usage()`](#see-which-sandbox-sends-the-most).
 
 One answer holds at most 10,000 rows, and you can ask 30 times a minute. When a period is too large, the call fails with `INVALID_REQUEST`: use `day`, a shorter period or `tags`.
 
@@ -377,8 +376,8 @@ These are the usual causes:
 |---|---|---|
 | A sandbox ran for hours after the work | A program ended before it reached `delete()`. An open SSH connection, a busy agent or a job [also keeps one awake](/sandbox/concepts#what-counts-as-activity). | Stop it. Give the next one an `idleTimeoutSeconds`, a `maxLifetimeSeconds` and a `maxSpendUsd`. |
 | Several sandboxes for one job | A create was sent again without an `idempotencyKey`. | [Retry a create safely](/sandbox/lifecycle#retry-a-create-safely), and [clean up what your program made](#clean-up-what-your-program-made). |
-| Compute is low, but credit is gone | Model calls cost more than the machine, or a GPU, data sent out or a volume did. Those aren't in the list above. | Read [a turn's model cost](#model-spend-per-turn), `tangle usage` for GPUs and [`box.egress.usage()`](#see-which-sandbox-sends-the-most) for data. |
-| You stopped everything and still pay | A GPU lease, a volume or a stored image goes on without a running sandbox. | Detach the [GPU lease](/sandbox/gpu-leases). Delete [volumes](/sandbox/volumes) and images you don't need. |
+| Compute is low, but credit is gone | Model calls cost more than the machine, or data sent out or a volume did. Those aren't in the list above. | Read [a turn's model cost](#model-spend-per-turn), and [`box.egress.usage()`](#see-which-sandbox-sends-the-most) for data. |
+| You stopped everything and still pay | A volume or a stored image goes on without a running sandbox. | Delete [volumes](/sandbox/volumes) and images you don't need. |
 | Your Claude or ChatGPT plan is used up, too | On your own plan, the agent's model calls count there, not here. | [Choose what the agent runs on](/sandbox/own-plan). |
 
 To see who spent it, [tag each sandbox](#see-what-each-of-your-customers-used) or give each program a key of its own.
@@ -402,7 +401,6 @@ A create can also answer 429 with [`CREDIT_EXHAUSTED`](/sandbox/errors#quota-rea
 | Compute | Per second while a sandbox runs, for its vCPUs, memory and disk, with a floor on the hourly rate. | [Rates and calculator](https://tangle.tools/pricing/) |
 | Egress | Outbound bytes beyond your plan's monthly allowance, counted per account per UTC calendar month. Inbound traffic is free. | [Data out on each plan](https://tangle.tools/pricing/) |
 | Model use | Only when the coding agent calls models through the Tangle Router. On your own key or subscription, your provider bills you instead. | [Tangle Router](https://router.tangle.tools) |
-| GPU leases | While a lease is attached, up to the spend limit you set on it. | [GPU leases](/sandbox/gpu-leases) |
 | Volumes | Every hour, for the bytes a volume stores while no sandbox holds it. | [Volumes and stored images](#volumes-and-stored-images) |
 | Stored images | Once a day, for the bytes in your account's image store. | [Volumes and stored images](#volumes-and-stored-images) |
 
@@ -428,7 +426,7 @@ Refusal does not cut the network of a sandbox that is running.
 
 ## Stopped sandboxes and snapshots
 
-Stopping the sandbox ends compute charges and keeps its files. An attached [GPU lease](/sandbox/gpu-leases) keeps billing until you detach it or it expires.
+Stopping the sandbox ends compute charges and keeps its files.
 
 A stopped sandbox keeps its files for at least 30 days while your account has credit. When the credit runs out, it keeps them for 7 days from the time the platform finds your balance at zero. Set `deleteAfterStoppedSeconds` to choose the time yourself. None of this holds for a sandbox created with `ephemeral: true`.
 

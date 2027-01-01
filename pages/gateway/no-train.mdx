@@ -1,43 +1,39 @@
 ---
-title: Disallow Prompt Training
-description: Route only through providers that don't use your data for model training.
+title: No training on your prompts
+description: Send requests only to providers listed as not training their models on your prompts and answers.
 ---
 
-# Disallow Prompt Training
+# No training on your prompts
 
-Ensure your prompts and responses are never used by providers to train their models.
+Send a request only to providers that are listed as not training on your prompts and answers. More providers meet this than [zero data retention](/gateway/zdr), so you can choose from more models.
 
-## Enable it
+## For one request
 
-```json
-{
-  "providerOptions": {
-    "gateway": {
-      "disallowPromptTraining": true
-    }
-  }
-}
+```bash
+curl -sS https://router.tangle.tools/v1/chat/completions \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "openai/gpt-6-luna",
+    "messages": [{"role": "user", "content": "Name three uses for a paper clip."}],
+    "providerOptions": {"gateway": {"disallowPromptTraining": true}}
+  }' | jq -r 'if .error then .error.message else .choices[0].message.content end'
 ```
 
-## Relationship to ZDR
+If no listed provider serves the model, the request is refused. Plugins and server tools are refused too.
 
-Disallow prompt training is a **subset** of [Zero Data Retention](/gateway/zdr). All ZDR-compliant providers also disallow prompt training, but more providers disallow training than offer full ZDR.
+## For a team
 
-| Filter                  | Coverage                                                                      |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| No-train only           | The broader set: every provider that contractually disallows prompt training. |
-| ZDR (includes no-train) | A subset of those: providers that also guarantee zero data retention.         |
+An owner or admin opens [Privacy & Data](https://router.tangle.tools/settings/privacy), selects the team, turns on **Exclude providers that train on your data** and saves. It then holds for the team's chat, Messages and Responses requests.
 
-Use `disallowPromptTraining` when you care about IP protection but don't need full data deletion guarantees.
+<span id="no-train-verified-providers" />
 
-## No-train verified providers
+## See what can answer
 
-All ZDR providers plus: OpenAI, Google, Cohere, Perplexity, xAI.
+```bash
+curl -sS https://router.tangle.tools/v1/models \
+  -H "Authorization: Bearer $TANGLE_API_KEY" |
+  jq -r '.data[] | select(.no_train == true) | .id'
+```
 
-See the full list at [`GET /api/gateway/compliance`](/gateway/api-compliance).
-
-## Routing behavior
-
-Same as ZDR: only direct calls to verified no-train providers.
-
-Team-wide no-train lives on the `Team.noTrainEnabled` column. There is no self-serve API for it today: contact Tangle and we set it on your team record.
+For the providers, read the [provider list](/gateway/api-compliance).

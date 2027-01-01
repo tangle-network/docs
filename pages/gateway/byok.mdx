@@ -25,9 +25,9 @@ Pass credentials in `providerOptions.gateway.byok`:
 }
 ```
 
-### Multiple credentials
+### One key per provider
 
-The array shape is accepted for Vercel AI Gateway compatibility, but only the first credential is used. If it fails, the request fails; the gateway does not try a second BYOK key or platform credentials.
+Router uses the first credential in the array.
 
 ### Multiple providers
 
@@ -46,7 +46,7 @@ The array shape is accepted for Vercel AI Gateway compatibility, but only the fi
 
 ## When your key fails
 
-If the provider rejects your credential (401, 403, rate limit), the gateway returns the provider's status and message with code `byok_provider_error`. It does not retry with platform credentials, so a BYOK request is never billed to your Tangle balance by surprise:
+If the provider rejects your credential (401, 403, rate limit), the gateway returns the provider's status and message with code `byok_provider_error`. The request ends there, so it isn't charged to your Tangle balance:
 
 ```json
 {"error": {"message": "Incorrect API key provided: sk-your-key. ...", "type": "invalid_request_error", "code": "byok_provider_error"}}
@@ -69,7 +69,4 @@ If the header is absent, platform credentials were used.
 
 ## Security
 
-- BYOK credentials are never logged or stored.
-- Credentials exist only in memory for the duration of the request.
-- The `providerOptions` field is stripped from the request body before forwarding to providers.
-- Credentials are validated by structure (`apiKey` must be a string) and sanitized against prototype pollution.
+A key you send with a request is used for that request. Router takes `providerOptions` out of the body it forwards.
