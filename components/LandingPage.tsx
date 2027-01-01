@@ -15,17 +15,20 @@ const firstSandbox = [
   {
     language: "typescript",
     title: "TypeScript",
-    code: `import { Sandbox } from "@tangle-network/sandbox";
+    code: `// npm install @tangle-network/sandbox tsx
+// npx tsx run-code.mts
+import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const box = await client.create({ maxSpendUsd: 0.1 }); // 10 cents at most
+// 10 cents at most
+const box = await client.create({ maxSpendUsd: 0.1 });
 try {
-  const result = await box.exec("python3 -c 'print(sum(range(1_000_000)))'");
+  const result = await box.exec(
+    "python3 -c 'print(sum(range(1_000_000)))'",
+  );
   console.log(result.exitCode, result.stdout);
+  // 0 499999500000
 } finally {
   await box.delete();
 }`,
@@ -33,13 +36,19 @@ try {
   {
     language: "python",
     title: "Python",
-    code: `from tangle_sandbox import Sandbox
+    code: `# pip install tangle-sandbox
+# python3 run_code.py
+from tangle_sandbox import Sandbox
 
 with Sandbox() as client:  # reads TANGLE_API_KEY
-    box = client.create(name="hello", max_spend_usd=0.1)  # 10 cents at most
+    # 10 cents at most
+    box = client.create(name="hello", max_spend_usd=0.1)
     try:
-        result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
+        result = box.exec(
+            "python3 -c 'print(sum(range(1_000_000)))'"
+        )
         print(result.exit_code, result.stdout)
+        # 0 499999500000
     finally:
         box.delete()`,
   },
@@ -123,7 +132,7 @@ const LandingPage = () => (
             Run your first sandbox
           </a>
           <a
-            href="https://id.tangle.tools/app/keys/new"
+            href="https://id.tangle.tools/app/keys/new?for=sandbox"
             className={`${button} border border-gray-300 text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:text-white dark:hover:bg-gray-800`}
           >
             Get an API key
