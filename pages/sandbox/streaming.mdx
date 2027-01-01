@@ -13,7 +13,7 @@ Show a process's output or a coding agent's work as it happens, in your server a
 
 - **Access:** a [Tangle key with credit](/sandbox/quickstart#get-an-api-key) in `TANGLE_API_KEY`, and the [SDK or CLI](/sandbox/quickstart#install).
 - **Cost:** each program with an agent can spend $1 at most, machine and model calls together. The one without an agent can spend 10 cents.
-- **What it touches:** a copy of a public demo repository, in a sandbox that is deleted at the end.
+- **What it touches:** a copy of a public demo repository, in a sandbox that is deleted at the end. Only `watch.mts` leaves its sandbox for you to delete.
 
 ## Stream a coding agent's answer
 
@@ -164,17 +164,31 @@ Leaving a `streamPrompt` loop before its last event cancels the run. Pass `detac
 
 A run started with `dispatchPrompt` continues when your process ends, and any process can read its events later. [Start a turn and collect it later](/sandbox/sessions#start-a-turn-and-collect-it-later) has the complete program, and [Retry a turn without running it twice](/sandbox/sessions#retry-a-turn-without-running-it-twice) explains `turnId`.
 
-To start such a run and also watch it from this process, pass `keepEvents: true`. These lines replace the `streamPrompt` loop of `tools.mts`. If you stop reading, the run goes on:
+To start such a run and also watch it from this process, pass `keepEvents: true`. Save as `watch.mts` and run `npx tsx watch.mts`. You can stop the program at any time, and the agent works on:
 
-{/* sandbox-proof: skip Replaces the loop of the preceding program */}
+{/* sandbox-proof: owed model The agent must use its tools; the synthetic echo model cannot */}
 
-```ts
-const turn = await box.dispatchPrompt(task, { keepEvents: true });
-console.log("session", turn.sessionId); // save it: any process can read on from here
+```ts filename="watch.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
+  idleTimeoutSeconds: 600, // stops ten minutes after the work is done
+});
+const turn = await box.dispatchPrompt("The test tagged timezone fails. Fix the cause.", {
+  keepEvents: true,
+});
+console.log("sandbox", box.id, "session", turn.sessionId);
+
 for await (const event of turn.events ?? []) {
   if (event.type === "result") console.log(event.data.finalText);
 }
 ```
+
+This program doesn't delete the sandbox, because that would end the run. Use the two IDs to [collect the answer later](/sandbox/sessions#start-a-turn-and-collect-it-later), then run `tangle sandbox delete <sandbox id> --force`.
 
 ## Reconnect without losing events
 
