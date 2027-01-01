@@ -1,3 +1,8 @@
+---
+title: Stream command and agent output
+description: Show a command's output or a coding agent's work while it happens, in your terminal, your server or a browser, and continue after a dropped connection.
+---
+
 import { Tabs, Callout } from "nextra/components";
 
 # Stream command and agent output
@@ -157,7 +162,19 @@ Leaving a `streamPrompt` loop before its last event cancels the run. Pass `detac
 
 ## Start work that outlives the caller
 
-A run started with `dispatchPrompt` continues when your process ends, and any process can read its events later. [Start a turn and collect it later](/sandbox/sessions#start-a-turn-and-collect-it-later) has the complete program, and [Retry a turn without running it twice](/sandbox/sessions#retry-a-turn-without-running-it-twice) explains `turnId`. Pass `keepEvents: true` to get the run's stream back as `events` on its result.
+A run started with `dispatchPrompt` continues when your process ends, and any process can read its events later. [Start a turn and collect it later](/sandbox/sessions#start-a-turn-and-collect-it-later) has the complete program, and [Retry a turn without running it twice](/sandbox/sessions#retry-a-turn-without-running-it-twice) explains `turnId`.
+
+To start such a run and also watch it from this process, pass `keepEvents: true`. These lines replace the `streamPrompt` loop of `tools.mts`. If you stop reading, the run goes on:
+
+{/* sandbox-proof: skip Replaces the loop of the preceding program */}
+
+```ts
+const turn = await box.dispatchPrompt(task, { keepEvents: true });
+console.log("session", turn.sessionId); // save it: any process can read on from here
+for await (const event of turn.events ?? []) {
+  if (event.type === "result") console.log(event.data.finalText);
+}
+```
 
 ## Reconnect without losing events
 
@@ -378,5 +395,5 @@ For a command, use the Python tab above. For a browser stream from a Python serv
 ## Next
 
 - [Keep conversations across turns and processes](/sandbox/sessions)
-- [Drive a coding agent interactively](/sandbox/interactive)
+- [Run and share a live coding session](/sandbox/interactive)
 - [Run commands and code](/sandbox/commands)
