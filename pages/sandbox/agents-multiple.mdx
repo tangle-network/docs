@@ -24,7 +24,7 @@ Agents in one sandbox share its CPU, its memory and one spending limit. That sui
 
 - **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`, and the SDK: `npm install @tangle-network/sandbox tsx`. The [quickstart](/sandbox/quickstart) covers both. `box.agents` is in the TypeScript SDK only.
 - **Cost:** the machine and both agents' model calls are paid from your credit. When all of it together reaches $1, the sandbox stops. [Pricing](/sandbox/cost) has the rates.
-- **What it touches:** a copy of a public example repository, in a sandbox that is deleted at the end. You keep the fixes as one file, `fixes.patch`.
+- **What it touches:** a copy of a public example repository, in a sandbox that is deleted once the fixes are saved on your computer as `fixes.patch`. If saving fails, the program prints the sandbox's id, and the sandbox is deleted one day after it stops.
 
 <span id="create-a-managed-sandbox" />
 
@@ -52,11 +52,13 @@ const box = await client.create({
   backend: { type: "claude-code" },
   maxSpendUsd: 1,
   idleTimeoutSeconds: 600,
+  deleteAfterStoppedSeconds: 86_400, // one day, if this program can't save the fixes
 });
+let saved = false;
 try {
   const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
   // commit() below makes Git commits, and a new sandbox has no name to put on them.
-  await box.exec("git config user.name 'Fix bot' && git config user.email fix-bot@example.com");
+  await box.exec("git config user.name fix-bot && git config user.email bot@example.com");
 
   const [nullGuard, timezone] = await box.agents.startMany([
     { id: "null-guard", backend: { type: "claude-code" }, workspace: { mode: "isolated" } },
@@ -74,9 +76,14 @@ try {
 
   const tests = await box.exec("npm test");
   console.log(tests.stdout.match(/^\S+ (pass|fail) \d+$/gm)?.join("\n"));
-  await writeFile("fixes.patch", (await box.exec(`git diff --binary ${start}`)).stdout);
+
+  const patch = await box.exec(`git diff --binary ${start}`);
+  if (patch.exitCode !== 0) throw new Error(patch.stderr);
+  await writeFile("fixes.patch", patch.stdout);
+  saved = true;
 } finally {
-  await box.delete();
+  if (saved) await box.delete();
+  else console.error(`Not saved. The work is still in sandbox ${box.id}.`);
 }
 ```
 
@@ -123,7 +130,7 @@ const reviewer = await box.agents.start({
   },
 });
 const review = await reviewer.prompt(
-  `Review \`git diff ${start}\`. List each bug with its file and line, or say that there are none.`,
+  `Review the changes since commit ${start}. List each bug with its file and line.`,
 );
 console.log(review.response);
 ```
@@ -157,7 +164,8 @@ if (!box) throw new Error("The sandbox was deleted.");
 const reviewer = await box.agents.get("reviewer"); // null when there is no such agent
 console.log(await reviewer?.status());
 
-const timezone = box.agents.task("timezone"); // for an isolated agent: has commit() and changes()
+// An isolated agent: task() gives you commit() and changes().
+const timezone = box.agents.task("timezone");
 await timezone.commit({ message: "Fix the timezone test" });
 ```
 
