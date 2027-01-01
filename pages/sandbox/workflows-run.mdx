@@ -1,58 +1,127 @@
 ---
-title: Run, inspect and trace workflows
-description: Create a workflow from YAML, run it, read each step and follow its events live, from the tangle CLI, TypeScript with hub-sdk, or HTTP.
+title: Start a workflow from your code or a webhook
+description: Start a workflow from TypeScript, from a web address that any service can call, or over HTTP. Wait for its answer and read what each step did.
 ---
 
-# Run, inspect and trace a workflow
+# Start a workflow from your code or a webhook
 
-The same loop works from three places: create a workflow from YAML, run it,
-read each step, and follow its events live. Pick the terminal, TypeScript, or
-plain HTTP. All three use your `sk-tan-…` API key.
+You have a workflow. Now something other than you should start it: your program, or a service that sends a web request. This page uses `triage-note`, which [Your first workflow](/sandbox/workflows#your-first-workflow) creates. It takes a bug report and answers with a severity and a team.
 
-## The definition
+Each run makes one model call, paid from your credit.
 
-`triage.yml` runs one agent in a sandbox each time its webhook is called:
+<span id="the-definition" />
 
-{/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
+<span id="from-typescript" />
 
-```yaml
-name: triage-note
-on:
-  webhook: {}
-do:
-  - agent.run:
-      profile:
-        name: triager
-        prompt:
-          systemPrompt: "You triage bug reports into severity and owner."
-      prompt: "Triage this report: ${trigger.text}"
-```
+## From TypeScript
 
-See the [YAML reference](/sandbox/workflows-yaml) for every trigger and action.
+Workflows have a client of their own, because they don't belong to one sandbox:
 
-## From the terminal
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+{/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
-tangle workflows validate triage.yml          # exits 1 when the file is invalid
-tangle workflows apply triage.yml             # create, or update the workflow with this name
-tangle workflows run "$WORKFLOW_ID" --wait \
-  --input text="Login button does nothing on Safari"
-tangle workflows runs "$WORKFLOW_ID"           # run history, newest first
-tangle workflows run-detail "$WORKFLOW_ID" "$RUN_ID"   # every step, its output and cost
-tangle workflows events "$WORKFLOW_ID" "$RUN_ID"       # follow a run live
+npm install @tangle-network/hub-sdk tsx
 ```
 
-`--wait` blocks until the run finishes and prints the run. A run that reaches a
-human `decision` step returns as `waiting`; resolve it with
-`tangle workflows decision-resolve <workflow-id> <run-id> --choice approve`.
+Save as `triage.mts` and run `npx tsx triage.mts PASTE_THE_WORKFLOW_ID_HERE`. `tangle workflows list` shows the id.
+
+{/* sandbox-proof: skip Requires the workflow created on the linked page */}
+
+```ts filename="triage.mts"
+import { HubClient } from "@tangle-network/hub-sdk";
+
+const workflowId = process.argv[2];
+if (!workflowId) throw new Error("Pass the workflow's id.");
+
+const hub = new HubClient({
+  baseUrl: "https://id.tangle.tools",
+  apiKey: process.env.TANGLE_API_KEY!,
+});
+
+const { runId } = await hub.workflows.run(workflowId, {
+  text: "Login button does nothing on Safari", // the YAML reads it as ${trigger.text}
+});
+const run = await hub.workflows.waitForRun(workflowId, runId, { timeoutMs: 120_000 });
+
+console.log("run", run.status, run.error ?? "");
+for (const step of run.actionResults) {
+  const output = step.output as { text?: string } | undefined;
+  console.log(step.kind, step.status, output?.text ?? step.error ?? "");
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+run succeeded
+agent.run succeeded high: web frontend team
+```
+
+A run that waits for a person's [decision](/sandbox/workflows-yaml#decision) also comes back, with the status `waiting`.
+
+### Follow a long run live
+
+Replace `waitForRun` with this loop. It prints each step as it starts and ends:
+
+{/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
+
+```ts
+for await (const event of hub.workflows.watchRun(workflowId, runId)) {
+  if (event.type === "action.started") console.log("step", event.index, event.kind, "started");
+  if (event.type === "token") process.stdout.write(event.delta);
+  if (event.type === "action.finished") console.log("step", event.index, event.status);
+  if (event.type === "run.waiting") console.log("waiting for decision", event.decisionId);
+  if (event.type === "run.done") console.log("run", event.status, event.error ?? "");
+}
+```
+
+In the terminal, `tangle workflows events <workflow-id> <run-id>` does the same.
+
+<span id="from-http" />
+
+## From another service
+
+`triage-note` has a `webhook` trigger, so it has a web address and a token of its own. A service needs only these two, not your API key.
+
+The token is shown once, in the JSON answer when the workflow is created. If you created it without `--json`, ask for a new one. The old one then stops working:
+
+{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
+
+```bash
+WORKFLOW_ID=PASTE_THE_ID_HERE
+
+curl -sS -X POST "https://id.tangle.tools/v1/workflows/$WORKFLOW_ID/hook-token/rotate" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" | jq .data
+```
+
+It prints `url` and `token`. Give both to the service, and try them yourself first:
+
+{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
+
+```bash
+HOOK_TOKEN=PASTE_THE_TOKEN_HERE
+
+curl -sS -X POST "https://id.tangle.tools/v1/hooks/$WORKFLOW_ID" \
+  -H "Authorization: Bearer $HOOK_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Login button does nothing on Safari"}'
+```
+
+The answer has a `runId`. It comes at once, and the run goes on without the caller. Read its result with `tangle workflows run-detail "$WORKFLOW_ID" <run-id> --json`. To send the result on, add a [`notify`](/sandbox/workflows-yaml#notify) step.
+
+Every field you post is there in the YAML: `{"text": "…"}` fills `${trigger.text}`.
+
+<span id="from-the-terminal" />
 
 <span id="recover-a-run-after-a-timeout" />
 
-### Find a run again after a lost answer
+<span id="find-a-run-again-after-a-lost-answer" />
 
-Give a run a key of your own when you start it. If the answer is lost, look the key up to find the run and follow it:
+## Start a run only once
+
+Your connection can break after the run has started and before you have its id. Give the run a key of your own, and you can find it again:
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
@@ -61,111 +130,66 @@ tangle workflows run "$WORKFLOW_ID" --idempotency-key issue-123 --input text="Lo
 tangle workflows run "$WORKFLOW_ID" --lookup-key issue-123 --wait
 ```
 
-The lookup starts nothing, and a key it doesn't know is an error. To send the run again, repeat the first command with the same key and input. Without a key, every `run` starts a new one.
+The second command starts nothing; a key it doesn't know is an error. Sending the first command again with the same key and input gives you the same run. Without a key, each `run` starts a new one.
 
-Every `workflows` command accepts `--json` for scripts. [Workflow commands](/sandbox/cli/workflows) lists every command and flag.
+In TypeScript, pass `{ idempotencyKey: "issue-123" }` as the third argument of `run()`. A webhook takes the key in an `Idempotency-Key` header.
 
-## From TypeScript
+**A webhook also skips an identical body.** Without that header, the same JSON posted twice on one day (UTC) starts one run. The second answer names the same run and says `"duplicate": true`. To run the same report again, send a new key.
 
-Workflows live on Tangle Platform, and `@tangle-network/hub-sdk` is its client. The Sandbox SDK has no workflow API.
+<span id="read-an-agent-steps-trace" />
 
-{/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
+## Read what an agent step did
 
-```bash
-npm install @tangle-network/hub-sdk
-```
-
-{/* sandbox-proof: skip Requires the local profile, SSH key, or workflow file created in the preceding steps */}
-
-```ts
-import { readFileSync } from "node:fs";
-import { HubClient } from "@tangle-network/hub-sdk";
-
-const hub = new HubClient({
-  baseUrl: "https://id.tangle.tools",
-  apiKey: process.env.TANGLE_API_KEY!,
-});
-
-const yaml = readFileSync("triage.yml", "utf8");
-const check = await hub.workflows.validate(yaml);
-if (!check.valid) throw new Error(JSON.stringify(check.errors));
-
-const workflow = await hub.workflows.create(yaml);
-// Keys are the trigger paths the YAML reads, after `trigger.`.
-const { runId } = await hub.workflows.run(workflow.id, {
-  text: "Login button does nothing on Safari",
-});
-
-for await (const event of hub.workflows.watchRun(workflow.id, runId)) {
-  if (event.type === "action.started") console.log("step", event.index, event.kind);
-  if (event.type === "token") process.stdout.write(event.delta);
-  if (event.type === "action.finished") console.log("\nstep", event.index, event.status, event.costUsd);
-  if (event.type === "run.waiting") console.log("waiting on decision", event.decisionId);
-  if (event.type === "run.done") console.log("run", event.status, event.error ?? "");
-}
-
-const run = await hub.workflows.getRun(workflow.id, runId);
-console.log(run.status, run.actionResults);
-```
-
-`waitForRun(workflowId, runId, { timeoutMs })` polls instead of streaming. It
-returns as soon as the run leaves `queued` or `running`, which includes
-`waiting` on a decision.
-
-## Read an agent step's trace
-
-An `agent.run` step records its execution timeline: messages, tool calls, and
-results, paged by round.
+An `agent.run` step that works in a sandbox keeps its steps: what it thought, each tool it called and what came back. They come in pages:
 
 {/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
 
 ```ts
 let after: number | undefined;
 do {
-  const page = await hub.workflows.listRunSteps(workflow.id, runId, {
-    action: 0,      // the step's position in the run
-    iteration: 0,   // the round within that step
+  const page = await hub.workflows.listRunSteps(workflowId, runId, {
+    action: 0,    // which step of the workflow
+    iteration: 0, // which round of that step
     after,
   });
-  for (const step of page.steps) console.log(step);
+  for (const step of page.steps) {
+    console.log(step.kind === "tool" ? `${step.tool} ${step.status}` : step.text);
+  }
   after = page.nextCursor ?? undefined;
 } while (after !== undefined);
 ```
 
-## From HTTP
+`triage-note` makes one model call and uses no tools.
 
-Base URL `https://id.tangle.tools`, header `Authorization: Bearer $TANGLE_API_KEY`.
-Responses are wrapped as `{ "success": true, "data": … }`.
+## When a run doesn't succeed
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `failed` | A step failed. Its entry in `actionResults` has the `error`. | Fix the cause, then `tangle workflows retry <workflow-id> <run-id>` starts a new run with the same input. |
+| `waiting` | The run waits for a decision, a time or an event. | For a decision: `tangle workflows decision-resolve <workflow-id> <run-id> --choice <option>`. |
+| It takes too long | The run is still `queued` or `running`. | `tangle workflows cancel <workflow-id> <run-id>`. |
+| `401 HOOK_UNAUTHORIZED` | The webhook's token is wrong, or was replaced. | Use the newest token. |
+| `402` from the webhook | Your account has no credit. No run was started. | [Add credit](https://id.tangle.tools/app/billing), then send it again. |
+
+<span id="traces-from-sandboxes-and-fleets" />
+
+## All calls over HTTP
+
+The address is `https://id.tangle.tools`, with the header `Authorization: Bearer $TANGLE_API_KEY`. Each answer is `{ "success": true, "data": … }`.
 
 | Step | Request |
 |---|---|
 | Validate | `POST /v1/workflows/validate` with `{ "yaml": "…" }` |
 | Create | `POST /v1/workflows` with `{ "yaml": "…" }` |
 | Run | `POST /v1/workflows/{id}/run` with `{ "inputs": { "text": "…" } }`, returns `{ runId }` |
-| Run detail | `GET /v1/workflows/{id}/runs/{runId}` |
-| Live events | `GET /v1/workflows/{id}/runs/{runId}/events` with `Accept: text/event-stream` |
-| Agent steps | `GET /v1/workflows/{id}/runs/{runId}/steps?action=0&iteration=0` |
+| Read one run | `GET /v1/workflows/{id}/runs/{runId}` |
+| Follow it live | `GET /v1/workflows/{id}/runs/{runId}/events` with `Accept: text/event-stream` |
+| An agent's steps | `GET /v1/workflows/{id}/runs/{runId}/steps?action=0&iteration=0` |
 | Cancel | `POST /v1/workflows/{id}/runs/{runId}/cancel` |
-
-A workflow with a webhook trigger also gets its own URL. Create returns the
-hook URL and its token once; the posted JSON object becomes `${trigger.*}`, so
-`{ "text": "…" }` fills `${trigger.text}`:
-
-{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
-
-```bash
-curl -X POST "https://id.tangle.tools/v1/hooks/$WORKFLOW_ID" \
-  -H "Authorization: Bearer $HOOK_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"text": "Login button does nothing on Safari"}'
-```
-
-## Traces from sandboxes and fleets
-
-A workflow run keeps its steps as shown above. A sandbox or fleet you drive yourself keeps its own trace, which you can read or send to an OpenTelemetry collector; see [Traces and resource usage](/sandbox/observability).
+| New webhook token | `POST /v1/workflows/{id}/hook-token/rotate` |
 
 ## Next
 
-- [Workflow YAML reference](/sandbox/workflows-yaml)
-- [Workflow commands](/sandbox/cli/workflows)
+- [Workflow YAML reference](/sandbox/workflows-yaml): every trigger and step
+- [Workflow commands](/sandbox/cli/workflows): every command and option
 - [Workflow templates](/sandbox/workflows-templates)
