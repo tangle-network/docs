@@ -134,7 +134,7 @@ You see one line for each agent as it finishes, then one for each patch, then th
 
 There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. It holds everything since the start: what the agent committed, what it didn't, and new files. Put one into your checkout with `git apply patches/m-1.patch`. Then the command deletes the fleet, unless you pass `--keep`.
 
-**If some work is in no patch, the fleet stays.** That happens, for example, when an agent left commits on another branch, a stash or a changed image. The command then prints one line for each missing piece with the command that saves it, and the command that deletes the fleet when you have everything. You pay for the sandboxes until then. The exit code is 1, as it is when an agent didn't finish.
+**If some work is in no patch, the fleet stays**, and you pay for its sandboxes until you delete it. The exit code is 1, as it is when an agent didn't finish. See [what a patch holds](#what-a-patch-holds).
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -339,7 +339,7 @@ tangle lane run --profile ./profile.json \
 ```
 
 You pay for all three. Each one writes `patch.diff`, `report.json` and `events.ndjson`
-under `./lanes`, then its sandbox is deleted. For a different task each, replace
+in a folder of its own, `./lanes/lane-1` and so on, then its sandbox is deleted. For a different task each, replace
 `--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
 must be public.
 
@@ -350,8 +350,20 @@ Put the one you like into your checkout with `git apply lanes/lane-1/patch.diff`
 | 0 | Every agent finished. This doesn't say the tests pass, so check each patch. |
 | 1 | At least one agent's turn failed. |
 | 2 | A sandbox wasn't created. |
-| 3 | The outcome is unknown. |
-| 4 | A patch couldn't be read. |
+| 3 | The connection was lost. The agent may still be working, so its sandbox stays. |
+| 4 | Some work is in no patch, so its sandbox stays. |
+
+## What a patch holds
+
+`tangle lane run` and `tangle fleet run` read each sandbox's work before they delete it:
+
+| What the agent made | What you get |
+|---|---|
+| Changed, new and deleted files, images too, whether it committed them or not | In the patch |
+| Commits on another branch, a stash, or unpushed work in a second repository | Not in the patch. The sandbox stays, and the command prints how to get each piece. |
+| Files git ignores | Not in the patch. They go with the sandbox, unless you add `--keep`. |
+
+Without `--out`, `tangle lane run` writes to `./lane-runs` and `tangle fleet run` to `./fleet-runs`. With `--json` and no `--out`, `fleet run` writes no files: the patches are in its output.
 
 <span id="shell-commands-across-machines" />
 
