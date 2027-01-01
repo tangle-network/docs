@@ -142,7 +142,7 @@ The sandbox has to be running while you read, and the conversation is in it. Rea
 |---|---|---|
 | `message.metadata.status` is `streaming` | The agent is still working. You see what it has written so far. | Read again later, or [follow it live](/sandbox/streaming#reconnect-without-losing-events). |
 | `message.metadata.status` is `interrupted` | The run failed, was cancelled, or the sandbox restarted. `interruptReason` says which. | Send the next prompt with the same session id to go on. |
-| A run is `failed` | The turn ended with an error. | Read `run.error` in what `prompt()` returned, or [`session.result()`](/sandbox/sessions#start-a-turn-and-collect-it-later). |
+| A run is `failed` | The turn ended with an error. | Read `error` in what `prompt()` returned, or in [`session.result()`](/sandbox/sessions#start-a-turn-and-collect-it-later). |
 | A long conversation isn't complete | `messages()` returns at most 100 entries unless you ask for more. | Pass `{ limit: 1000 }`, the highest limit. |
 
 ## Watch the sandbox itself
@@ -163,7 +163,7 @@ try {
   await box.exec("python3 -c 'x = list(range(20_000_000))'"); // the job to measure
   const after = await box.resourceUsage();
 
-  if (!before || !after) throw new Error("This sandbox can't report its use. Create another one.");
+  if (!before || !after) throw new Error("This sandbox can't report its use.");
   console.log("CPU time", ((after.cpuUsageUsec - before.cpuUsageUsec) / 1e6).toFixed(1), "s");
   console.log("peak memory", after.memoryPeakMb, "of", after.memoryLimitMb, "MB");
 } finally {
@@ -189,7 +189,7 @@ A peak near the limit means the next, larger job may be killed. [Create the sand
 | `runtimeHealth()` | Whether the service that runs your commands is healthy. |
 | `capabilities()` | What this sandbox's image supports. |
 
-In Python these are `box.network.resource_usage()` and `box.network.ports()`.
+In Python the first two are `box.network.resource_usage()` and `box.network.ports()`.
 
 <span id="get-a-report-of-what-an-agent-did" />
 
