@@ -35,6 +35,8 @@ const nextConfig = {
     ],
   },
   distDir: "dist",
+  // Fixed at build time: a page built last year must match what the browser renders.
+  env: { BUILD_YEAR: String(new Date().getUTCFullYear()) },
 };
 
 export default withBundleAnalyzer(withNextra(nextConfig));
