@@ -152,6 +152,24 @@ if (server.port) {
 
 In the CLI, `tangle preview start my-project --cwd app` does both steps. For a server that already runs, use `tangle preview publish my-project --port 3000`. Inside a sandbox, `--self` means the sandbox itself, so a coding agent can share its own work.
 
+#### Keep the same link after a restart
+
+A link belongs to its sandbox and port. It stays when the sandbox stops, and works again as soon as something listens on that port.
+`ensureDevServer` asks for the same port each time it starts the app in that folder. So after a resume, start the app again and the link you shared works:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+await box.resume();
+const server = await box.process.ensureDevServer({ cwd: "app" });
+if (!server.port) throw new Error("The app is not listening yet");
+const again = await box.previewLinks.create(server.port);
+console.log(again.created ? "New link:" : "Same link:", again.url);
+```
+
+`create` returns the link that port already has. You get a new one only if another program had taken the port.
+If you start the server yourself, give it a fixed port, as in `npm run dev -- --port 5173`.
+
 ## Manage links
 
 {/* sandbox-proof: skip Continues the program shown earlier on this page */}

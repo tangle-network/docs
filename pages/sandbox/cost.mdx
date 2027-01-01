@@ -227,6 +227,32 @@ credit left   $18.40
 `subscription()` returns the plan, credit available and used, and the plan's limits. `creditsAvailableUsd` can be negative on plans that allow overage.
 The [dashboard billing page](https://sandbox.tangle.tools/dashboard/billing) shows the credit balance and account activity.
 
+### See what your account still owes
+
+A sandbox can use a little more than your balance had left. Until your balance covers that, no sandbox starts, even if some credit is left. This shows how much is owed and how much to add:
+
+{/* sandbox-proof: skip Requires an account that owes for compute */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/usage/subscription" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq -r '.data | if has("owed") | not then "Could not be read. Try again."
+      elif .owed then "Owed: $\(.owed.usd). Add at least $\(.owed.toAddUsd)."
+      else "Nothing to add." end'
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+Owed: $0.31. Add at least $0.24.
+```
+
+[Add credit](https://id.tangle.tools/app/billing), then start or resume the sandbox.
+
+### See which sandbox sends the most
+
 Which of your running sandboxes sends the most? In TypeScript, for this month:
 
 {/* sandbox-proof: run */}

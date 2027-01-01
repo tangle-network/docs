@@ -393,6 +393,30 @@ allow registry.npmjs.org 2
 
 An empty `destinations` list with `complete: true` is evidence the sandbox reached nothing. With `complete: false` it proves nothing. `activity()` answers `409` when egress control is not enabled for the sandbox.
 
+### See the latest requests
+
+The same record lists the sandbox's latest requests, newest first and at most 60, with the time and the status each host answered. Use it to see what an agent just tried:
+
+{/* sandbox-proof: skip Requires a sandbox that has made requests */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/egress/activity" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq -r '.activity.recent[]? | [.at, .action, .host, .status // "-", .count // 1] | @tsv'
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+2027-01-02T09:14:07Z	reject	example.com	-	1
+2027-01-02T09:14:06Z	allow	registry.npmjs.org	200	1
+```
+
+There is no `status` when the request was refused or no answer came. `count` is there when one entry stands for several refusals in a row.
+TypeScript SDK 1.0.1140 leaves `recent` out of `activity()`, so read it over HTTP. Python's `client.fetch` [returns the whole record](#python).
+
 `box.egress.usage({ month })` returns the sandbox's egress bytes and charge for a calendar month. Rates are on [Pricing](/sandbox/cost).
 
 ## Keep credentials out of the sandbox
@@ -444,7 +468,7 @@ curl -X PATCH "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/egress" \
 |---|---|
 | `PATCH /v1/sandboxes/{id}/egress` | Change the policy on a running sandbox. The body merges into the current policy. |
 | `GET /v1/sandboxes/{id}/egress/denials` | Refused hosts, newest first. |
-| `GET /v1/sandboxes/{id}/egress/activity` | Allowed and refused hosts, with completeness. |
+| `GET /v1/sandboxes/{id}/egress/activity` | Allowed and refused hosts, with completeness, and the latest 60 requests. |
 | `GET /v1/sandboxes/{id}/egress/usage` | A month's egress bytes and charge. |
 | `PUT /v1/teams/{id}/egress` | The team's default policy (team owners and admins). |
 
