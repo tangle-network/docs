@@ -122,7 +122,7 @@ In Python, `resume()` can return earlier, so call `wait_for(SandboxStatus.RUNNIN
 |---|---|
 | `idleTimeoutSeconds` | The sandbox stops after this long with no activity. |
 | `maxLifetimeSeconds` | The sandbox stops this long after create or resume. A running agent turn can [get more time](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). Each resume starts a new interval. |
-| `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. Resume restarts the clock. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero while it is stopped. |
+| `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. Resume restarts the clock. Without it, a stopped sandbox keeps its files for at least 30 days while your account has credit. [When the credit runs out](/sandbox/cost#stopped-sandboxes-and-snapshots), for 7 days. |
 
 ### What counts as activity
 
@@ -137,7 +137,7 @@ An idle shell, an editor, `top`, `sleep`, a wait for a build that runs somewhere
 The platform's policy applies.
 The CLI sets its own `--lifetime` and `--idle-timeout`. Its defaults are in the [CLI reference](/sandbox/cli/sandboxes#tangle-sandbox-create).
 
-A stopped sandbox does not bill compute, disk and the hourly minimum included; an attached GPU lease bills until it is detached or its time cap passes. A sandbox you forget to delete stays on your account until `deleteAfterStoppedSeconds` runs out, or with no timer until you delete it or until 7 days after the platform finds your balance at zero while it is stopped, so delete sandboxes in a `finally` block.
+A stopped sandbox does not bill compute, disk and the hourly minimum included; an attached GPU lease bills until it is detached or its time cap passes. A stopped sandbox stays on your account for that time, so delete sandboxes you no longer need in a `finally` block.
 See [Create, stop and delete](/sandbox/lifecycle) and [Pricing and spend](/sandbox/cost).
 
 ## What survives a stop
