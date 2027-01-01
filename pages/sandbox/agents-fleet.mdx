@@ -116,36 +116,25 @@ Save the three tasks as `agents.json`:
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-start=22e8cadb5533d9567e051b3abaf866170c646dd2
 tangle fleet run --agents agents.json --harness claude-code \
-  --repo "https://github.com/tangle-network/sandbox-demo@$start" \
-  --placement dedicated --max-spend-usd 3 --fleet-id fix-three --keep
+  --repo https://github.com/tangle-network/sandbox-demo@main \
+  --placement dedicated --max-spend-usd 3 --out ./patches
 ```
 
-You see one line for each agent as it finishes, then one for each sandbox:
+You see one line for each agent as it finishes, then one for each patch, then the totals:
 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
 [dates] claude-code/default completed <ms>ms $<cost> dayKey now uses the UTC date parts.
 ...
-[dates] <sandbox id> patch 1 files +3 -3
+[dates] <sandbox id> patch 1 files +3 -3 → patches/m-1.patch
 ...
 ```
 
-Save each change, with the ID from its line. Then delete the fleet:
+There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. It holds everything since the start: what the agent committed, what it didn't, and new files. Put one into your checkout with `git apply patches/m-1.patch`. Then the command deletes the fleet, unless you pass `--keep`.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-box=PASTE_THE_ID_HERE
-tangle exec "$box" -- git add --intent-to-add --all
-tangle exec "$box" -- git diff --binary "$start" > dates.patch
-
-tangle fleet delete fix-three
-```
-
-Without `--keep`, the command deletes the fleet at the end. Don't rely on `--out` for the changes yet: in CLI 0.23.559 it leaves out what an agent committed, and git refuses its files as corrupt.
+**If some work is in no patch, the fleet stays.** That happens, for example, when an agent left commits on another branch, a stash or a changed image. The command then prints one line for each missing piece with the command that saves it, and the command that deletes the fleet when you have everything. You pay for the sandboxes until then. The exit code is 1, as it is when an agent didn't finish.
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -354,9 +343,7 @@ under `./lanes`, then its sandbox is deleted. For a different task each, replace
 `--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
 must be public.
 
-In CLI 0.23.559 the end of `patch.diff` is missing, so you can read it, but `git apply`
-refuses it. To use a change, add `--keep`, save it from its sandbox with `tangle exec`
-[as above](#run-agents-under-a-budget), and delete the sandbox.
+Put the one you like into your checkout with `git apply lanes/lane-1/patch.diff`.
 
 | Exit code | Meaning |
 |---|---|
