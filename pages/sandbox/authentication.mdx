@@ -76,7 +76,7 @@ The CLI reads `TANGLE_API_KEY` when no other credential is set. See [How the CLI
 </Tabs.Tab>
 </Tabs>
 
-The SDK programs print the three ids. Two keys with the same `billed to` spend from the same account. A revoked or mistyped key stops the program with an [authentication error](/sandbox/errors).
+The SDK programs print the three ids. Two keys with the same `billed to` spend from the same account. A revoked or mistyped key stops the program; [When a key is refused](#when-a-key-is-refused) explains its message.
 
 The key can create, run and delete every sandbox on your account. Keep it on a server, in a CI secret or in the CLI's keychain.
 Never put it in browser JavaScript, local storage, a URL or an error message. Browsers get a [scoped token](#give-a-browser-a-scoped-token).
@@ -84,6 +84,35 @@ Never put it in browser JavaScript, local storage, a URL or an error message. Br
 Both clients use `https://sandbox.tangle.tools` by default. To use a
 different host, pass the URL explicitly or set `TANGLE_BASE_URL`.
 The clients check `SANDBOX_BASE_URL` last.
+
+### When a key is refused
+
+Ask the API what is wrong. This starts nothing:
+
+{/* sandbox-proof: run */}
+
+```bash
+curl -sS https://sandbox.tangle.tools/v1/me \
+  -H "Authorization: Bearer $TANGLE_API_KEY" | jq -r '.message // "The key works."'
+```
+
+For every 401, the CLI prints `Authentication failed` and the reason after it.
+
+| Status | The message | What to do |
+|---|---|---|
+| none | `API key is required: pass { apiKey } or set TANGLE_API_KEY.` | Your program didn't find a key, so nothing was sent. Run the `export` line in this terminal. In CI or a container, pass the variable on. |
+| 401 | `Missing or invalid authentication` | No key arrived. Look for an empty variable, a header without `Bearer `, or a value that doesn't begin with `sk-tan-`. |
+| 401 | `Platform does not recognize this key` | It was cut off or mistyped. Copy it again, or [make a new one](https://id.tangle.tools/app/keys). |
+| 401 | `This Platform key was revoked`, `This Platform key has expired` | Make a new one. Read [what ends with the old key](/platform/authentication#keep-a-key-safe) first. |
+| 401 | `The parent key this credential was issued from was revoked` | It was made with another key, and ended with it. Make one on the [keys page](https://id.tangle.tools/app/keys) instead. |
+| 401 or 402 | `This key's budget is fully spent or reserved…`, or the code `KEY_BUDGET_EXHAUSTED` | Raise the key's budget, or use another key. You can still list, stop and delete sandboxes and read their files with it. |
+| 403 | `This key serves a different product…; it serves router` | It was made for one product. Make one for `sandbox`, or for all. |
+| 403 | `Add and confirm your email to go on.` | [Confirm your email](https://id.tangle.tools/app/account/sign-in). The key then works as it is. |
+| 403 | `A paid seat or positive funded balance is required` | [Add credit](https://id.tangle.tools/app/billing). |
+| 403 | `API key … created this sandbox: wake it with that key…` | The key is fine, but it can't resume this sandbox. Use the key that created it, or press **Resume** in the [dashboard](https://sandbox.tangle.tools/dashboard). |
+
+Some messages end with the key's id, `(evaluated key …)`. Compare it with the ids on the [keys page](https://id.tangle.tools/app/keys): a program often uses an older key from another variable.
+If only the CLI fails, `tangle auth status` shows which credential it takes, and [the order it looks in](#how-the-cli-finds-a-credential).
 
 ### Limit what a key can do
 
@@ -136,6 +165,8 @@ A key made this way is a child of the key that made it, and it ends when that ke
 1. Create the new key.
 2. Deploy it to every service and CI secret that uses the old one.
 3. Revoke the old key with `tangle keys revoke <keyId>` or at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys).
+
+Revoking stops the sandboxes the old key pays for, and ends every key that was made with it. Make the new key on the keys page, not with the old key, and read [what to save first](/platform/authentication#keep-a-key-safe).
 
 ## Sign in the CLI
 

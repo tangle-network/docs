@@ -360,6 +360,41 @@ Each row also has `start`, `end` and `costUsd`. The last minute of a sandbox tha
 
 One answer holds at most 10,000 rows, and you can ask 30 times a minute. When a period is too large, the call fails with `INVALID_REQUEST`: use `day`, a shorter period or `tags`.
 
+### When you spent more than you expected
+
+Start with the sandboxes that cost the most in the last 30 days:
+
+{/* sandbox-proof: run */}
+
+```bash
+tangle usage --group-by sandbox --granularity day
+tangle sandbox list --all-scopes   # what exists now, and what of it runs
+```
+
+These are the usual causes:
+
+| What you find | Why | What to do |
+|---|---|---|
+| A sandbox ran for hours after the work | A program ended before it reached `delete()`. An open SSH connection, a busy agent or a job [also keeps one awake](/sandbox/concepts#what-counts-as-activity). | Stop it. Give the next one an `idleTimeoutSeconds`, a `maxLifetimeSeconds` and a `maxSpendUsd`. |
+| Several sandboxes for one job | A create was sent again without an `idempotencyKey`. | [Retry a create safely](/sandbox/lifecycle#retry-a-create-safely), and [clean up what your program made](#clean-up-what-your-program-made). |
+| Compute is low, but credit is gone | Model calls cost more than the machine, or a GPU, data sent out or a volume did. Those aren't in the list above. | Read [a turn's model cost](#model-spend-per-turn), `tangle usage` for GPUs and [`box.egress.usage()`](#see-which-sandbox-sends-the-most) for data. |
+| You stopped everything and still pay | A GPU lease, a volume or a stored image goes on without a running sandbox. | Detach the [GPU lease](/sandbox/gpu-leases). Delete [volumes](/sandbox/volumes) and images you don't need. |
+| Your Claude or ChatGPT plan is used up, too | On your own plan, the agent's model calls count there, not here. | [Choose what the agent runs on](/sandbox/own-plan). |
+
+To see who spent it, [tag each sandbox](#see-what-each-of-your-customers-used) or give each program a key of its own.
+
+### When a payment is refused
+
+Three different limits answer with 402. Adding credit helps only with the first:
+
+| Code | The message | What to do |
+|---|---|---|
+| `PAYMENT_REQUIRED`, `INSUFFICIENT_BALANCE` | `This account has no paid seat or funded balance, so it cannot start compute.` or `Compute already used on this account could not be charged because its balance is exhausted.` | [Add credit](https://id.tangle.tools/app/billing). For the second message, [add at least what is owed](#see-what-your-account-still-owes). |
+| `KEY_BUDGET_EXHAUSTED` | `Platform key … cannot fund new work: a budget it spends is exhausted.` | Raise the [key's budget](/sandbox/authentication#limit-what-a-key-can-do), or use another key. |
+| `SPEND_CAP_REACHED` | `Sandbox … has spent its $1 cap.` | [Raise the sandbox's limit](#raise-the-limit-of-a-stopped-sandbox). |
+
+A create can also answer 429 with [`CREDIT_EXHAUSTED`](/sandbox/errors#quota-reasons) when your balance is too low to start. Add credit there, too.
+
 ## What you pay for
 
 | Charge | When it is billed | Where to read the rate |

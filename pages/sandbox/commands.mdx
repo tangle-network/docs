@@ -98,7 +98,48 @@ exit code 1
 tests 9, pass 6, fail 3
 ```
 
-For work longer than the exec ceiling, start a [background process](#run-a-long-running-process).
+For longer work, start a [background process](#run-a-long-running-process).
+
+### When a command hangs
+
+A command that isn't done in time is stopped, and the call fails with `PROCESS_TIMEOUT` (408) and `Process timed out after 30000ms`. What it printed until then is on the error, and usually shows where it waits:
+
+{/* sandbox-proof: run */}
+
+```ts filename="hang.mts"
+import { Sandbox, SandboxError } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
+try {
+  // A web server never ends, so this call can't either.
+  await box.exec("echo building; echo serving; python3 -m http.server 8000", { timeoutMs: 5_000 });
+} catch (error) {
+  if (!(error instanceof SandboxError) || error.code !== "PROCESS_TIMEOUT") throw error;
+  console.log(error.code, "- the last line was:", error.stdout?.trim().split("\n").at(-1));
+} finally {
+  await box.delete();
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+PROCESS_TIMEOUT - the last line was: serving
+```
+
+| The last line | Why it waits | What to do |
+|---|---|---|
+| A server's address, or `watching for changes` | It is meant to run forever. | Start it with [`box.process.spawn()`](#run-a-long-running-process). For tests, turn watch mode off, for example with `CI=true`. |
+| A question such as `Continue? [y/N]` | `exec` has no keyboard, so nobody answers. | Pass the command's own flag, such as `--yes`, or use a [terminal](/sandbox/terminals). |
+| A download or an install that stands still | It is large, or the host can't be reached. | Look for refused hosts with [`box.egress.denials()`](/sandbox/egress). If there are none, raise `timeoutMs`. |
+| It goes on printing | It only needs more time. | Raise `timeoutMs` up to [the limit](/sandbox/limits#commands-and-code), or run it in the background. |
+| Nothing at all | Many programs keep their output back until they end. | Run Python with `-u`, and read the output [while it runs](/sandbox/streaming#stream-a-processs-output). |
+
+In the CLI, `tangle exec --timeout 300000` sets the time in milliseconds.
+Python's error has the same code, but not the output. Send it to a file to read it afterwards: `box.exec("npm test > /tmp/test.log 2>&1", timeout_ms=300_000)`.
 
 ### From the CLI
 
