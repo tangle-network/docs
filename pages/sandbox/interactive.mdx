@@ -189,6 +189,44 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 </Tabs.Tab>
 </Tabs>
 
+### Show the terminal in a second program
+
+A second program can show the same terminal without being able to type into it, for example on a monitor next to you or in your own dashboard. Whoever runs it sees everything the terminal shows, just like a viewer of a share link.
+
+1. Let `share-review.mts` save where its session is. Add the import at the top, and the second line after `startInteractive`:
+
+{/* sandbox-proof: skip Lines to add to the program above */}
+
+```ts
+import { writeFile } from "node:fs/promises";
+
+await writeFile("session.json", JSON.stringify({ sandboxId: box.id, ref: started.ref }));
+```
+
+2. While the review runs, start this in a second terminal with `npx tsx watch-review.mts`. It uses the same key:
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts filename="watch-review.mts"
+import { readFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const { sandboxId, ref } = JSON.parse(await readFile("session.json", "utf8"));
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.get(sandboxId);
+if (!box) throw new Error("The sandbox no longer exists.");
+
+await box.session(ref.run.sessionId).interactive({ ref }).observe({
+  handlers: {
+    onData: (bytes) => process.stdout.write(bytes),
+    onExit: () => process.exit(0), // the agent has ended
+  },
+});
+```
+
+You see the current screen first, then everything that follows. Press **Ctrl-C** to stop watching; the agent goes on. Make the second terminal as large as the first, or lines break in the wrong place.
+
 Use the exact reference from `start`. Restarting an agent can reuse the
 session ID with a new process. Both SDKs offer `attach` to type, `observe`
 to follow output and `stop` to end the interactive session. See the

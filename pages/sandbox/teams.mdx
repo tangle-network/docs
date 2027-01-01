@@ -219,38 +219,145 @@ TypeScript passes it as `client.list({ scope })`; the CLI as `sandbox list --tea
 
 You can give somebody access to one folder of your sandbox without a team. They can read it, or also write to it. They can't run commands, open a terminal or give access to others.
 
-1. Bob sends you the id this prints with his key:
+The person who gets access needs a Tangle account and key of their own. Here that is Bob.
+
+**1. Bob looks up his id** with his key, and sends it to you:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
 
 {/* sandbox-proof: skip Needs two accounts */}
 
-```ts
+```ts filename="whoami.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads Bob's TANGLE_API_KEY
 const { workspacePrincipal } = await client.getIdentity();
-console.log(workspacePrincipal);
-// prints something like { kind: "user", id: "…" }
+console.log(workspacePrincipal); // something like { kind: "user", id: "…" }
 ```
 
-2. You create a sandbox with a named folder, and grant access:
+</Tabs.Tab>
+<Tabs.Tab>
 
 {/* sandbox-proof: skip Needs two accounts */}
 
-```ts
-const box = await client.create({ workspace: { name: "notes" }, maxSpendUsd: 0.25 });
+```python filename="whoami.py"
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads Bob's TANGLE_API_KEY
+    print(client.workspace_principal())
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```bash
+tangle sandbox workspace whoami   # prints "user" and the id
+```
+
+</Tabs.Tab>
+</Tabs>
+
+**2. You create a sandbox with a folder**, put a file in it and let Bob read it. Put Bob's id in `BOB_ID`:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```ts filename="share.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads your TANGLE_API_KEY
+const box = await client.create({ agent: false, workspace: { name: "notes" }, maxSpendUsd: 0.25 });
 const folder = box.workspaces.named("notes");
 await folder.writeFile("notes.txt", "Ready for review");
-await folder.grant({ kind: "user", id: bobId }, "read"); // or "write"
+await folder.grant({ kind: "user", id: process.env.BOB_ID! }, "read"); // or "write"
 console.log(box.id);
 ```
 
-3. Bob reads the file with his own key and your sandbox id:
+</Tabs.Tab>
+<Tabs.Tab>
 
 {/* sandbox-proof: skip Needs two accounts */}
 
-```ts
-const notes = await client.workspaces(sandboxId).named("notes").readFile("notes.txt");
-console.log(new TextDecoder().decode(notes)); // Ready for review
+```python filename="share.py"
+import os
+
+from tangle_sandbox import Sandbox, WorkspacePrincipal
+
+with Sandbox() as client:  # reads your TANGLE_API_KEY
+    box = client.create(agent=False, workspace={"name": "notes"}, max_spend_usd=0.25)
+    folder = box.workspaces.named("notes")
+    folder.write_file("notes.txt", "Ready for review")
+    folder.grant(WorkspacePrincipal("user", os.environ["BOB_ID"]), "read")  # or "write"
+    print(box.id)
 ```
 
-End the access with `folder.revoke({ kind: "user", id: bobId })`. For a team or an agent, use `kind: "team"` or `kind: "agent"` with its id. A new sandbox made from a snapshot of this one starts without the grants. Python and the CLI don't have this; use the [HTTP routes](/sandbox/api-reference/sandboxes).
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```bash
+SANDBOX_ID=$(tangle sandbox create --workspace notes --max-spend-usd 0.25 --json | jq -r .id)
+echo "Ready for review" > notes.txt
+
+tangle sandbox workspace write "$SANDBOX_ID" notes notes.txt ./notes.txt
+tangle sandbox workspace grant "$SANDBOX_ID" notes user "$BOB_ID" read   # or write
+echo "$SANDBOX_ID"
+```
+
+</Tabs.Tab>
+</Tabs>
+
+**3. Bob reads the file** with his own key and the sandbox id you sent him:
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```ts filename="read.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads Bob's TANGLE_API_KEY
+const folder = client.workspaces(process.env.SANDBOX_ID!).named("notes");
+console.log(new TextDecoder().decode(await folder.readFile("notes.txt"))); // Ready for review
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```python filename="read.py"
+import os
+
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads Bob's TANGLE_API_KEY
+    folder = client.workspaces(os.environ["SANDBOX_ID"]).named("notes")
+    print(folder.read_file("notes.txt").decode())  # Ready for review
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Needs two accounts */}
+
+```bash
+tangle sandbox workspace read "$SANDBOX_ID" notes notes.txt   # Ready for review
+```
+
+</Tabs.Tab>
+</Tabs>
+
+To end the access, call `folder.revoke({ kind: "user", id })`, in Python `folder.revoke(WorkspacePrincipal("user", id))`, or run `tangle sandbox workspace revoke "$SANDBOX_ID" notes user "$BOB_ID"`. `folder.grants()` and `tangle sandbox workspace grants` list who has access. For a team or an agent, write `team` or `agent` instead of `user`, with its id.
+
+A new sandbox made from a snapshot of this one starts without the grants. The sandbox stops at its $0.25 limit; delete it when you no longer need it.
 
 ## Share secrets
 
