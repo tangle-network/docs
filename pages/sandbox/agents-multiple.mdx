@@ -1,216 +1,186 @@
 ---
 title: Run several agents in one sandbox
-description: Start a planner, an implementer and a reviewer side by side in one sandbox, each with its own profile and either a shared checkout or its own git worktree.
+description: Let two coding agents fix two bugs at the same time in one sandbox, each in its own copy of the repository, then merge both fixes and run the tests.
 ---
 
 # Run several agents in one sandbox
 
-`box.agents` runs several agents in one sandbox, each with its own
-[AgentProfile](/sandbox/cloud-agents-profiles) and coding agent. They share one
-machine, its files and its network. Each agent is a durable session with an id
-you choose.
+Two bugs, two agents, one machine. Each agent works in its own copy of your repository, so neither sees the other's half-finished edits. You merge what each one did, and run the tests on the result.
 
-| Need | Use |
+Agents in one sandbox share its CPU, its memory and one spending limit. That suits small tasks in one repository.
+
+| You want | Use |
 |---|---|
-| One conversation | `box.prompt()` or `box.session(id)` |
-| Several trusted agents on one machine | `box.agents` |
-| Separate machines or hard CPU and memory limits | [Fleets](/sandbox/agents-fleet) |
-| Supervisors and budgets across many agents | [agent-runtime](/sandbox/agent-runtime) |
+| One agent, one conversation | [`box.prompt()`](/sandbox/cloud-agents) |
+| Several agents on one machine | `box.agents`, on this page |
+| A machine for each agent, with limits of its own | [Fleets](/sandbox/agents-fleet) |
+| An agent that decides what the next one does | [agent-runtime](/sandbox/agent-runtime) |
 
 <span id="choose-the-right-primitive" />
 
-## Install
+<span id="install" />
 
-{/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
+## Before you start
 
-```bash
-npm install @tangle-network/sandbox @tangle-network/agent-interface
-```
-
-`box.agents` exists after you import `@tangle-network/sandbox/agent`, which
-also exports `Sandbox`.
+- **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`, and the SDK: `npm install @tangle-network/sandbox tsx`. The [quickstart](/sandbox/quickstart) covers both. `box.agents` is in the TypeScript SDK only.
+- **Cost:** the machine and both agents' model calls are paid from your credit. When all of it together reaches $1, the sandbox stops. [Pricing](/sandbox/cost) has the rates.
+- **What it touches:** a copy of a public example repository, in a sandbox that is deleted at the end. You keep the fixes as one file, `fixes.patch`.
 
 <span id="create-a-managed-sandbox" />
 
 <span id="start-independent-sessions-concurrently" />
 
-## Start two agents side by side
+<span id="start-two-agents-side-by-side" />
 
-{/* sandbox-proof: owed model Starts codex and claude-code sessions on their default models to plan and fix the repository; the proof key allows only the synthetic echo model */}
+<span id="isolated-git-worktrees" />
 
-```ts
-import type { AgentProfile } from "@tangle-network/agent-interface";
-import { Sandbox } from "@tangle-network/sandbox/agent";
+## Fix two bugs at the same time
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+The repository [sandbox-demo](https://github.com/tangle-network/sandbox-demo) has nine tests, and three of them fail on purpose. Here one agent fixes the test tagged `null-guard` and the other the test tagged `timezone`.
 
-const plannerProfile = {
-  name: "planner",
-  harness: "codex",
-  prompt: { appendSystemPrompt: "Plan the work before changing files." },
-} satisfies AgentProfile;
+Save as `two-fixes.mts` and run `npx tsx two-fixes.mts`.
 
-const builderProfile = {
-  name: "builder",
-  harness: "claude-code",
-  prompt: { appendSystemPrompt: "Implement the request and run the tests." },
-} satisfies AgentProfile;
+{/* sandbox-proof: owed model The agents must repair the repository; the synthetic echo model cannot */}
 
+```ts filename="two-fixes.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox/agent"; // this import adds box.agents
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
+  idleTimeoutSeconds: 600,
 });
 try {
-  const [planner, builder] = await box.agents.startMany([
-    { id: "planner-v1", name: "Planner", backend: { type: "codex", profile: plannerProfile } },
-    { id: "builder-v1", name: "Builder", backend: { type: "claude-code", profile: builderProfile } },
+  const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
+  // commit() below makes Git commits, and a new sandbox has no name to put on them.
+  await box.exec("git config user.name 'Fix bot' && git config user.email fix-bot@example.com");
+
+  const [nullGuard, timezone] = await box.agents.startMany([
+    { id: "null-guard", backend: { type: "claude-code" }, workspace: { mode: "isolated" } },
+    { id: "timezone", backend: { type: "claude-code" }, workspace: { mode: "isolated" } },
+  ]);
+  await Promise.all([
+    nullGuard.prompt("The test tagged null-guard fails. Fix its cause and nothing else."),
+    timezone.prompt("The test tagged timezone fails. Fix its cause and nothing else."),
   ]);
 
-  const [plan, implementation] = await Promise.all([
-    planner.prompt("Inspect the repository and propose a precise plan."),
-    builder.prompt("Inspect the repository and fix the failing test."),
-  ]);
-  console.log(plan.response, implementation.response);
+  for (const agent of [nullGuard, timezone]) {
+    const { appliedFiles } = await agent.commit({ message: `Fix the ${agent.id} test` });
+    console.log(agent.id, "merged, files changed:", appliedFiles);
+  }
+
+  const tests = await box.exec("npm test");
+  console.log(tests.stdout.match(/^\S+ (pass|fail) \d+$/gm)?.join("\n"));
+  await writeFile("fixes.patch", (await box.exec(`git diff --binary ${start}`)).stdout);
 } finally {
   await box.delete();
 }
 ```
 
-`box.agents` requires an agent-enabled sandbox. Omit `agent` or set it to
-`true` when creating the sandbox; `agent: false` disables agent sessions.
-Do not use `bare: true`, which removes the runtime agents need.
+It prints something like:
 
-Turns of one agent run one at a time. Different agents run side by side.
+{/* sandbox-proof: skip Example output */}
 
-`startMany()` starts every agent in parallel and is not a transaction: if one
-start fails, the others may already exist. Duplicate ids in one call throw
-before anything starts.
+```text
+null-guard merged, files changed: 1
+timezone merged, files changed: 1
+# pass 8
+# fail 1
+```
 
-<span id="durable-identity-and-exact-retry-behavior" />
+Both fixes are in, and they work together. The one failure left is the third bug, `cli-flag`, which nobody was asked to fix. If an agent changed nothing, its line says `files changed: 0`; its answer is in what `prompt()` returns, as `response`.
 
-## Agent ids
+`fixes.patch` holds both changes. [Open a pull request with it](/sandbox/pull-requests#open-the-pull-request) from your own checkout.
 
-The id you pass is the agent's session id.
+### What happens in the sandbox
 
-- `box.agents.get(id)` reattaches from any process. It returns `null` when the
-  agent does not exist.
-- `box.agents.start({ id })` refuses an id that already exists and tells you to
-  use `get()` instead. Retry a failed start by calling `get()` first.
-- `box.agents.list()` lists the sandbox's agents.
-
-An id is 1 to 128 characters of letters, digits, `.`, `_`, `:` and `-`.
+1. `workspace: { mode: "isolated" }` gives each agent a Git worktree: a second folder of the same repository, on a branch of its own. It starts from the **last commit**. Edits in the main folder that nobody committed aren't in it.
+2. The prompts run at the same time. Two prompts to the *same* agent run one after the other.
+3. `commit()` commits what the agent left, merges its branch into the main folder and removes the worktree. So merge one agent after the other, and run the tests after the last one.
 
 <span id="shared-workspaces" />
 
-## Shared workspace
+<span id="shared-workspace" />
 
-Agents share the sandbox's files by default. One agent sees another's edits
-at once. Nothing merges simultaneous edits to the same file, so coordinate
-which agent writes where.
+## Let another agent check the result
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+Without `workspace`, an agent works in the main folder and sees everything there. That fits a reviewer, which has to read the merged code. Its [profile](/sandbox/cloud-agents-profiles) gives it a role:
+
+{/* sandbox-proof: skip Goes into the program above, before the tests */}
 
 ```ts
-const reviewerProfile = {
-  name: "reviewer",
-  harness: "codex",
-  prompt: { appendSystemPrompt: "Review the diff. Report bugs with file:line." },
-} satisfies AgentProfile;
-
 const reviewer = await box.agents.start({
-  id: "reviewer-shared",
-  backend: { type: "codex", profile: reviewerProfile },
+  id: "reviewer",
+  backend: {
+    type: "claude-code",
+    profile: {
+      name: "reviewer",
+      prompt: { appendSystemPrompt: "You review changes. Don't edit files." },
+    },
+  },
 });
+const review = await reviewer.prompt(
+  `Review \`git diff ${start}\`. List each bug with its file and line, or say that there are none.`,
+);
+console.log(review.response);
 ```
 
-## Isolated git worktrees
+Put it after the merges in the program above. It prints the agent's review.
 
-An isolated agent works in its own git worktree and branch, so its changes stay
-apart until you commit them. The sandbox needs a git repository, so create it
-with `git`.
+The profile asks the agent not to edit; it doesn't prevent it. When two agents write in the main folder, each sees the other's edits at once, and nothing stops them from overwriting the same file.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-const isolated = await box.agents.start({
-  id: "reviewer-v1",
-  backend: { type: "codex", profile: reviewerProfile },
-  workspace: { mode: "isolated", parentSessionId: "builder-v1" },
-});
-
-await isolated.prompt("Fix every bug you find in the builder's change.");
-
-const changes = await isolated.changes();
-console.log(changes.files, changes.diff);
-
-const merged = await isolated.commit({ message: "Apply reviewer fixes" });
-console.log(merged.success, merged.commitSha, merged.conflicts);
-```
-
-| Call | Effect |
-|---|---|
-| `changes()` | Returns `{ files, diff, commits, worktreeInfo }`. |
-| `commit({ message, files })` | Applies the changes, or the listed files, to the parent. Returns `{ success, commitSha, conflicts, appliedFiles }`. |
-| `box.agents.stop(id)` | Deletes the agent. For an isolated agent it removes the worktree and branch first, so uncommitted work is discarded. If that cleanup fails, the agent stays, and you can call it again. Returns `{ agentId, outcome: "stopped" }` or `outcome: "not-found"`. |
-
-## Reattach after a restart
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-const reloaded = await client.get(box.id);
-if (!reloaded) throw new Error("The sandbox was deleted.");
-
-const planner = await reloaded.agents.get("planner-v1");
-console.log(await planner?.status());
-
-const isolatedAgain = reloaded.agents.task("reviewer-v1");
-console.log(await isolatedAgain.changes());
-```
-
-`task(id)` returns a handle for an isolated agent without a network call; its
-first operation checks the session.
+To change an agent's role, start a new agent with a new id and stop the old one.
 
 <span id="profile-upgrades" />
 
-## Upgrade a profile
+<span id="upgrade-a-profile" />
 
-Do not change an active agent's profile. Start a new agent with a new id, try
-it, then retire the old one:
+<span id="durable-identity-and-exact-retry-behavior" />
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+<span id="agent-ids" />
+
+<span id="reattach-after-a-restart" />
+
+## Find an agent again
+
+Agents stay in the sandbox when your program ends. Keep the sandbox's id and the id you gave the agent:
+
+{/* sandbox-proof: skip Needs the id of a sandbox with agents in it */}
 
 ```ts
-const plannerV2Profile = {
-  ...plannerProfile,
-  name: "planner",
-  prompt: { appendSystemPrompt: "Plan the work, then list the tests that prove it." },
-} satisfies AgentProfile;
+const box = await client.get(sandboxId);
+if (!box) throw new Error("The sandbox was deleted.");
 
-const candidate = await box.agents.start({
-  id: "planner-v2",
-  backend: { type: "codex", profile: plannerV2Profile },
-  workspace: { mode: "isolated", parentSessionId: "planner-v1" },
-});
-await candidate.prompt("Plan the next feature against this repository.");
+const reviewer = await box.agents.get("reviewer"); // null when there is no such agent
+console.log(await reviewer?.status());
 
-await box.agents.stop("planner-v1");
+const timezone = box.agents.task("timezone"); // for an isolated agent: has commit() and changes()
+await timezone.commit({ message: "Fix the timezone test" });
 ```
 
-A new id lets observers tell versions apart, and a turn in progress never sees
-its profile change.
-
-<span id="branching-is-not-one-operation" />
-
-## Copy a conversation, files or a whole sandbox
-
-| What to copy | API |
+| Call | What it does |
 |---|---|
-| Conversation history | `box.session(id).fork()` |
-| File changes inside one sandbox | An isolated agent |
-| The whole filesystem | `box.snapshot()`, then create from the snapshot |
+| `box.agents.start({ id, name, backend, workspace })` | Starts one agent. An id has 1 to 128 letters, digits, `.`, `_`, `:` and `-`. |
+| `box.agents.startMany([…])` | Starts several at once. If one fails, the others may be there already: look with `list()` before you try again. |
+| `box.agents.list()` | Lists the agents in the sandbox. |
+| `agent.changes()` | For an isolated agent: what it has **committed** so far, as `{ files, diff, commits }`. Edits it hasn't committed are missing. |
+| `agent.commit({ message, files })` | For an isolated agent: merges all its work, or only the listed `files`. |
+| `box.agents.stop(id)` | Deletes the agent. An isolated agent's folder and branch go with it, and so does work you haven't merged. |
+
+## When it doesn't work
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `box.agents` is `undefined` | `Sandbox` came from another import. | Import it from `@tangle-network/sandbox/agent`. |
+| `Agent … already exists` | An agent in this sandbox has that id. | Use `box.agents.get(id)`, or choose a new id. |
+| `workspace is not a git repository` | An isolated agent needs a repository. | Create the sandbox with `git`. |
+| `commit()` fails with `Please tell me who you are` | Git has no name for the commit. | Set `user.name` and `user.email` in the repository, as the program does. |
+| `commit()` fails with `Merge conflicts detected in: …` | Two agents changed the same lines. | Run `git merge --abort` with `box.exec()`. Then stop that agent and give the task to a new one, which starts from the merged code. |
+
+Agents need a sandbox with a coding agent: `agent: false` turns them off.
 
 <span id="trust-and-resources" />
 
@@ -218,23 +188,17 @@ its profile change.
 
 ## Trust between agents
 
-Agents in one sandbox trust each other. They share:
+A worktree keeps edits apart. It doesn't protect one agent from another: they share the machine's files, processes, network and every secret the sandbox can see. Use separate sandboxes for different customers, for code you don't trust, and for agents that need different secrets.
 
-- project files and the local network;
-- processes and terminals;
-- CPU, memory, disk and accelerators;
-- every secret the sandbox can see.
+Keep your account key and `box.agents` calls on your server. A browser gets a [short-lived token](/sandbox/authentication) for one session, which can't list or drive the others.
 
-Use separate sandboxes for different customers, agents that must not trust
-each other, separate sets of secrets, hard resource limits or separate failure
-domains.
+<span id="branching-is-not-one-operation" />
 
-Keep your account key and `box.agents` calls on your server. A browser gets a
-short-lived token scoped to one session, and that token cannot list or drive
-sibling sessions. See [API keys and tokens](/sandbox/authentication).
+<span id="copy-a-conversation-files-or-a-whole-sandbox" />
 
 ## Next
 
-- [AgentProfiles](/sandbox/cloud-agents-profiles)
-- [Fleets](/sandbox/agents-fleet): agents on separate sandboxes.
-- [Race two coding agents on one task](/sandbox/examples/race-two-agents)
+- [Race two coding agents on one task](/sandbox/examples/race-two-agents) and keep the better fix
+- [Run an agent until your tests pass](/sandbox/loop)
+- [Fleets](/sandbox/agents-fleet): a machine for each agent
+- [Copy a conversation](/sandbox/sessions) or [the whole disk](/sandbox/snapshots) to try two directions
