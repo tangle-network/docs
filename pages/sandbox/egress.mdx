@@ -11,7 +11,7 @@ Decide which hosts a sandbox can reach, change that while it runs, and see what 
 | `blocked` | Nothing. No outbound request leaves the sandbox, Tangle's control plane included. |
 | `blocked` with `allowControlPlane: true` | Tangle's control plane only. |
 
-A policy controls only the requests that leave the sandbox. If an agent can reach its model, `strict` does not stop a web search that the model provider runs on its own servers.
+A policy controls only the requests that leave the sandbox. If an agent can reach its model, `strict` does not stop a web search that the model provider runs on its own servers. [You can turn that search off](#tools-that-run-at-the-model-provider) for Codex and Claude Code.
 
 `open` and `strict` reach the Tangle control plane without listing it: `sandbox.tangle.tools` and its exec origins, `router.tangle.tools` for model calls, and the Hub and workflow routes on `id.tangle.tools`. Through it the egress proxy redeems the credentials the platform placed in the sandbox: its Router key, which spends inference on your account, and its Hub key, which reads the accounts you connected.
 
@@ -452,6 +452,31 @@ egressPolicy: {
 ```
 
 See [Run a coding agent in a sandbox](/sandbox/cloud-agents) for the agent side.
+
+## Tools that run at the model provider
+
+An egress policy controls the requests that leave the sandbox. A model provider can also run tools on its own servers, such as web search. Those requests never pass through the sandbox, so `strict` doesn't stop them, and `activity()` and `denials()` don't list the sites they read.
+
+Codex and Claude Code can both search the web this way, and both start with the search tool on. It works with the agent's own vendor: OpenAI's models for Codex, Anthropic's for Claude Code. When Tangle Router serves a model from another vendor, it doesn't pass the search on. To turn the tool off, set `websearch` to `false` in the agent's profile when you create the sandbox:
+
+{/* sandbox-proof: skip Continues the client from the programs above */}
+
+```ts
+const box = await client.create({
+  backend: {
+    type: "codex", // or "claude-code"
+    profile: { name: "no-web-search", tools: { websearch: false } },
+  },
+  egressPolicy: { mode: "strict", allowDomains: [] },
+});
+```
+
+| Agent | What the profile sets |
+|---|---|
+| Codex | `web_search = "disabled"` |
+| Claude Code | `WebSearch` under `permissions.deny` |
+
+The setting takes the search tool away from the agent. It isn't a network rule: other code in the sandbox that can call a model can still ask for a search that runs outside it. Under `blocked` without `allowControlPlane`, no model call leaves the sandbox, so nothing in it can use a provider's tools.
 
 ## REST routes
 
