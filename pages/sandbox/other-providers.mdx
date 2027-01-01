@@ -25,7 +25,7 @@ The [Boat](https://tangle.tools/compare/boat/) provider is waiting for its first
 ## Before you start
 
 - **Access:** Node.js 22.19 or later, the keys in the table above, and `git` and [pnpm](https://pnpm.io/installation) if you build an image.
-- **Cost:** the cloud bills you for the machine, and Tangle bills the agent's model calls. This client takes no dollar limit, so use a [Tangle key with a budget](/sandbox/authentication#limit-what-a-key-can-do).
+- **Cost:** the cloud bills you for the machine, and Tangle bills the agent's model calls. This client takes no dollar limit, so use a [Tangle key with a budget](/sandbox/authentication#limit-what-a-key-can-do). [Limit what you spend](#limit-what-you-spend) says what each limit covers.
 - **What it touches:** an image in your account at the other cloud, and one sandbox that the program deletes.
 
 <span id="build-the-box-image-for-e2b-daytona-and-computesdk" />
@@ -178,6 +178,16 @@ To use Codex, OpenCode or Pi, change `harness` and `model`. The [model list](/ga
 
 The same client works anywhere agent-runtime takes a `sandboxClient`, such as
 `supervise` workers and `runAgentRounds`. See [agent-runtime](/sandbox/agent-runtime).
+
+## Limit what you spend
+
+**A Tangle key with a budget** is the only hard limit on the model calls. The program above has no other one.
+
+**`budget.maxUsd` in [`supervise`](/sandbox/agent-runtime)** is a second, softer limit. agent-runtime adds up what the model calls of its workers cost, on whichever cloud they run. When the limit is reached, no new work starts, and finished work is kept. It doesn't see everything:
+
+- What the other cloud charges for the machine isn't counted.
+- It learns the cost of a turn when the turn reports it. One long turn can go past the limit.
+- A coding agent that reports no usage has an unknown cost, not a cost of zero. The limit then closes, and no new work starts.
 
 ## What each cloud honors
 
