@@ -1,144 +1,198 @@
+---
+title: Set up every new sandbox with a startup script
+description: Save a script once and Tangle runs it in each sandbox you create. Install a tool, check that it is there, and turn the script off again.
+---
+
 import { Tabs, Callout } from "nextra/components";
 
-# Run setup scripts when a sandbox starts
+# Set up every new sandbox with a startup script
 
-Save a script once, and it runs in every matching sandbox you create: install a tool, write a config file, log in to a registry with a stored secret. You manage scripts through the REST API; they apply to sandboxes created from any SDK, the CLI or the dashboard.
+You want the same tool or settings file in all your sandboxes, and you don't want to repeat the setup in every program. Save the setup on your account as a **startup script**. Tangle then runs it in each sandbox you create, from any SDK, the CLI or the dashboard, before you can use the sandbox.
 
-## Save a script
+For one sandbox, run the command with [`exec`](/sandbox/commands) instead. If the setup takes more than a few seconds, save it in a [template](/sandbox/templates-gallery#install-packages-and-save-a-personal-template): a startup script does the work again for every sandbox.
 
-<Tabs items={["curl", "Python", "TypeScript"]} storageKey="sandbox-lang">
+## Before you start
+
+- **Access:** a Tangle key with prepaid credit, set as `TANGLE_API_KEY`. The [quickstart](/sandbox/quickstart) covers the key and the install.
+- **Cost:** saving a script is free. The example creates one sandbox that can spend at most 10 US cents.
+- **What stays:** the script. It runs in every sandbox you create from now on, until you [turn it off or delete it](#turn-it-off-or-delete-it). Your teammates' sandboxes don't run it.
+
+## Install a tool in every new sandbox
+
+This saves a script that installs the code formatter [Prettier](https://prettier.io), then creates a sandbox and asks for Prettier's version. Nothing in the program installs it in that sandbox, so an answer proves that the script ran.
+
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 
-```bash
-curl -X POST "https://sandbox.tangle.tools/v1/startup-scripts" \
-  -H "Authorization: Bearer $TANGLE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "install-ripgrep-config",
-    "description": "Default ripgrep config for coding agents",
-    "scriptType": "bash",
-    "content": "mkdir -p ~/.config && printf -- \"--smart-case\\n\" > ~/.config/ripgreprc"
-  }'
-```
-</Tabs.Tab>
-<Tabs.Tab>
-{/* sandbox-proof: skip Registers a persistent account startup script rather than a disposable sandbox */}
+Save as `startup-script.mts` and run `npx tsx startup-script.mts`.
 
-```python
-import os
-from tangle_sandbox import Sandbox
+{/* sandbox-proof: skip Saves a script that would run in the account's later sandboxes */}
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-response = client.fetch(
-    "POST",
-    "/v1/startup-scripts",
-    json={
-        "name": "install-ripgrep-config",
-        "scriptType": "bash",
-        "content": 'mkdir -p ~/.config && printf -- "--smart-case\\n" > ~/.config/ripgreprc',
-    },
-)
-print(response.status_code, response.json())
-client.close()
-```
-</Tabs.Tab>
-<Tabs.Tab>
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+```ts filename="startup-script.mts"
+import { Sandbox } from "@tangle-network/sandbox";
 
-```ts
-const response = await fetch("https://sandbox.tangle.tools/v1/startup-scripts", {
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const response = await client.fetch("/v1/startup-scripts", {
   method: "POST",
-  headers: {
-    Authorization: `Bearer ${process.env.TANGLE_API_KEY}`,
-    "Content-Type": "application/json",
-  },
   body: JSON.stringify({
-    name: "install-ripgrep-config",
-    scriptType: "bash",
-    content: 'mkdir -p ~/.config && printf -- "--smart-case\\n" > ~/.config/ripgreprc',
+    name: "install-prettier",
+    content: "npm install -g prettier@3.10.3",
   }),
 });
+if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
 const { script } = await response.json();
-console.log(script.id, script.enabled);
+console.log("saved", script.id);
+
+const box = await client.create({ maxSpendUsd: 0.1 });
+try {
+  const { stdout } = await box.exec("prettier --version");
+  console.log("prettier", stdout.trim());
+} finally {
+  await box.delete();
+}
 ```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `startup_script.py` and run `python3 startup_script.py`.
+
+{/* sandbox-proof: skip Saves a script that would run in the account's later sandboxes */}
+
+```python filename="startup_script.py"
+from tangle_sandbox import Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    response = client.fetch(
+        "POST",
+        "/v1/startup-scripts",
+        json={
+            "name": "install-prettier",
+            "content": "npm install -g prettier@3.10.3",
+        },
+    )
+    if not response.is_success:
+        raise RuntimeError(f"{response.status_code} {response.text}")
+    print("saved", response.json()["script"]["id"])
+
+    box = client.create(max_spend_usd=0.1)
+    try:
+        print("prettier", box.exec("prettier --version").stdout.strip())
+    finally:
+        box.delete()
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+The CLI has no command for startup scripts, so `curl` saves it:
+
+{/* sandbox-proof: skip Saves a script that would run in the account's later sandboxes */}
+
+```bash
+curl -sS "https://sandbox.tangle.tools/v1/startup-scripts" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "install-prettier", "content": "npm install -g prettier@3.10.3"}'
+
+tangle sandbox create --name setup-check --max-spend-usd 0.1
+tangle exec setup-check -- prettier --version
+tangle sandbox delete setup-check --force
+```
+
 </Tabs.Tab>
 </Tabs>
 
-The next sandbox you create runs the script while it starts. The Python SDK's `client.fetch` returns the raw response and does not raise on an error status.
+The SDK programs print:
 
-## Script fields
+{/* sandbox-proof: skip Example output */}
 
-| Field | Effect |
-|---|---|
-| `name`, `description` | Labels. |
-| `scriptType` | `bash` (the default), `python`, `node`, `ruby` or `custom`. |
-| `content` | The script. |
-| `environments` | Run only in sandboxes created from these environments. Empty runs in all of them. |
-| `minCpuCores`, `minRamGB` | Run only in sandboxes at least this large. |
-| `runOrder` | Scripts run in ascending order. |
-| `timeoutSeconds` | The script fails if it runs longer. |
-| `continueOnFailure` | `false` (the default) fails the create when the script fails; `true` logs the failure and continues. |
-| `runAsRoot` | Run as root. Needs a paid plan; a free account gets `403 TIER_REQUIRED`. |
-| `injectSecrets` | Names of your stored [secrets](/sandbox/secrets) to give the script. |
-| `enabled` | Disabled scripts never run. |
-
-Size caps, defaults and the allowed ranges are on [Limits](/sandbox/limits). Scripts run in the workspace directory.
-
-## Which scripts run
-
-At create, every enabled script whose `environments`, `minCpuCores` and `minRamGB` match the new sandbox runs, in `runOrder`. To run an enabled script that does not match those filters, name it in the create body's `startupScriptIds`:
-
-{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
-
-```bash
-SANDBOX_ID=$(curl -s -X POST "https://sandbox.tangle.tools/v1/sandboxes" \
-  -H "Authorization: Bearer $TANGLE_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "with-setup", "startupScriptIds": ["<script-id>"]}' | jq -r '.id')
-
-curl -X DELETE "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID" \
-  -H "Authorization: Bearer $TANGLE_API_KEY"
+```text
+saved <id>
+prettier 3.10.3
 ```
 
-Naming a script never turns on a disabled one.
+With the CLI, the id is in the answer to `curl`, at `script.id`. Keep it: you need it to change or delete the script.
 
-No startup scripts run in [isolated sandboxes](/sandbox/security#isolated-sandboxes), and an isolated create that names `startupScriptIds` is refused.
+Run the program once. A second run saves a second script with the same name, and both then run.
 
-A create with `agent: false` provisions no startup scripts. It is refused with `400` when it names `startupScriptIds` or when one of your enabled scripts applies to it, so disable or narrow those scripts before you create sandboxes with `agent: false`.
+## Turn it off or delete it
+
+Paste the id from above. Sandboxes you already have keep what the script did in them.
+
+{/* sandbox-proof: skip Needs the id of the script saved above */}
+
+```bash
+SCRIPT_ID=PASTE_THE_ID_HERE
+scripts=https://sandbox.tangle.tools/v1/startup-scripts
+
+# Turn it off. Run the same command again to turn it back on.
+curl -sS -X PATCH "$scripts/$SCRIPT_ID/toggle" -H "Authorization: Bearer $TANGLE_API_KEY"
+
+# Or delete it. This answers {"success":true}.
+curl -sS -X DELETE "$scripts/$SCRIPT_ID" -H "Authorization: Bearer $TANGLE_API_KEY"
+```
+
+If you lost the id, `curl -sS "$scripts" -H "Authorization: Bearer $TANGLE_API_KEY"` lists your scripts. You can also write, change and delete them on the [dashboard](https://sandbox.tangle.tools/dashboard/startup-scripts).
+
+## Write a script that works everywhere
+
+- **Write `/home/agent`, not `~`.** In a sandbox made from a repository, `~` can mean the repository's folder, and your file then shows up as a change in it. The script starts in the workspace folder.
+- **Start a longer Bash script with `set -e`.** Without it only the last command decides whether the script failed.
+- **Don't expect it after a stop.** The script runs once, when the sandbox is created. A resume doesn't run it again. Files it wrote are still there; a server it started is not.
+
+## When the create fails
+
+The sandbox isn't ready until every script has ended, and by default a script that fails stops the create. No sandbox is kept.
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `STARTUP_SCRIPT_FAILED` | A script ended with an error or ran past its time limit. The message has its name, its exit code and its last lines. | Fix the script, then create again. To start anyway, set `continueOnFailure` to `true`. |
+| Your program stops waiting for the create | The scripts took longer than the [SDK's deadline](/sandbox/limits#sdk-request-timeouts). | TypeScript: `client.create(options, { timeoutMs: 600_000 })`. Python: `Sandbox(timeout_ms=600_000)`. |
+| `UNSUPPORTED_FOR_RUNTIME` with `agent: false` | A sandbox without a coding agent can't run startup scripts, and one of yours applies to it. | Turn that script off, or limit it to other sandboxes as shown below. |
+
+[Isolated sandboxes](/sandbox/security#isolated-sandboxes) run no startup scripts.
+
+## Choose what runs, and where
+
+Send any of these fields when you save the script, or later with `PUT /v1/startup-scripts/{id}`. An update changes only the fields you send.
+
+| Field | What it does |
+|---|---|
+| `name` | Required. Up to 64 characters. |
+| `content` | Required. The script, up to 65,536 characters. |
+| `description` | A note for yourself. |
+| `scriptType` | `bash` (the default), `python`, `node`, `ruby` or `custom`, which runs with `sh`. |
+| `environments` | Run only in sandboxes made from these [environments](/sandbox/templates-gallery#pick-an-environment), such as `["universal"]`. Empty means all of them. |
+| `minCpuCores`, `minRamGB` | Run only in sandboxes at least this large. |
+| `runOrder` | 0 to 9,999. Lower numbers run first. Default 100. |
+| `timeoutSeconds` | 5 to 600. Default 300. |
+| `continueOnFailure` | `true` starts the sandbox even when this script fails. Default `false`. |
+| `runAsRoot` | Run as root. Needs a paid plan; a free account gets `403 TIER_REQUIRED`. |
+| `injectSecrets` | Names of your stored [secrets](/sandbox/secrets) to give the script as environment variables. |
+| `enabled` | `false` keeps the script without running it. |
+
+You can save 50 scripts. The answers and status codes of each route are in the [API reference](/sandbox/api-reference/resources#create-a-startup-script).
+
+To run a script in one sandbox that its filters leave out, name its id in `startupScriptIds` when you create that sandbox. Only the REST API takes this field:
+
+{/* sandbox-proof: skip Needs the id of the script saved above */}
+
+```bash
+curl -sS "https://sandbox.tangle.tools/v1/sandboxes" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"name\": \"with-setup\", \"maxSpendUsd\": 0.1, \"startupScriptIds\": [\"$SCRIPT_ID\"]}"
+```
+
+This creates a sandbox that stays until you delete it with `tangle sandbox delete with-setup --force`. Naming a script that is turned off doesn't run it.
 
 <Callout type="info">
 A script with `injectSecrets` reads those secrets even when the create did not select them. A secret stored with proxy custody still reaches the script as a placeholder.
 </Callout>
 
-## Manage scripts
-
-| Route | Purpose |
-|---|---|
-| `GET /v1/startup-scripts` | List your scripts: `{ scripts }`. |
-| `POST /v1/startup-scripts` | Create one: `{ script }`. |
-| `GET /v1/startup-scripts/{id}` | Read one. |
-| `PUT /v1/startup-scripts/{id}` | Update any field. |
-| `PATCH /v1/startup-scripts/{id}/toggle` | Turn a script on or off. |
-| `DELETE /v1/startup-scripts/{id}` | Delete it. |
-
-{/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
-
-```bash
-curl "https://sandbox.tangle.tools/v1/startup-scripts" -H "Authorization: Bearer $TANGLE_API_KEY"
-
-curl -X PUT "https://sandbox.tangle.tools/v1/startup-scripts/$SCRIPT_ID" \
-  -H "Authorization: Bearer $TANGLE_API_KEY" -H "Content-Type: application/json" \
-  -d '{"environments": ["universal"], "runOrder": 10}'
-
-curl -X PATCH "https://sandbox.tangle.tools/v1/startup-scripts/$SCRIPT_ID/toggle" \
-  -H "Authorization: Bearer $TANGLE_API_KEY"
-```
-
-The TypeScript SDK, the Python SDK and the CLI have no startup script commands, and the TypeScript create options have no `startupScriptIds`; use these routes.
-
 ## Next
 
+- [Save a template](/sandbox/templates-gallery#install-packages-and-save-a-personal-template) when the setup is slow
 - [Store secrets and give sandboxes credentials](/sandbox/secrets)
-- [Start from templates and custom images](/sandbox/templates-gallery)
 - [Create, stop, resume and delete](/sandbox/lifecycle)
