@@ -986,7 +986,7 @@ Any string value in a step can embed `${...}` expressions, resolved when the ste
 | `decision`, `result` | Decision channels only: the question being posted, and what the `notify` call returned, for `handle` maps.                                       |
 
 Paths use dotted segments, `["quoted-key"]`, `[0]` indexes, and one `[]` per path that maps the rest over each list item (`pull_request.labels[].name`).
-A valid path that finds no data resolves to an empty string, with no error, so use each kind's documented fields exactly. Collection functions accept at most 1000 items; a larger list fails the run.
+A valid path that finds no data resolves to an empty string, with no error, so use each kind's documented fields exactly. `first`, `last`, `pluck` and `sortBy` accept at most 1000 items and the other list functions 10,000; a larger list fails the run.
 
 <span id="string-helpers" />
 
@@ -1020,16 +1020,30 @@ Three functions choose how a value is written:
 
 ### Collection functions
 
-The first argument is always a path, never a literal or another call:
+The first argument is a list, given as a path or as another call:
 
-| Function                              | Result                                                         |
-| ------------------------------------- | -------------------------------------------------------------- |
-| `first(path[, n])`, `last(path[, n])` | The first or last item, or the first or last `n`, up to 20.    |
-| `pluck(path, "field")`                | One field from each object in a list.                          |
-| `pick(path, "a", "b")`                | An object with only the named fields.                          |
-| `sortBy(path, "field")`               | A stable sorted copy: numbers first, then strings, nulls last. |
+| Function | Result |
+| --- | --- |
+| `filter(list, "state == open")` | The items that match. Compare a field with `==`, `!=`, `>`, `>=`, `<`, `<=`, `contains` or `exists`. Combine with `&&` and `\|\|`, and turn one comparison around with `!`. |
+| `sort(list, "-created_at")` | A sorted copy, by up to 4 fields. `-` puts the highest or newest first. |
+| `map(list, "user.login")`, `pluck(list, "name")` | One field of each item. In `map` it can be a nested one. |
+| `pick(list, "number", "title")` | Each item with only these fields. On a single object, that object with only these. |
+| `limit(list, n)` | The first `n` items. |
+| `first(list[, n])`, `last(list[, n])` | The first or last item, or the first or last `n`, up to 20. |
+| `count(list)` | How many items there are. |
+| `sortBy(list, "field")` | A sorted copy: numbers first, then text, then items without the field. |
 
-Calls do not nest, so `${join(pluck(trigger.payload.pull_request.labels, "name"), ", ")}` is rejected. Write `${join(trigger.payload.pull_request.labels[].name, ", ")}` instead, or use `pluck` in a `script.run`.
+### Put calls inside calls
+
+A call can be the argument of another one, up to eight deep. This lists the author of each new commit in a push:
+
+{/* sandbox-proof: skip Workflow YAML fragment for a step's text */}
+
+```yaml
+text: 'New commits by ${join(map(filter(trigger.payload.commits, "distinct == true"), "author.name"), ", ")}'
+```
+
+Put the whole value in single quotes when the expression has double quotes in it. One expression can have 1024 characters. For anything longer, use a `script.run` step.
 
 ## Conditions
 
