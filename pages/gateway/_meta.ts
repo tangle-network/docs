@@ -30,7 +30,6 @@ const meta: Meta = {
     title: "Move to Router",
   },
   "migrate-openai": "Migrate from OpenAI",
-  "migrate-vercel": "Migrate from Vercel AI Gateway",
 };
 
 export default meta;
