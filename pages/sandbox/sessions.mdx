@@ -352,6 +352,37 @@ Both sessions work on the same files in the sandbox. To copy the files too, take
 [snapshot](/sandbox/snapshots). To copy only the beginning of a conversation, pass the id of its last message from `session.messages()`: `fork({ messageId })`.
 `box.session(id).status()` returns `null` when there is no session with that id.
 
+## When a session seems lost
+
+A session lives in one sandbox. This lists the conversations a running sandbox has, with their ids and how the last turn ended:
+
+{/* sandbox-proof: run */}
+
+```ts filename="find-session.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = process.argv[2] ? await client.get(process.argv[2]) : null;
+if (!box) throw new Error("Pass the id of a sandbox that still exists. `tangle sandbox list` shows them.");
+if (box.status === "stopped") await box.resume();
+
+for (const { session, info } of await box.sessions()) {
+  console.log(session.id, info.status, info.failureReason?.code ?? "", `${info.promptCount ?? 0} prompts`);
+}
+```
+
+Run it with `npx tsx find-session.mts PASTE_THE_SANDBOX_ID_HERE`. It resumes a stopped sandbox, and that bills compute again.
+
+| What you see | Why | What to do |
+|---|---|---|
+| The agent doesn't know what you said before | The prompt had another `sessionId`, or none. | Send the id from the list. Keep it with the sandbox's id in your own records. |
+| `Session not found: …` (`NOT_FOUND`) | The id is wrong, the session was deleted, or it is in another sandbox. | Compare it with the list. |
+| `Session … has no execution result to await` (`SESSION_EXECUTION_MISSING`) | You asked for a result before a turn was sent. | Send a prompt first. |
+| `result.status` is `"unknown"` (`STREAM_INTERRUPTED`) | Your connection broke. The agent may still be working. | Don't send the prompt again. [Collect the result](#start-a-turn-and-collect-it-later) with the execution's id. |
+| `SESSION_CREDENTIAL_NOT_RETAINED` after a resume | The sandbox doesn't keep the model's key. | [Send `backend` again](#continue-after-a-stop) with the prompt. |
+| `session_rehydration_failed` | The saved conversation can't be continued. | Start a new session. The files are still there, so tell the agent to read them first. |
+| `The sandbox was deleted`, or `client.get()` returns `null` | You can't continue a conversation without its sandbox. | Create a new sandbox. A [snapshot](/sandbox/snapshots) taken earlier still has the files. |
+
 ## Serve chat from a Worker
 
 The pattern for a chat route on Cloudflare Workers or any server:

@@ -235,16 +235,37 @@ In Python, `client.fetch("GET", "/v1/sandboxes", params={"status": "stopped"})` 
 | `lifetime` | It reached `maxLifetimeSeconds`. `stoppedMidWork` is `true` when something was still running. | Resume it. That starts a new interval. |
 | `budget_exhausted` | It reached its spending limit, or the budget of the key that pays for it is used up. | [Raise the limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox) or the key's budget, then resume. |
 | `insufficient_balance` | Your account's balance can't pay for it, free credit included. | [Add credit](https://id.tangle.tools/app/billing), then resume. |
-| `key_revoked` | Someone revoked the key that pays for it. | Resume it with another key. |
+| `key_revoked` | Someone revoked the key that pays for it. | A new key can't resume it. Press **Resume** in the [dashboard](https://sandbox.tangle.tools/dashboard), signed in to the account that pays for it. [The exceptions](/platform/authentication#keep-a-key-safe). |
 | `scoped_credit_exhausted`, `scoped_credit_held` | The referral credit that pays for it is used up, or is being reviewed. | Resume it when referral credit is available again. |
 | `host_lost` | The machine it ran on was lost. | Resume it. It comes back with the files of its last backup. |
 | `capacity_reclaimed` | It was created to run only on spare capacity, and the room was needed. | Resume it later. |
 
 Without a `stopReason`, you or a program of yours usually stopped it.
 
+Until you resume it, commands, files and prompts fail. In TypeScript the message is `Sandbox is not running (status: stopped)`, in Python `Sandbox is not running (current: stopped)`, and the code is `INVALID_STATE`.
+
+If the resume itself is refused:
+
+| Code | Why | What to do |
+|---|---|---|
+| `SPEND_CAP_REACHED` (402) | `Sandbox … has spent its $1 cap.` | [Raise its limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox). |
+| `INSUFFICIENT_BALANCE` (402) | The balance doesn't cover what is owed. | [See how much to add](/sandbox/cost#see-what-your-account-still-owes). |
+| `SANDBOX_ATTRIBUTION_MISMATCH` (403) | Another key created it. | Use that key, or **Resume** in the dashboard. |
+| `RESUME_ENV_REQUIRED` (409) | It needs environment values that weren't kept. | [Pass them again](#after-a-resume). |
+
 ### A sandbox that never started
 
-A create can be accepted and the start still fail, for example when a snapshot's files can't be copied. Such a sandbox is `failed` and can't be resumed. For 24 hours you can read which ones failed and why:
+First read what `create()` said:
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `Sandbox create did not complete within 120000ms.` | Your program stopped waiting. The start may still go on, and the end of the message has the key to join it. | Create again with that `idempotencyKey`. You get the same sandbox, not a second one. |
+| `SANDBOX_CREATE_READINESS_FAILED`, `Sandbox … did not become ready` | It exists, but didn't reach `running`. | Read it with the id in the message, or delete it. |
+| `CAPACITY_EXHAUSTED`, `HOST_PRESSURE` | No room right now. Nothing was created. | [The SDKs have already tried for a while](/sandbox/errors#retry-the-right-errors). Try later. |
+| `STARTUP_SCRIPT_FAILED` | Your own script ended with an error. | [Read its last lines](/sandbox/startup-scripts). |
+| `GIT_CLONE_REFUSED` | The repository is private or the address is wrong. | [Give it access](/sandbox/git#clone-a-private-repository). |
+
+A create can also be accepted and the start still fail, for example when a snapshot's files can't be copied. Such a sandbox is `failed` and can't be resumed. For 24 hours you can read which ones failed and why:
 
 {/* sandbox-proof: skip Lists sandboxes whose start failed */}
 
