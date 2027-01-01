@@ -170,26 +170,42 @@ There is no global `--profile` flag.
 
 A browser never receives your account key. Your server checks that the user owns the sandbox and session, mints a short-lived token for exactly that access, and returns only the token.
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+This program plays both parts. It mints a read-only token, and then uses only that token, as a browser would. Save as `token.mts` and run `npx tsx token.mts`:
 
-```ts filename="server.ts"
-const box = await client.get(ownedSandboxId);
-if (!box) throw new Error("Sandbox not found");
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
-const scoped = await box.mintScopedToken({
-  scope: "session-runtime",
-  sessionId: ownedRuntimeSessionId,
-  ttlMinutes: 5,
-});
+```ts filename="token.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+import { createSandboxRuntimeClient } from "@tangle-network/sandbox/runtime";
 
-return {
-  token: scoped.token,
-  expiresAt: scoped.expiresAt.toISOString(),
-  baseUrl: scoped.sidecarProxyUrl,
-};
+// Your server. It has the account key.
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1 });
+try {
+  await box.write("hello.txt", "Hello from the sandbox");
+  const scoped = await box.mintScopedToken({ scope: "read-only", ttlMinutes: 5 });
+
+  // The browser. It gets two values from your server and no key.
+  const runtime = createSandboxRuntimeClient({
+    baseUrl: scoped.sidecarProxyUrl,
+    token: scoped.token,
+  });
+  const { files } = await runtime.readFiles(["hello.txt"]);
+  console.log("read: ", files[0]?.content);
+
+  try {
+    await runtime.writeFile("hello.txt", "changed");
+  } catch (error) {
+    console.log("write:", (error as Error).message);
+  }
+} finally {
+  await box.delete();
+}
 ```
 
-Your server chooses `ownedRuntimeSessionId` from its own records. Never mint a token for a session id the browser sends without checking that the user owns it.
+The read prints `Hello from the sandbox`. The write prints why it was refused.
+
+In your product, the first half is a route on your server and the second half is your page. Choose the sandbox and the session from your own records. Never mint a token for an id the browser sends without checking that the signed-in user owns it.
 
 | `scope` | Gives the browser | Use with |
 |---|---|---|
@@ -201,74 +217,15 @@ Your server chooses `ownedRuntimeSessionId` from its own records. Never mint a t
 
 `ttlMinutes` defaults to 5 and is clamped between 1 and 15. `expiresAt` is a `Date`; convert it before you send it as JSON.
 
-In the browser, build the runtime client from those fields:
-
-{/* sandbox-proof: skip Browser application fragment requires its runtime-token server */}
-
-```ts filename="browser.ts"
-import { createSandboxRuntimeClient } from "@tangle-network/sandbox/runtime";
-
-const delegated = await fetch("/api/sandbox/runtime-token", {
-  method: "POST",
-  credentials: "include",
-}).then((response) => response.json());
-
-const runtime = createSandboxRuntimeClient({
-  baseUrl: delegated.baseUrl,
-  token: delegated.token,
-});
-
-await runtime.health();
-```
-
 Before the token expires, fetch a new one from your server and call `runtime.updateToken(nextToken)`. Existing code that holds `runtime` keeps working.
 
 <Callout>
 Scoped tokens are a TypeScript SDK feature. From Python or another language, call `POST /v1/sandboxes/{id}/scoped-token` with the same body; Python's `client.fetch("POST", path, json=...)` sends it with your key.
 </Callout>
 
-## Stream a session to a browser and resume after a drop
+<span id="stream-a-session-to-a-browser-and-resume-after-a-drop" />
 
-For a chat view that survives reloads and network changes, mint a read-only `session-runtime` token and pass `sidecarProxyUrl` to `SessionGatewayClient`.
-It replays the running turn after a reconnect and asks your server for a fresh token when the old one expires.
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts filename="server.ts"
-const scoped = await box.mintScopedToken({
-  scope: "session-runtime",
-  sessionId: runtimeSessionId,
-  access: "read-only",
-});
-return {
-  token: scoped.token,
-  expiresAt: scoped.expiresAt.getTime() / 1000,
-  url: scoped.sidecarProxyUrl,
-};
-```
-
-{/* sandbox-proof: skip Browser application fragment requires its session-token server and UI callbacks */}
-
-```ts filename="browser.ts"
-import { SessionGatewayClient } from "@tangle-network/sandbox/session-gateway";
-
-const client = new SessionGatewayClient({
-  url: initial.url,
-  token: initial.token,
-  sessionId,
-  runtimeSessionId,
-  onTokenRefresh: () => fetchScopedToken(sessionId),
-  handlers: {
-    onAgentEvent: (channel, data, seq) => render({ channel, data, seq }),
-    onStreamGap: () => void client.replay(),
-    onError: (message, code) => console.error(code, message),
-  },
-});
-client.connect();
-```
-
-`sessionId` is your browser's own stable id, kept across reloads; `runtimeSessionId` is the coding-agent session your server authorized for it.
-[Stream output](/sandbox/streaming) covers the event types and what to do with each.
+To show an agent's work in a page, also after a reload or a dropped connection, [stream to a browser](/sandbox/streaming#stream-to-a-browser). That page has the server part and the browser part.
 
 ## Get a sandbox's own token over HTTP
 
