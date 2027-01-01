@@ -1,59 +1,95 @@
 ---
 title: Guardrails
-description: Gateway-level PII detection and prompt injection scanning.
+description: Stop chat requests that contain card numbers, email addresses or prompt injection before they reach a model.
 ---
 
 # Guardrails
 
-The gateway scans all requests for PII and prompt injection patterns before routing. Results are available in the `X-Tangle-Guardrails` response header.
+A user pastes a card number into your chat. With a guardrail, Router refuses the request before it reaches a model.
 
-## Detection categories
+## Block a request
 
-### PII detection
+Create a guardrail with the key your app uses. It covers every chat request of your account, or of the team when the key belongs to a team:
 
-| Pattern                        | Severity | Example               |
-| ------------------------------ | -------- | --------------------- |
-| SSN                            | Critical | `123-45-6789`         |
-| Credit card (Visa/MC/Discover) | Critical | `4111 1111 1111 1111` |
-| Credit card (Amex)             | Critical | `3782 822463 10005`   |
-| Email                          | Low      | `user@example.com`    |
-| US phone                       | Medium   | `(555) 123-4567`      |
-| IP address                     | Low      | `192.168.1.1`         |
+```bash
+GUARDRAIL_ID=$(curl -fsS https://router.tangle.tools/v1/guardrails \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "No personal data", "mode": "block", "block_categories": ["pii"]}' | jq -er .data.id)
+echo "$GUARDRAIL_ID"
+```
 
-### Prompt injection detection
+It works within half a minute. Then send a test card number. Router refuses it, so no model is called:
 
-Applied to user messages only (not system or assistant):
+```bash
+curl -sS https://router.tangle.tools/v1/chat/completions \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "openai/gpt-6-luna", "messages": [{"role": "user", "content": "My card is 4111 1111 1111 1111"}]}' |
+  jq .error
+```
 
-| Pattern                            | Severity |
-| ---------------------------------- | -------- |
-| "Ignore all previous instructions" | High     |
-| "You are now a different AI"       | High     |
-| "Pretend you have no restrictions" | High     |
-| "Reveal your system prompt"        | Medium   |
-| DAN-mode jailbreaks                | High     |
+The answer is a `400`:
 
-## Modes
+```json
+{
+  "message": "Request blocked by guardrails: pii",
+  "type": "invalid_request_error",
+  "code": "guardrail_blocked"
+}
+```
 
-### Audit mode (default)
+Your account's other apps follow the same guardrail. To remove it:
 
-Flags are logged and returned in the `X-Tangle-Guardrails` header but requests are not blocked:
+```bash
+curl -fsS -X DELETE "https://router.tangle.tools/v1/guardrails/$GUARDRAIL_ID" \
+  -H "Authorization: Bearer $TANGLE_API_KEY"
+```
+
+## What it looks for
+
+`pii` looks in every message:
+
+| Pattern | Severity | Example |
+| --- | --- | --- |
+| Credit card | critical | `4111 1111 1111 1111` |
+| US social security number | critical | `123-45-6789` |
+| US phone number | medium | `(555) 123-4567` |
+| Email address | low | `user@example.com` |
+| IP address | low | `192.168.1.1` |
+
+`prompt_injection` looks in user messages for phrases such as "ignore all previous instructions" and "reveal your system prompt", and for fake system messages.
+
+To look for something of your own, such as customer numbers, add regular expressions. They count as `pii`:
+
+```json
+{
+  "name": "No customer numbers",
+  "mode": "block",
+  "block_categories": ["pii"],
+  "pii_patterns": ["CUST-[0-9]{6}"]
+}
+```
+
+The patterns catch common formats. Take out what must never leave your app before you send it.
+
+## Watch before you block
+
+Without a guardrail, or with `"mode": "audit"`, the request goes to the model and the response names what was found:
 
 ```
 X-Tangle-Guardrails: pii:low,prompt_injection:high
 ```
 
-### Block mode
+Count these in your app for a few days to see what a block would stop.
 
-Requests matching configured categories are rejected with 400:
+## Change or list guardrails
 
-```json
-{
-  "error": {
-    "message": "Request blocked by guardrails: pii, prompt_injection",
-    "type": "invalid_request_error",
-    "code": "guardrail_blocked"
-  }
-}
-```
+| Request | What it does |
+| --- | --- |
+| `GET /v1/guardrails` | List yours |
+| `GET /v1/guardrails/{id}` | Read one |
+| `PATCH /v1/guardrails/{id}` | Change the fields you send, such as `{"enabled": false}` |
+| `DELETE /v1/guardrails/{id}` | Delete it |
 
-Block mode requires a `GuardrailPolicy` record configured for your team or user with specific categories to block.
+Guardrails apply to `POST /v1/chat/completions`.
