@@ -1,78 +1,142 @@
 ---
 title: Reach an agent by email, iMessage or voice
-description: Give a sandbox agent a mailbox or phone number from Tangle Hub, choose who can message it, and read every request it answered.
+description: Give an agent an email address or phone number, choose who can write to it, and read every message it answered.
 ---
 
 # Reach an agent by email, iMessage or voice
 
-A line is a mailbox or phone number connected in Tangle Hub that people can
-message. You attach it to a sandbox or to a per-member
-[instance](/sandbox/instances). Hub receives each message, runs it as a turn
-in the attached sandbox, and sends the agent's answer back on the same
-transport. You decide who may write to it.
+A line is a mailbox or phone number that people can write to and an agent
+answers. Tangle Hub receives each message, gives it to the agent in a sandbox,
+and sends the answer back the same way. You decide who may write.
 
-Transports: email, iMessage, SMS, WhatsApp, Telegram and voice.
+On this page an agent gets an email address, and one person writes to it.
+
+## Before you start
+
+- **Access:** a Tangle key in `TANGLE_API_KEY`, and the [SDK and CLI](/sandbox/quickstart#install). You also need a mailbox from [Inkbox](https://inkbox.ai), which gives agents their own addresses, and an Inkbox API key that belongs to that one identity. An organization key is refused.
+- **Cost:** you pay for the member's sandbox and the agent's model calls. A line has no dollar limit of its own, so use a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). The program also allows 20 messages a day.
+- **What it touches:** Hub tells Inkbox to send this mailbox's new mail to Hub. Each person who writes gets a sandbox, which is kept for their next message.
+
+`tangle lines providers` lists the other services Hub can use, for email, iMessage, SMS, WhatsApp, Telegram and voice.
 
 ## Answer email
 
-This program gives an agent an email address and lets one person write to it. The agent works in a sandbox of that person's own, and the answer comes back in the same email thread.
-
-Connect the mailbox in Hub first; see [Connections](/sandbox/connections). Then set its connection ID and the member's address:
+### 1. Connect the mailbox
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-export LINE_CONNECTION_ID="your connection ID"
-export MEMBER_EMAIL="ana@example.com"
+export INKBOX_API_KEY="your Inkbox key"
+tangle hub connect inkbox --key-env INKBOX_API_KEY
+tangle hub connections
 ```
+
+Copy the `ID` from the row that names `inkbox`.
+
+### 2. Give it an agent
+
+Save as `answer-email.mts`, and put in the ID and the address of the person who will write:
 
 {/* sandbox-proof: skip Requires a connected mailbox and a member who writes to it */}
 
 ```ts filename="answer-email.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
+const connectionId = "PASTE_THE_ID_HERE";
+const member = "ana@example.com"; // the only address that gets an answer
+
 const client = new Sandbox(); // reads TANGLE_API_KEY
-const line = await client.lines.fromConnection({
-  connectionId: process.env.LINE_CONNECTION_ID!,
-  transport: "email",
-});
+const line = await client.lines.fromConnection({ connectionId, transport: "email" });
 
 await client.lines.attach({
   number: line.id,
   mode: "personal",
-  members: [{ address: process.env.MEMBER_EMAIL!, role: "owner" }],
+  members: [{ address: member, role: "owner" }],
   unknownSenders: "reject",
   respond: {
     kind: "agent",
     backend: {
       type: "claude-code",
-      profile: { name: "email-assistant", prompt: { systemPrompt: "You answer email in two sentences." } },
+      profile: {
+        name: "email-assistant",
+        prompt: { systemPrompt: "You answer email in two sentences." },
+      },
     },
   },
   instance: {
     keyPrefix: "email-assistant:",
     create: { idleTimeoutSeconds: 600 },
   },
+  limits: { turnsPerMemberPerDay: 20 },
 });
 console.log(`Write to ${line.address}`);
 ```
 
-Run it once. It prints the address and ends; Hub does the rest. Write to that address from the member's mailbox. The first time, Hub asks the member to confirm with YES, then the answer arrives.
+Run it once with `npx tsx answer-email.mts`. It prints the address and ends. Hub does the rest.
 
-Hub creates the member's sandbox on their first message, starts it again when it has stopped and replaces it when it was deleted. A line has no dollar limit of its own, so run the program with a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do). `limits: { turnsPerMemberPerDay: 20 }` also caps how often each member can ask.
+### 3. Write to it
 
-For several members, set `mode: "shared"`, list them all in `members` and keep `instance`. Each member still gets their own sandbox.
+Write from the member's mailbox. Anyone can put any sender on an email, so the first time Hub asks that address to confirm:
 
-An identity has one email line, so calling `fromConnection` again returns the
-same line. Phone transports take a `phoneNumberId`; list the numbers you own
-with `client.lines.numbers(connectionId, "imessage")`.
+{/* sandbox-proof: skip Example terminal output or API field reference */}
 
-`respond.backend` is an ordinary backend: Claude Code, Codex, OpenCode or
-another coding agent, with its profile.
+```text
+You:    How many minutes are in a leap year?
+Line:   I got a message from this address, but I could not confirm that you
+        sent it [...] Reply YES only if you sent a message to <address> [...]
+You:    YES
+Line:   A leap year has 527,040 minutes. That is 366 days of 1,440 minutes.
+```
 
-A line has one attachment at a time. Attaching again with the same options
-returns the same attachment; a different attachment is refused until you
-detach the first.
+Later mail in that thread is answered at once. The first answer takes longer, because Hub creates the member's sandbox. It starts the sandbox again when it has stopped, and replaces it when it was deleted.
+
+### Read what happened
+
+This program prints every message of a line. Save as `read-line.mts` and run it with the line's address:
+
+{/* sandbox-proof: skip Needs a line with messages */}
+
+```ts filename="read-line.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const lineId = await client.lines.resolve(process.argv[2]!);
+const threads = client.lines.threads(lineId);
+
+for (const thread of await threads.list()) {
+  const messages = await threads.messages(thread.id); // newest first
+  for (const m of messages.reverse()) {
+    console.log(m.direction, m.status, m.errorCode ?? "", m.text);
+  }
+}
+```
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+in answered  How many minutes are in a leap year?
+out replied  A leap year has 527,040 minutes. That is 366 days of 1,440 minutes.
+```
+
+`dropped` means Hub refused the message and `failed` means every send failed. Both have an `errorCode`, such as `unknown_sender`. The message's `timeline` says how many milliseconds after its arrival each step happened.
+
+### When no answer comes
+
+| The member sees | Why | What to do |
+|---|---|---|
+| Nothing | The address isn't in `members`. | Add it: `client.lines.members(lineId).add({ address, role })`. |
+| A request to reply YES | Hub can't tell yet that the mail is theirs. | The member replies YES. |
+| "You have reached today's message limit on this line." | `turnsPerMemberPerDay` is used up. | Wait until midnight UTC. To change the limit, detach the line and attach it again. |
+| "Sorry, my answer was too long to send." | An email answer can have 4,000 characters. | Ask for short answers in the profile. |
+| "Sorry, I could not answer that because of a problem on my side." | The agent failed, or took more than 15 minutes. | Check your credit and the key's budget, then the thread. |
+
+### More people, other transports, other agents
+
+- **Several people:** set `mode: "shared"`, list them all in `members` and keep `instance`. Each one still gets their own sandbox.
+- **Phone numbers:** pass the number's `phoneNumberId` to `fromConnection`. `client.lines.numbers(connectionId, "imessage")` lists the numbers you own.
+- **Another agent:** `respond.backend` is an ordinary backend: Claude Code, Codex, OpenCode or another coding agent, with its profile.
+
+A mailbox has one line, so `fromConnection` returns the same line when you call it again. A line has one attachment at a time. Attaching again with the same options returns it; a different one is refused until you detach the first.
 
 ## Share one sandbox between members
 
@@ -85,9 +149,10 @@ Set `LINE` to a line's ID or address, and `FRONT_DESK` and `SUPPLIER` to the mem
 ```ts filename="front-desk.mts"
 import { Sandbox, type BackendConfig } from "@tangle-network/sandbox";
 
+const systemPrompt = "You coordinate a small hotel. Answer in two sentences.";
 const backend: BackendConfig = {
   type: "claude-code",
-  profile: { name: "front-desk", prompt: { systemPrompt: "You coordinate a small hotel. Answer in two sentences." } },
+  profile: { name: "front-desk", prompt: { systemPrompt } },
 };
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
@@ -109,7 +174,7 @@ await box.lines.attach({
 console.log(`Attached to sandbox ${box.id}`);
 ```
 
-Each member has their own conversation in this one sandbox. The sandbox can spend $5 in all, machine and model calls together.
+It prints `Attached to sandbox` and the ID. Each member has their own conversation in this one sandbox. The sandbox can spend $5 in all, machine and model calls together.
 
 ## Who can write, and what they see
 
@@ -117,7 +182,7 @@ Each member has their own conversation in this one sandbox. The sandbox can spen
 |---|---|
 | `members` | Declared senders: `{ address, role, label }`. An address is an E.164 phone number or an email address. |
 | `unknownSenders` | `"reject"` refuses anyone not in `members`. Email lines answer declared members only. |
-| `roles` | Per role: `context` is `"shared"` (sees other shared members' recent exchanges) or `"own"` (sees none, and nobody sees its exchanges); `tools` is `"chat"` or `"act"`. |
+| `roles` | Per role: `context` is `"shared"` (sees other shared members' recent exchanges) or `"own"` (sees none, and nobody sees its exchanges); `tools` is `"chat"` (answers only) or `"act"` (runs commands and changes files). Without `roles`, a member gets `"act"`. |
 | `mode` | `"personal"` or `"shared"`. In shared mode each member gets their own thread and session in one sandbox. |
 
 One sandbox serves every member of a shared attachment, so a member with `act`
@@ -125,54 +190,51 @@ tools could read another member's session files. Hub refuses an `own`-context
 role next to an `act` role on one sandbox; use `instance` to give each member
 their own sandbox instead.
 
-A From address proves nothing, so Hub holds a member's first email and asks
-that address to confirm. After the member replies YES, Hub runs the held mail,
-and later mail in that thread runs at once.
-
-## Read what happened
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-for (const thread of await client.lines.threads(line.id).list()) {
-  for (const message of await client.lines.threads(line.id).messages(thread.id)) {
-    console.log(message.direction, message.kind, message.status, message.text);
-  }
-}
-```
-
-An answer the agent sent has `direction: "out"`, `kind: "agent"` and
-`status: "replied"`. `dropped` means Hub refused to send it and `failed` means
-every send failed; both carry an `errorCode`. Each request's `timeline` marks
-each step in milliseconds after the message arrived.
-
-`client.lines.members(line.id).list()` lists the members, their roles and
-consent.
-
 ## Message a member first
 
-`client.lines.send(lineId, input)` queues a message to a member who has
-consented. Hub sends it on the member's existing conversation and holds it
-during the member's quiet hours. A queued receipt is not a delivery
-confirmation; read it back with `client.lines.sentMessage(lineId, messageId)`.
+A line can write first, for example when a report is ready. The member has to ask for that: they send `REMINDERS ON` with their time zone to the line, such as `REMINDERS ON Europe/Zagreb`. `REMINDERS OFF` ends it.
+
+Set `LINE` to the line's address and `MEMBER` to the member's:
+
+{/* sandbox-proof: skip Needs a line and a member who asked for messages */}
+
+```ts filename="write-first.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const lineId = await client.lines.resolve(process.env.LINE!);
+const members = await client.lines.members(lineId).list();
+const member = members.find((m) => m.address === process.env.MEMBER);
+if (!member) throw new Error("No such member on this line");
+
+const { message } = await client.lines.send(lineId, {
+  memberId: member.id,
+  text: "Your report is ready.",
+  idempotencyKey: "report-ready-1", // the same key never sends twice
+});
+console.log(message.id, message.status);
+```
+
+The message waits in Hub first, and longer during the member's quiet hours. To see whether it went out, read it again with `client.lines.sentMessage(lineId, message.id)`.
 
 ## Take calls on an iMessage line
 
-Members of an attached iMessage line can call it. A ph0ny voice agent answers,
-and each question it asks the workspace runs in the caller's own thread
-session, so a call continues the text conversation.
+Members of an attached iMessage line can call it. A voice agent from ph0ny answers the call. When it needs your agent, it asks it in the caller's own conversation, so a call goes on where the messages stopped.
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: skip Requires an iMessage line and a ph0ny account */}
 
-```ts
-const voiced = await client.lines.enableVoice(lineId, {
+```ts filename="take-calls.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const line = await client.lines.enableVoice(process.env.LINE_ID!, {
   ph0nyConnectionId: process.env.PH0NY_CONNECTION_ID!,
   ph0nyAgentId: process.env.PH0NY_AGENT_ID!,
 });
-console.log(voiced.voice?.state);
-
-await client.lines.disableVoice(lineId);
+console.log(line.voice?.state);
 ```
+
+`client.lines.disableVoice(lineId)` ends it.
 
 Connect your ph0ny key in Hub first. Voice answers the attachment's members
 only, and enabling voice again replaces every credential Hub set for the line.
@@ -180,43 +242,37 @@ A line with a reply gate takes no calls.
 
 ## Detach and release
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
-```ts
-await client.lines.detach(line.id);   // stop routing; history and the number stay
-await client.lines.release(line.id);  // retire a detached line
+```bash
+tangle lines list                             # shows the line's ID
+tangle lines detach PASTE_THE_ID_HERE --yes   # no more answers
+tangle lines release PASTE_THE_ID_HERE --yes  # give up the line
 ```
 
-Detaching leaves each member's sandbox under its key. `lineInstanceKey(keyPrefix, address)` from `@tangle-network/sandbox` gives you the key; then [delete the sandbox and release the key](/sandbox/instances#delete-a-customer).
-Releasing a line does not cancel a number you rent from a provider.
+The history stays after both. In a program, call `client.lines.detach(lineId)` and `client.lines.release(lineId)`.
 
-## From the CLI
+Detaching keeps each member's sandbox. To delete one, get its key with `lineInstanceKey(keyPrefix, address)` from `@tangle-network/sandbox`, then [delete the sandbox and release the key](/sandbox/instances#delete-a-customer).
+Releasing a line doesn't cancel a number you rent from a provider.
+
+<span id="from-the-cli" />
+
+## Set up a line from the CLI
+
+This does the same as the first program, with an agent from your [saved profiles](/sandbox/cloud-agents-profiles):
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle lines providers
-tangle lines numbers "$CONNECTION_ID" --transport imessage
-tangle lines connect "$CONNECTION_ID" --transport email --reference support-inbox --yes
-tangle lines attach "$LINE_ID" --profile-id "$PROFILE_ID" --member ana@example.com --yes
+tangle lines connect "$CONNECTION_ID" --transport email --reference my-inbox --yes
+tangle lines attach "$LINE_ID" --profile-id "$PROFILE_ID" \
+  --member ana@example.com --turns-per-day 20 --yes
 tangle lines threads "$LINE_ID"
-tangle lines messages "$LINE_ID" "$THREAD_ID"
-tangle lines members --line "$LINE_ID"
-tangle lines detach "$LINE_ID" --yes
-tangle lines release "$LINE_ID" --yes
 ```
 
-`attach --tools act` applies the profile's tools and needs a per-member
-instance, not `--sandbox`. `--turns-per-day` caps turns per member per day.
-`--file <path>` takes a full attachment as JSON instead of the quick flags.
-Inside a sandbox attached to a line, `tangle context` prints the line, its
-members and their consent, and `tangle lines send` and `tangle lines remind`
-infer the line.
+`connect` prints the line; its `id` is `LINE_ID`. All commands and options are on [Hub and line commands](/sandbox/cli/hub-and-lines).
 
-Lines are served by Tangle Platform at `https://id.tangle.tools`, and the
-Sandbox API at `https://sandbox.tangle.tools` forwards `/v1/lines` requests
-there. Use lines from TypeScript or the CLI. From Python, call `/v1/lines` with
-`client.fetch()`.
+From Python, call `/v1/lines` with `client.fetch()`.
 
 ## Next
 
