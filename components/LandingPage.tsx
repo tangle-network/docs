@@ -1,10 +1,10 @@
 import {
-  ArrowLeftRight,
   Gauge,
   MonitorPlay,
   Route,
   ScanSearch,
   SquareTerminal,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import CodeDisplay from "./CodeDisplay";
@@ -70,6 +70,13 @@ const tasks: Task[] = [
     href: "/sandbox/quickstart",
   },
   {
+    icon: Wrench,
+    title: "Fix a failing test",
+    description:
+      "An agent works on your repository until the tests pass, and you get the change as a patch.",
+    href: "/sandbox/loop",
+  },
+  {
     icon: MonitorPlay,
     title: "Claude Code and Codex in the cloud",
     description:
@@ -97,17 +104,19 @@ const tasks: Task[] = [
       "Billing by the second, a dollar cap per sandbox and a budget per key.",
     href: "/sandbox/cost",
   },
-  {
-    icon: ArrowLeftRight,
-    title: "Switch from E2B",
-    description:
-      "Each E2B call mapped to its Tangle call, and the same program rewritten for Tangle.",
-    href: "/sandbox/migrate-e2b",
-  },
 ];
 
 const button =
   "inline-flex h-11 items-center justify-center rounded-lg px-5 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2";
+
+const TextLink = ({ href, children }: { href: string; children: string }) => (
+  <a
+    href={href}
+    className="text-indigo-700 underline underline-offset-2 hover:text-indigo-500 dark:text-indigo-300"
+  >
+    {children}
+  </a>
+);
 
 const LandingPage = () => (
   <main className="mx-auto max-w-6xl px-4 pb-24 pt-12 sm:px-8 sm:pt-20">
@@ -172,6 +181,13 @@ const LandingPage = () => (
           </li>
         ))}
       </ul>
+      <p className="mt-6 text-gray-700 dark:text-gray-300">
+        More to copy: <TextLink href="/sandbox/examples">all examples</TextLink>.
+        Moving a project? Start from{" "}
+        <TextLink href="/sandbox/migrate-e2b">E2B</TextLink>,{" "}
+        <TextLink href="/sandbox/migrate-daytona">Daytona</TextLink> or{" "}
+        <TextLink href="/sandbox/migrate-modal">Modal</TextLink>.
+      </p>
     </section>
   </main>
 );
