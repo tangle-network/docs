@@ -161,6 +161,64 @@ do {
 
 `triage-note` makes one model call and uses no tools.
 
+## Get the files a run saved
+
+A workflow can save a file, and remember something for its next run. This one counts its runs and writes a small report each time. It uses no model. Save it as `count.yml`:
+
+{/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
+
+```yaml filename="count.yml"
+name: count-runs
+on:
+  webhook: {}
+do:
+  - id: count
+    script.run:
+      source: |
+        import { emitFile } from "../artifacts.mjs";
+        import * as state from "../state.mjs";
+        export default async function run() {
+          const runs = Number((await state.get("runs")) ?? 0) + 1;
+          await state.set("runs", runs);
+          await emitFile("report.csv", "runs\n" + runs + "\n", "text/csv");
+          return { runs };
+        }
+```
+
+Create it, run it, and download the report:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle workflows create count.yml   # prints the workflow's id
+COUNT_ID=PASTE_THE_ID_HERE
+
+RUN_ID=$(tangle workflows run "$COUNT_ID" --wait --json | jq -r .id)
+tangle workflows artifacts "$COUNT_ID" "$RUN_ID"   # a table of the files this run saved
+
+FILE_ID=$(tangle workflows artifacts "$COUNT_ID" "$RUN_ID" --json | jq -r '.artifacts[0].id')
+tangle workflows artifact-download "$COUNT_ID" "$RUN_ID" "$FILE_ID" --out report.csv
+cat report.csv
+```
+
+After the first run, `report.csv` says `1`. Without `--out`, the file is named after its id.
+
+## See and change what a workflow remembers
+
+The number of runs is kept in the workflow's state. You can read it from outside, and correct it when a script went wrong:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle workflows kv list "$COUNT_ID"         # every key, its version and when it changed
+tangle workflows kv get "$COUNT_ID" runs     # one key with its value
+tangle workflows kv set "$COUNT_ID" runs 0   # start counting again
+```
+
+The value is JSON, so text needs quotes of its own: `'"blue"'`. A run can change the same key at the same moment. To be sure you don't overwrite it, pass the version you read: `--cas 3` writes only if the version is still 3.
+
+`tangle workflows kv delete "$COUNT_ID" runs` removes the key. While you repair something, `tangle workflows disable "$COUNT_ID"` stops new runs, and `enable` allows them again. [Artifacts and state](/sandbox/workflows-yaml#artifacts-and-state) has the limits and what a script can do with both. When you are done, `tangle workflows delete "$COUNT_ID" --force` deletes the workflow.
+
 ## When a run doesn't succeed
 
 | What you see | What happened | What to do |
