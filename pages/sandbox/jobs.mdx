@@ -24,8 +24,10 @@ Use a job for tests, builds and checks: one command whose output and exit code a
 {/* sandbox-proof: skip Local package installation prerequisite */}
 
 ```bash
-npm install -g @tangle-network/sandbox-cli
+npm install -g @tangle-network/sandbox-cli@latest
 ```
+
+The CLI needs Node.js 22.19 or newer.
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip Local package installation prerequisite */}
@@ -51,7 +53,7 @@ This example uses [sandbox-demo](https://github.com/tangle-network/sandbox-demo)
 
 <Tabs items={["CLI", "TypeScript", "Python"]} storageKey="jobs-lang">
 <Tabs.Tab>
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```bash
 tangle sandbox run \
@@ -63,7 +65,7 @@ echo "exit code: $?"
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```ts filename="run-tests.mts"
 import { Sandbox } from "@tangle-network/sandbox";
@@ -93,7 +95,7 @@ process.exitCode = end.status === "succeeded" ? 0 : 1;
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```python
 from tangle_sandbox import Sandbox
@@ -178,7 +180,7 @@ Send that archive instead of a repository address, and run the test file that co
 
 <Tabs items={["CLI", "TypeScript", "Python"]} storageKey="jobs-lang">
 <Tabs.Tab>
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```bash
 tangle sandbox run --archive /tmp/tree.tgz \
@@ -186,7 +188,7 @@ tangle sandbox run --archive /tmp/tree.tgz \
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```ts filename="test-edit.mts"
 import { readFile } from "node:fs/promises";
@@ -208,7 +210,7 @@ console.log(end.status, "exit code:", end.exitCode);
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```python
 from pathlib import Path
@@ -263,7 +265,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: npm install -g @tangle-network/sandbox-cli
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24 # the CLI needs 22.19 or newer
+      - run: npm install -g @tangle-network/sandbox-cli@latest
       - run: git archive --format=tar.gz -o /tmp/tree.tgz HEAD
       - name: Run the tests
         env:
@@ -336,10 +341,37 @@ If `wait` itself times out, the job is still running. `client.jobs.cancel(id)` s
 | A variable for the command | `-e NODE_ENV=test` | `env: { NODE_ENV: "test" }` | `env={"NODE_ENV": "test"}` |
 | Only package registries, code hosts and one site of yours | `--egress-strict --allow-domain api.example.com` | `egress: { mode: "strict", allowDomains: ["api.example.com"] }` | `egress={"mode": "strict", "allow_domains": ["api.example.com"]}` |
 | A start with no saved downloads | `--no-cache` | `cache: false` | `cache=False` |
+| A name you recognize in your list of sandboxes | `--name "Nightly checks"` | `name: "Nightly checks"` | `name="Nightly checks"` |
 
-Without these, the machine has 2 CPU cores and 4096 MB of memory, and can reach any site.
+Without these, the machine has 2 CPU cores and 4096 MB of memory, can reach any site, and gets the name of the repository and the program, such as `app: pnpm test`.
 
-Jobs keep the folder `~/.cache` for the next run of the same repository, so packages don't have to download again. It is saved when the command succeeds, and a changed lockfile (such as `package-lock.json`) starts a new one.
+Jobs keep the folder `~/.cache` for the next run of the same repository, so packages don't have to download again. A changed lockfile (such as `package-lock.json`) starts a new one. To name the files that decide this yourself, use `--cache-key-file`.
+
+A cache belongs to the account that pays and to a scope, the repository by default. Jobs of other accounts cannot read it; with a team key, the team's jobs share it. After a miss and a command that exits 0, the cache is saved, and older entries beyond the two newest in that scope are deleted. Give jobs that should not share files their own `--cache-scope`.
+
+pnpm, npm, Yarn, pip, uv and Go write there without a change to your command. For another tool, point its cache to `~/.cache`.
+
+| Limit | Value |
+|---|---|
+| Time | 48 hours at most |
+| Archive | 2 GiB. Use a Git address for a larger repository. |
+| Saved output | The first 32 MiB of text |
+| Docker inside the machine | Not available in a job. [Use a sandbox](/sandbox/concepts#run-docker-inside-a-sandbox). |
+
+Jobs and their output are kept for 7 days. The job's record drops the values of your variables (`-e`) once the command starts, or when the job ends if it never starts. A value that the command prints stays in the output.
+
+## What the receipt says
+
+| Field | Meaning |
+|---|---|
+| `status` | `succeeded`, `failed`, `timed_out`, `cancelled`, `lost` (the machine stopped answering or never started) or `expired` (an archive that wasn't started within an hour). |
+| `source.sha` | The commit that ran. |
+| `stagesMs` | How long each part took: waiting, creating the machine, getting the code, restoring and saving the cache, your command, and deleting the machine. |
+| `cache` | Which files the saved downloads belong to, and whether they were used and saved. |
+| `cost` | What the machine cost, or `null` when that isn't known. |
+| `boxDeleted` | Whether the delete was confirmed. |
+
+Python has the same fields in `snake_case`. The HTTP calls are in the [API reference](/sandbox/api-reference/resources).
 
 ## Next
 

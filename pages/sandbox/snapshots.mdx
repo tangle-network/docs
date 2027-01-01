@@ -1,10 +1,19 @@
+---
+title: Snapshot, fork and restore sandboxes
+description: Save a sandbox's files, undo a bad change, start new sandboxes from a saved point, or copy a running sandbox to try several things at once.
+---
+
 import { Tabs, Callout } from "nextra/components";
 
 # Snapshot, fork and restore sandboxes
 
-Save a sandbox's workspace, roll it back after a bad change, start new sandboxes from it, or split a running sandbox into copies that each try something different.
+A snapshot saves every file in a sandbox at one moment. Take one before something risky, and you can undo it. A branch copies a sandbox while it runs, so you can try several things from the same starting point.
 
-## Snapshot, break, revert
+## Undo a bad change
+
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
+This clones a project, takes a snapshot, deletes half the files and brings them back.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -13,31 +22,23 @@ Save a sandbox's workspace, roll it back after a bad change, start new sandboxes
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-// A snapshot is the whole workspace. Revert to it and the damage is gone.
+const client = new Sandbox();
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 0.25,
 });
-let ownedSnapshotId: string | undefined;
 try {
   const clean = await box.snapshot({ tags: ["clean"] });
-  ownedSnapshotId = clean.snapshotId;
 
   await box.exec("rm -rf packages test");
-  console.log("after", (await box.exec("ls")).stdout.trim().split("\n"));
+  console.log("deleted: ", (await box.exec("ls -x -w 200")).stdout.trim());
 
   await box.revertToSnapshot(clean.snapshotId);
-  console.log("reverted", (await box.exec("ls")).stdout.trim().split("\n"));
+  console.log("reverted:", (await box.exec("ls -x -w 200")).stdout.trim());
+
+  await box.deleteSnapshot(clean.snapshotId);
 } finally {
-  try {
-    if (ownedSnapshotId) await box.deleteSnapshot(ownedSnapshotId);
-  } finally {
-    await box.delete();
-  }
+  await box.delete();
 }
 ```
 </Tabs.Tab>
@@ -45,173 +46,131 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus, SnapshotOptions
+from tangle_sandbox import GitConfig, Sandbox, SnapshotOptions
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create()
-owned_snapshot_id = None
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    fixture = "Restored from the captured workspace.\n"
-    box.write("test/restore-proof.txt", fixture)
-    clean = box.snapshot(SnapshotOptions(tags=["clean"]))
-    owned_snapshot_id = clean.snapshot_id
-    box.write("test/restore-proof.txt", "damaged\n")
-    assert box.read("test/restore-proof.txt") == "damaged\n"
-    box.restore_paths(clean.snapshot_id, ["test"])
-    assert box.read("test/restore-proof.txt") == fixture
-    print("restored", fixture.strip())
-finally:
+with Sandbox() as client:
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        max_spend_usd=0.25,
+    )
     try:
-        if owned_snapshot_id:
-            client.fetch("DELETE", f"/v1/sandboxes/{box.id}/snapshots/{owned_snapshot_id}").raise_for_status()
+        clean = box.snapshot(SnapshotOptions(tags=["clean"]))
+
+        box.exec("rm -rf packages test")
+        print("deleted: ", box.exec("ls -x -w 200").stdout.strip())
+
+        box.revert_to_snapshot(clean.snapshot_id)
+        print("reverted:", box.exec("ls -x -w 200").stdout.strip())
+
+        box.delete_snapshot(clean.snapshot_id)
     finally:
-        try:
-            box.delete()
-        finally:
-            client.close()
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
+tangle sandbox create --name demo --max-spend-usd 0.25 \
+  --git-url https://github.com/tangle-network/sandbox-demo
 tangle snapshot create demo --tags clean
 tangle exec demo -- rm -rf packages test
-tangle snapshot revert demo <snapshot-id>
+tangle snapshot revert demo --latest
+tangle exec demo -- ls
+tangle sandbox delete demo --force
 ```
 </Tabs.Tab>
 </Tabs>
 
-`snapshot()` captures the whole workspace and returns `{ snapshotId, createdAt, sizeBytes, tags }`. Snapshots of a single path are not supported; take a whole snapshot and restore the paths you need.
+It prints something like:
 
-## Restore all or part of a workspace
+{/* sandbox-proof: skip Example output */}
 
-{/* sandbox-proof: run */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 600 });
-let ownedSnapshotId: string | undefined;
-try {
-  await box.write("src/version.txt", "original\n");
-  await box.write("package.json", '{"name":"snapshot-example"}\n');
-  const snapshot = await box.snapshot();
-  ownedSnapshotId = snapshot.snapshotId;
-  await box.write("src/version.txt", "damaged\n");
-  await box.revertToSnapshot(snapshot.snapshotId);
-  assert.equal(await box.read("src/version.txt"), "original\n");
-  await box.write("src/version.txt", "changed again\n");
-  await box.write("keep.txt", "keep this change\n");
-  await box.restorePaths(snapshot.snapshotId, ["src", "package.json"]);
-  assert.equal(await box.read("src/version.txt"), "original\n");
-  assert.equal(await box.read("keep.txt"), "keep this change\n");
-  console.log("Verified whole and selected-path restoration");
-} finally {
-  try {
-    if (ownedSnapshotId) await box.deleteSnapshot(ownedSnapshotId);
-  } finally {
-    await box.delete();
-  }
-}
+```text
+deleted:  README.md  bench  opencode.json  package-lock.json  package.json  src
+reverted: README.md  bench  opencode.json  package-lock.json  package.json  packages  src  test
 ```
 
-`restorePaths` replaces the listed workspace-relative paths and leaves every other file as it is. The paths resolve from the workspace root, like `read` and `write`, not from the cloned repository that `exec` starts in when the sandbox was created with `git`.
+A snapshot covers the whole workspace, not one folder. `snapshot()` returns `{ snapshotId, createdAt, sizeBytes, tags }`.
+
+## Bring back only some files
+
+`restorePaths` replaces the paths you name and leaves everything else as it is. In the program above, put it in place of `revertToSnapshot` to bring back only the tests:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+await box.restorePaths(clean.snapshotId, ["sandbox-demo/test"]);
+```
+
+Paths start at the workspace root, not at a repository you cloned, so the path begins with the repository's folder. In Python, use `box.restore_paths(snapshot_id, paths)`.
 
 ## Start a new sandbox from a snapshot
 
-{/* sandbox-proof: skip Restoring a snapshot into a new sandbox requires a non-isolated create; this proof admits only fresh isolated allocations */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 600 });
-let ownedSnapshotId: string | undefined;
-try {
-  await box.write("base.txt", "shared setup\n");
-  const snapshot = await box.snapshot();
-  ownedSnapshotId = snapshot.snapshotId;
-  const copy = await client.create({ agent: false, fromSnapshot: snapshot.snapshotId, fromSandboxId: box.id, maxLifetimeSeconds: 300 });
-  try {
-    assert.notEqual(copy.id, box.id);
-    assert.equal(await copy.read("base.txt"), "shared setup\n");
-    await copy.write("base.txt", "copy only\n");
-    assert.equal(await box.read("base.txt"), "shared setup\n");
-    console.log(copy.id, await copy.read("base.txt"));
-  } finally {
-    await copy.delete();
-  }
-} finally {
-  try {
-    if (ownedSnapshotId) await box.deleteSnapshot(ownedSnapshotId);
-  } finally {
-    await box.delete();
-  }
-}
-```
-
-`fromSandboxId` is required with `fromSnapshot`. The source sandbox is untouched. In the CLI, `tangle snapshot restore <sandbox-id> <snapshot-id>` creates the new sandbox and waits for it to run; the first argument must be a sandbox id, not a name.
-
-To publish a snapshot so others can start from it, see [Templates and images](/sandbox/templates-gallery).
-
-## List and delete snapshots
+Prepare one sandbox, then start others from it. The first one stays as it was. Here the slow part, `npm ci`, runs once for three sandboxes:
 
 {/* sandbox-proof: run */}
 
-```ts
-import assert from "node:assert/strict";
+```ts filename="copies.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox();
+const box = await client.create({
+  agent: false,
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 0.25,
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 600 });
-let ownedSnapshotId: string | undefined;
 try {
-  await box.write("notes.md", "saved draft\n");
-  const snapshot = await box.snapshot({ tags: ["docs-cleanup"] });
-  ownedSnapshotId = snapshot.snapshotId;
-  const deadline = Date.now() + 60_000;
-  let listed = await box.listSnapshots();
-  while (!listed.some((item) => item.snapshotId === snapshot.snapshotId) && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    listed = await box.listSnapshots();
-  }
-  assert(listed.some((item) => item.snapshotId === snapshot.snapshotId));
-  for (const item of listed) console.log(item.snapshotId, item.tags, item.sizeBytes);
-  const { outcome } = await box.deleteSnapshot(snapshot.snapshotId);
-  assert(["deleted", "already_absent"].includes(outcome));
-  console.log(outcome);
+  await box.exec("npm ci", { timeoutMs: 300_000 });
+  const ready = await box.snapshot();
+
+  await Promise.all(
+    ["cli", "dates", "format"].map(async (name) => {
+      const copy = await client.create({
+        agent: false,
+        fromSnapshot: ready.snapshotId,
+        fromSandboxId: box.id,
+        maxSpendUsd: 0.25,
+      });
+      const test = await copy.exec(`cd /home/agent/sandbox-demo && node --test test/${name}.test.js`);
+      console.log(name, test.exitCode === 0 ? "pass" : "FAIL");
+    }),
+  );
 } finally {
-  try {
-    if (ownedSnapshotId) await box.deleteSnapshot(ownedSnapshotId);
-  } finally {
-    await box.delete();
-  }
+  await client.deleteCreated();
 }
+```
+
+You see `pass` or `FAIL` for each test file. All three print `FAIL`, because the demo project has a broken test in each. The four sandboxes can spend $1 together, and all are deleted at the end. The snapshot stays; [What a delete keeps](#what-a-delete-keeps) says for how long.
+
+You need both ids. In Python they are `from_snapshot` and `from_sandbox_id`. In the CLI, the first argument must be the sandbox's id, not its name. `tangle sandbox create` prints the one and `tangle snapshot create` the other:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle snapshot restore "$SANDBOX_ID" "$SNAPSHOT_ID"
+```
+
+To let others start from your snapshot, publish it as a [template](/sandbox/templates-gallery).
+
+## List and delete snapshots
+
+While the sandbox exists, here with the `box` and `clean` of the first program:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+for (const item of await box.listSnapshots()) {
+  console.log(item.snapshotId, item.tags, item.sizeBytes);
+}
+await box.deleteSnapshot(clean.snapshotId);
 ```
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
 tangle snapshot list demo
-tangle snapshot delete demo <snapshot-id>
+tangle snapshot delete demo "$SNAPSHOT_ID"
 ```
 
 ### Snapshot without waiting
@@ -220,11 +179,13 @@ tangle snapshot delete demo <snapshot-id>
 
 ## Keep data after delete or share it between sandboxes
 
-Write snapshots to your own S3, GCS or R2 bucket, and they stay there until you delete them, whatever happens to the sandbox.
+Write snapshots to your own S3, GCS or R2 bucket, and they stay there until you delete them, whatever happens to the sandbox. Put your bucket in, and set its two keys in your terminal:
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+{/* sandbox-proof: skip Needs a storage bucket of the reader and its keys */}
 
-```ts
+```ts filename="own-bucket.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
 const storage = {
   type: "s3" as const,
   bucket: "acme-sandbox-snapshots",
@@ -236,14 +197,25 @@ const storage = {
   prefix: "checkout-service/",
 };
 
-const box = await client.create({ storage });
-await box.exec("npm ci");
-await box.snapshot({ storage, tags: ["deps-installed"] });
-await box.delete();
+const client = new Sandbox(); // reads TANGLE_API_KEY
+try {
+  const box = await client.create({
+    storage,
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    maxSpendUsd: 0.25,
+  });
+  await box.exec("npm ci", { timeoutMs: 300_000 });
+  await box.snapshot({ storage, tags: ["deps-installed"] });
+  await box.delete();
 
-// Later, in a new sandbox:
-const next = await client.create({ storage });
-await next.restoreFromStorage(storage); // the latest snapshot in the bucket, or null
+  // Later, in a new sandbox:
+  const next = await client.create({ storage, maxSpendUsd: 0.25 });
+  const restored = await next.restoreFromStorage(storage); // the latest snapshot in the bucket, or null
+  if (!restored) throw new Error("The bucket has no snapshot");
+  console.log((await next.exec("ls /home/agent/sandbox-demo")).stdout);
+} finally {
+  await client.deleteCreated();
+}
 ```
 
 | `storage` field | Meaning |
@@ -257,8 +229,6 @@ await next.restoreFromStorage(storage); // the latest snapshot in the bucket, or
 
 `listSnapshots(storage)` lists what is in your bucket. A snapshot to your own storage refuses `idempotencyKey` and `wait: false`. The CLI takes the same settings as `--storage-type`, `--storage-bucket`, `--storage-region`, `--storage-endpoint`, `--storage-prefix`, `--storage-access-key-id` and `--storage-secret-access-key-env` on `tangle sandbox create`.
 
-Within the platform, any sandbox you own can start from another sandbox's snapshot with `fromSnapshot` and `fromSandboxId`.
-
 ## What a delete keeps
 
 Deleting a sandbox keeps its snapshots. Ones the platform keeps for you stay for about 30 days after the sandbox is deleted, then are removed automatically. You can still create a new sandbox from a kept snapshot during that window, by its snapshot id:
@@ -266,190 +236,136 @@ Deleting a sandbox keeps its snapshots. Ones the platform keeps for you stay for
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle snapshot restore <old-sandbox-id> <snapshot-id>
+tangle snapshot restore "$OLD_SANDBOX_ID" "$SNAPSHOT_ID"
 ```
 
 `tangle sandbox delete` prints the sandbox id. Keep it: after the sandbox is gone, its name no longer works, and the id is how you list, restore or delete its snapshots.
 
-A snapshot copies the whole home folder of the sandbox. If a tool in the box wrote a credential to a file there (for example a model or CLI token on disk), that file is in the snapshot. Keep real credentials out of the box so they cannot be captured: with proxy custody the box holds only a placeholder and the real value stays at the proxy, so it is never in a snapshot.
+A snapshot copies the whole home folder of the sandbox. If a tool in the box wrote a credential to a file there (for example a model or CLI token on disk), that file is in the snapshot. When you create the sandbox with a secret in [proxy custody](/sandbox/secrets#choose-who-holds-the-value), the tool has only a placeholder to write. Code in the sandbox can read [any other secret you pass](/sandbox/secrets#what-the-agent-can-and-cannot-see), so a snapshot can contain it.
 
 To remove a deleted sandbox's snapshots sooner, delete each one. `--include-platform` also lists the ones Tangle takes automatically:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle snapshot list <old-sandbox-id> --include-platform
-tangle snapshot delete <old-sandbox-id> <snapshot-id>
+tangle snapshot list "$OLD_SANDBOX_ID" --include-platform
+tangle snapshot delete "$OLD_SANDBOX_ID" "$SNAPSHOT_ID"
 ```
 
 Snapshots you wrote to your own storage are separate: they stay in your bucket until you delete them, whatever happens to the sandbox.
 
+## Leave a folder out of the automatic backups
+
+Tangle also backs up the home folder by itself, while the sandbox runs and when it stops. For a large folder that a script can make again, put an empty file named `.tangle-nobackup` in it:
+
+{/* sandbox-proof: skip Runs inside the sandbox of the preceding example */}
+
+```bash
+touch ~/toolkit/.tangle-nobackup
+```
+
+Such a folder can be gone after any stop, move or restore. A snapshot you take yourself and a branch still contain it. Don't put the file directly in the home folder: that switches the skipping off for the whole sandbox.
+
 ## Branch a running sandbox
 
-`branch(count)` makes copy-on-write copies of a running sandbox. The parent keeps running, and each child starts with the parent's files.
+`branch(count)` copies a sandbox while it runs. Each copy starts with the same files and then goes its own way. Use it to prepare a machine once and try several fixes from there.
 
+<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
+<Tabs.Tab>
 {/* sandbox-proof: run */}
 
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const parent = await client.create();
+const client = new Sandbox();
 try {
-  await parent.exec("echo 'shared setup' > base.txt");
+  const parent = await client.create({ maxSpendUsd: 0.25 });
+  await parent.exec("echo 'shared setup' > notes.txt");
+
   const [a, b] = await parent.branch(2);
-  try {
-    await a.exec("echo 'child a' >> base.txt");
-    await b.exec("echo 'child b' >> base.txt");
-    for (const child of [a, b]) {
-      const { stdout } = await child.exec("cat base.txt");
-      console.log(child.id, stdout.trim().split("\n"));
-    }
-  } finally {
-    await Promise.all([a.delete(), b.delete()]);
+  await a.exec("echo 'idea a' >> notes.txt");
+  await b.exec("echo 'idea b' >> notes.txt");
+
+  for (const box of [parent, a, b]) {
+    const { stdout } = await box.exec("cat notes.txt");
+    console.log(stdout.trim().split("\n"));
   }
 } finally {
-  await parent.delete();
+  await client.deleteCreated();
 }
 ```
-
-What a child inherits depends on the [runtime](/sandbox/lifecycle#choose-the-image-isolation-and-size):
-
-| Runtime | The child gets |
-|---|---|
-| `firecracker` | The parent's disk and memory, so running processes carry over. |
-| `docker` | A copy-on-write fork of the disk. Processes start fresh. |
-
-`fork(count)` does the same and reports the whole fan-out: `{ children, requestedCount, materializedCount, complete }`. `complete: false` means fewer children started than you asked for. Pass `idempotencyKey` so a retry returns the same children instead of making more.
-
+</Tabs.Tab>
+<Tabs.Tab>
 {/* sandbox-proof: run */}
 
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
+```python
+from tangle_sandbox import Sandbox
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+with Sandbox() as client:
+    try:
+        parent = client.create(max_spend_usd=0.25)
+        parent.exec("echo 'shared setup' > notes.txt")
 
-const box = await client.create({ agent: false, runtime: "firecracker", maxLifetimeSeconds: 600 });
-try {
-  await box.write("base.txt", "shared setup\n");
-  const forked = await box.fork(2, { idempotencyKey: `fork-${crypto.randomUUID()}`, metadata: { experiment: "a" } });
-  try {
-    assert.equal(forked.complete, true);
-    assert.equal(forked.materializedCount, 2);
-    assert.equal(forked.requestedCount, 2);
-    for (const child of forked.children) assert.equal(await child.read("base.txt"), "shared setup\n");
-    console.log(forked.materializedCount, "of", forked.requestedCount);
-  } finally {
-    const deleted = await Promise.allSettled(forked.children.map((child) => child.delete()));
-    const failures = deleted.filter((result) => result.status === "rejected");
-    assert.equal(failures.length, 0, "A fork child could not be deleted");
-  }
-} finally {
-  await box.delete();
-}
+        a, b = parent.branch(2)
+        a.exec("echo 'idea a' >> notes.txt")
+        b.exec("echo 'idea b' >> notes.txt")
+
+        for box in (parent, a, b):
+            print(box.exec("cat notes.txt").stdout.split("\n")[:-1])
+    finally:
+        client.delete_created()
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name parent --max-spend-usd 0.25
+tangle exec parent -- "echo 'shared setup' > notes.txt"
+tangle branch create parent --count 2   # prints the ids of the copies
 ```
 
-A fan-out larger than the host can hold fails with `BRANCH_FANOUT_EXCEEDS_HOST`, and the error's `maxChildren` says how many fit. The allowed `count` is on [Limits](/sandbox/limits).
+Use the ids with `tangle exec`. To clean up, delete both copies, then `parent`.
+</Tabs.Tab>
+</Tabs>
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+[ 'shared setup' ]
+[ 'shared setup', 'idea a' ]
+[ 'shared setup', 'idea b' ]
+```
+
+`deleteCreated()` deletes every sandbox this client made, copies first. That order matters:
 
 <Callout type="warning">
 A parent with live children cannot be deleted: the delete answers `409 CHILDREN_EXIST`. Delete the children first, or delete the lineage with `cascade=true` through REST or `client.deleteMatching(filter, { cascade: true })`. See [Delete](/sandbox/lifecycle#delete).
 </Callout>
 
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+What a copy gets depends on the [runtime](/sandbox/lifecycle#choose-the-image-isolation-and-size):
 
-```bash
-tangle branch create demo --count 2 --idempotency-key run-42
+| Runtime | The copy gets |
+|---|---|
+| `firecracker` | Files and memory, so running programs go on. The original pauses for under a second. |
+| `docker` | Files only. Programs start fresh. |
+
+### Know whether you got every copy
+
+`branch` returns the copies that started, which can be fewer than you asked for. `fork` does the same and tells you:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+const result = await parent.fork(5, { idempotencyKey: "run-42" });
+if (!result.complete) {
+  console.warn(`${result.materializedCount} of ${result.requestedCount} started`);
+}
 ```
 
-## Python and REST
-
-Python supports `box.snapshot()`, `box.list_snapshots()`, `box.restore_paths(snapshot_id, paths)`, `box.revert_to_snapshot(snapshot_id)` and `box.delete_snapshot(snapshot_id)`. To start a new sandbox from a snapshot, set `from_snapshot` and `from_sandbox_id` on create. For live copies, `box.branch(count)` returns the children and `box.fork(count)` returns a fork acknowledgement. This program calls the routes with `client.fetch` instead:
-
-{/* sandbox-proof: run */}
-
-```python
-from contextlib import ExitStack
-import os
-import time
-import uuid
-from tangle_sandbox import Sandbox, SandboxStatus, SnapshotOptions
-
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client, ExitStack() as cleanup:
-    created = client.fetch("POST", "/v1/sandboxes", json={
-        "agent": False, "runtime": "firecracker", "maxLifetimeSeconds": 600,
-    }).raise_for_status().json()
-    cleanup.callback(lambda: client.fetch("DELETE", f"/v1/sandboxes/{created['id']}").raise_for_status())
-    box = client.get(created["id"])
-    assert box is not None
-    box.wait_for(SandboxStatus.RUNNING)
-    box.write("version.txt", "original\n")
-    snapshot_id = box.snapshot(SnapshotOptions(tags=["rest-example"])).snapshot_id
-
-    def delete_owned_snapshot():
-        if snapshot_id is None:
-            return
-        deadline = time.monotonic() + 30
-        while True:
-            deleted = client.fetch("DELETE", f"/v1/sandboxes/{box.id}/snapshots/{snapshot_id}", timeout=10)
-            if deleted.status_code == 409:
-                hold = deleted.json()
-                if (hold.get("code") == "RESUME_SNAPSHOT_RETAINED"
-                        and hold.get("reason") in ("resume_generation_unconfirmed", "snapshot_delete_in_flight")
-                        and time.monotonic() < deadline):
-                    time.sleep(max(0, min(2, deadline - time.monotonic())))
-                    continue
-            deleted.raise_for_status()
-            assert deleted.json()["outcome"] in ("deleted", "already_absent")
-            return
-
-    cleanup.callback(delete_owned_snapshot)
-    box.write("version.txt", "edited\n")
-    restored = client.fetch("POST", f"/v1/sandboxes/{box.id}/snapshots/{snapshot_id}/restore", json={},
-        headers={"Idempotency-Key": "restore-" + uuid.uuid4().hex}, timeout=120)
-    restored.raise_for_status()
-    if restored.status_code == 202:
-        job = restored.json()
-        job_id = job["jobId"]
-        deadline = time.monotonic() + 120
-        while job["status"] in ("pending", "running") and time.monotonic() < deadline:
-            time.sleep(0.5)
-            job = client.fetch("GET", f"/v1/sandboxes/{box.id}/snapshots/jobs/{job_id}", timeout=10).raise_for_status().json()
-        assert job["status"] == "completed", "Restore status: " + str(job.get("status"))
-        assert job["result"]["success"] is True
-    else:
-        assert restored.status_code == 200
-        assert restored.json()["snapshotId"] == snapshot_id
-    box.refresh()
-    box.wait_for(SandboxStatus.RUNNING)
-    assert box.read("version.txt") == "original\n"
-    delete_owned_snapshot()
-    snapshot_id = None
-
-    forked = client.fetch("POST", f"/v1/sandboxes/{box.id}/branch", json={"count": 2},
-        headers={"Idempotency-Key": "branch-" + uuid.uuid4().hex}, timeout=120).raise_for_status().json()
-    children = forked["children"]
-    for child in children:
-        cleanup.callback(lambda child_id=child["id"]: client.fetch("DELETE", f"/v1/sandboxes/{child_id}").raise_for_status())
-    assert len(children) == 2
-    assert len({child["id"] for child in children}) == 2
-    for child in children:
-        copy = client.get(child["id"])
-        assert copy is not None
-        copy.wait_for(SandboxStatus.RUNNING)
-        assert copy.read("version.txt") == "original\n"
-    print("Restored the workspace, deleted its snapshot, and checked both branches")
-```
+With an `idempotencyKey`, a retry returns the same copies instead of making more. More copies than the host can hold fail with `BRANCH_FANOUT_EXCEEDS_HOST`, and the error's `maxChildren` says how many fit. The most you can ask for is on [Limits](/sandbox/limits).
 
 ## Next
 

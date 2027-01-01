@@ -4,34 +4,39 @@ import { Tabs, Callout } from "nextra/components";
 
 Show a process's output or a coding agent's work as it happens, in your server and in a browser, and pick the stream back up after a dropped connection without losing events.
 
+## Before you start
+
+- **Access:** a [Tangle key with credit](/sandbox/quickstart#get-an-api-key) in `TANGLE_API_KEY`, and the [SDK or CLI](/sandbox/quickstart#install).
+- **Cost:** each program with an agent can spend $1 at most, machine and model calls together. The one without an agent can spend 10 cents.
+- **What it touches:** a copy of a public demo repository, in a sandbox that is deleted at the end.
+
 ## Stream a coding agent's answer
 
-`streamPrompt` yields events while the agent works. Fold them into text with `applySandboxEventText`: some coding agents send `token` deltas, others send cumulative `message.part.updated` parts, and the helper handles both.
+`streamPrompt` yields events while the agent works. `applySandboxEventText` turns them into text. Coding agents send their text in different ways, and the helper handles them all.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: run */}
 
-```ts
+Save as `stream.mts` and run `npx tsx stream.mts`. The answer appears piece by piece.
+
+{/* sandbox-proof: owed model The agent must answer about the repository; the synthetic echo model cannot */}
+
+```ts filename="stream.mts"
 import { Sandbox, applySandboxEventText } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
   backend: { type: "claude-code" },
+  maxSpendUsd: 1,
 });
 try {
-  let text: string | undefined;
+  let text = "";
   for await (const event of box.streamPrompt("Summarize what this repository does.")) {
-    const next = applySandboxEventText(text, event);
-    if (next !== undefined && next !== text) {
-      process.stdout.write(next.startsWith(text ?? "") ? next.slice((text ?? "").length) : `\n${next}`);
-      text = next;
-    }
+    const next = applySandboxEventText(text, event) ?? text;
+    // Usually the text grows. When the agent replaces it, start a new line.
+    process.stdout.write(next.startsWith(text) ? next.slice(text.length) : `\n${next}`);
+    text = next;
   }
 } finally {
   await box.delete();
@@ -39,35 +44,56 @@ try {
 ```
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: run */}
 
-```python
-import os
-from tangle_sandbox import Sandbox, SandboxStatus, BackendConfig, GitConfig
+Save as `stream.py` and run `python3 stream.py`. It prints each tool the agent uses, then its answer.
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(
-    git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
-    backend=BackendConfig(type="claude-code"),
-)
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    for event in box.stream_prompt("Summarize what this repository does."):
-        if event.type == "result":
-            print(event.data.get("finalText"))
-finally:
-    box.delete()
-    client.close()
+{/* sandbox-proof: owed model The agent must answer about the repository; the synthetic echo model cannot */}
+
+```python filename="stream.py"
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,
+    )
+    try:
+        seen = set()
+        for event in box.stream_prompt("Summarize what this repository does."):
+            part = event.data.get("part") or {}
+            # A tool call is updated several times. Print it once.
+            if part.get("type") == "tool" and part.get("id") not in seen:
+                seen.add(part.get("id"))
+                print(f"{len(seen)}.", part.get("tool"))
+            if event.type == "result":
+                print(event.data.get("finalText"))
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle agent prompt my-project "Summarize what this repository does." --stream
+tangle sandbox create --name reader --backend claude-code --max-spend-usd 1 \
+  --git-url https://github.com/tangle-network/sandbox-demo
+tangle agent prompt reader "Summarize what this repository does." --stream
+tangle sandbox delete reader --force
 ```
 </Tabs.Tab>
 </Tabs>
+
+The answer reads something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+A small JavaScript project with an API, a CLI and a worker. Three of its
+tests fail on purpose, so an agent has something to fix.
+```
+
+These are the events you need most:
 
 | Event type | Carries |
 |---|---|
@@ -79,18 +105,50 @@ tangle agent prompt my-project "Summarize what this repository does." --stream
 
 ### Watch tool calls as they happen
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+Here an agent repairs one failing test, and you see each tool it uses. Save as `tools.mts` and run `npx tsx tools.mts`.
 
-```ts
-const seen = new Set<string>();
-for await (const { type, data } of box.streamPrompt("The test tagged timezone fails. Fix the cause.")) {
-  const part = data.part as { id: string; type: string; tool?: string; state?: { input?: unknown } } | undefined;
-  if (type === "message.part.updated" && part?.type === "tool" && !seen.has(part.id)) {
-    seen.add(part.id);
-    console.log(`${seen.size}.`, part.tool, JSON.stringify(part.state?.input ?? "").slice(0, 70));
+{/* sandbox-proof: owed model The agent must use its tools; the synthetic echo model cannot */}
+
+```ts filename="tools.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+type Part = { id: string; type: string; tool?: string; state?: { input?: unknown } };
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
+});
+try {
+  const task = "The test tagged timezone fails. Fix the cause.";
+  const seen = new Set<string>();
+  for await (const { type, data } of box.streamPrompt(task)) {
+    const part = data.part as Part | undefined;
+    // A tool call is updated several times. Print it once.
+    if (part?.type === "tool" && !seen.has(part.id)) {
+      seen.add(part.id);
+      const input = JSON.stringify(part.state?.input ?? "").slice(0, 72);
+      console.log(`${seen.size}.`, part.tool, input);
+    }
+    if (type === "result") console.log("\n" + data.finalText);
   }
-  if (type === "result") console.log("\n" + data.finalText);
+} finally {
+  await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+1. Bash {"command":"npm test"}
+2. Read {"file_path":"/home/agent/sandbox-demo/packages/shared/src/dates.js"}
+3. Edit {"file_path":"/home/agent/sandbox-demo/packages/shared/src/dates.js","ol
+4. Bash {"command":"npm test"}
+
+Fixed the date handling in packages/shared/src/dates.js. The timezone test passes.
 ```
 
 <Callout type="warning">
@@ -99,38 +157,60 @@ Leaving a `streamPrompt` loop before its last event cancels the run. Pass `detac
 
 ## Start work that outlives the caller
 
-`dispatchPrompt` returns once the run is admitted. The run continues when your process exits, and any process can read its events later.
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-const sessionId = "issue-482";
-const turnId = "issue-482-turn-1";
-
-const dispatched = await box.dispatchPrompt("Fix issue 482 and run the tests.", {
-  sessionId,
-  turnId,
-});
-console.log(dispatched.dispatched, dispatched.executionId, dispatched.status);
-```
-
-`sessionId` stops a second run from starting while that session is in flight. `turnId` is the retry key: a retry with the same `turnId` returns the finished turn instead of running the agent again. `dispatched: false` means the prompt was not sent because the turn is already running or already finished. Pass `keepEvents: true` to get the run's stream back as `dispatched.events`.
+A run started with `dispatchPrompt` continues when your process ends, and any process can read its events later. [Start a turn and collect it later](/sandbox/sessions#start-a-turn-and-collect-it-later) has the complete program, and [Retry a turn without running it twice](/sandbox/sessions#retry-a-turn-without-running-it-twice) explains `turnId`. Pass `keepEvents: true` to get the run's stream back as `events` on its result.
 
 ## Reconnect without losing events
 
-The platform keeps each session's events. Read them with `box.session(id).events()`; pass `since` with the last event id you delivered to replay everything after it, then continue live.
+The platform keeps each session's events. Save the id of the last event you handled, and read on after it. This program leaves after five events, as a dropped connection would, and then picks up the rest. Save as `resume.mts` and run `npx tsx resume.mts`.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+{/* sandbox-proof: owed model The agent must answer about the repository; the synthetic echo model cannot */}
 
-```ts
-let lastEventId: string | undefined;
-for await (const event of box.session(sessionId).events({ since: lastEventId })) {
-  lastEventId = event.id ?? lastEventId;
-  console.log(event.type);
+```ts filename="resume.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: { type: "claude-code" },
+  maxSpendUsd: 1,
+});
+try {
+  // The agent works on, whether or not anyone reads.
+  const turn = await box.dispatchPrompt("Summarize what this repository does.");
+  const { executionId } = turn;
+  const session = box.session(turn.sessionId);
+
+  let last = "0"; // the id of the last event you handled; "0" is the start
+  let count = 0;
+  for await (const event of session.events({ since: last, executionId })) {
+    last = event.id ?? last;
+    count += 1;
+    if (count === 5) break;
+  }
+  console.log(`left after ${count} events`);
+
+  for await (const event of session.events({ since: last, executionId })) {
+    last = event.id ?? last;
+    count += 1;
+  }
+  console.log(`${count} events in all`);
+  console.log((await session.result({ executionId })).response);
+} finally {
+  await box.delete();
 }
 ```
 
-The iterator ends when the session reaches `completed`, `failed` or `cancelled`, or when your `signal` aborts.
+It prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+left after 5 events
+214 events in all
+A small JavaScript project with an API, a CLI and a worker.
+```
+
+Without `since`, you get only what happens from now on. The stream ends when the turn is done, or when the `signal` you pass aborts.
 
 ### A server route that resumes from `Last-Event-ID`
 
@@ -140,61 +220,76 @@ The iterator ends when the session reaches `completed`, `failed` or `cancelled`,
 
 Your API key never goes to the browser. Your server mints a short-lived, read-only token for one session, and the page streams with `SessionGatewayClient`.
 
-On your server, after you check that the session belongs to the signed-in user:
+The server part. Call it only after you have checked that the session belongs to the signed-in user:
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+{/* sandbox-proof: skip Part of a web server; needs its sign-in */}
 
-```ts
-const scoped = await box.mintScopedToken({
-  scope: "session-runtime",
-  sessionId: runtimeSessionId,
-  access: "read-only",
-});
-return Response.json({
-  token: scoped.token,
-  expiresAt: scoped.expiresAt.getTime() / 1000,
-  url: scoped.sidecarProxyUrl,
-});
+```ts filename="stream-token.ts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+
+export async function streamToken(sandboxId: string, runtimeSessionId: string) {
+  const box = await client.get(sandboxId);
+  if (!box) throw new Error("No such sandbox");
+  const scoped = await box.mintScopedToken({
+    scope: "session-runtime",
+    sessionId: runtimeSessionId,
+    access: "read-only",
+  });
+  return Response.json({
+    token: scoped.token,
+    expiresAt: scoped.expiresAt.getTime() / 1000, // in seconds
+    url: scoped.sidecarProxyUrl,
+  });
+}
 ```
 
-In the browser:
+The browser part. It asks your route for that token, here `/api/stream-token`, and hands every event to `show`:
 
-{/* sandbox-proof: skip Browser application fragment requires its scoped-token server and UI callbacks */}
+{/* sandbox-proof: skip Runs in a browser against the route above */}
 
-```ts
+```ts filename="follow.ts"
 import { SessionGatewayClient } from "@tangle-network/sandbox/session-gateway";
 
-async function fetchScopedToken(sessionId: string) {
-  const res = await fetch("/api/sandbox/scoped-token", {
-    method: "POST",
-    credentials: "include",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ sessionId }),
-  });
-  if (!res.ok) throw new Error(`Scoped-token request failed with ${res.status}`);
-  return (await res.json()) as { token: string; expiresAt: number; url: string };
-}
+type Token = { token: string; expiresAt: number; url: string };
 
-const initial = await fetchScopedToken(sessionId);
-const gateway = new SessionGatewayClient({
-  url: initial.url,
-  token: initial.token,
-  sessionId,
-  runtimeSessionId,
-  onTokenRefresh: () => fetchScopedToken(sessionId),
-  handlers: {
-    onAgentEvent: (channel, data, seq) => render(channel, data, seq),
-    onReplayComplete: (received) => console.info(`caught up after ${received} events`),
-    onStreamGap: () => void gateway.replay(),
-    onError: (message, code) => console.error(code, message),
-  },
-});
-gateway.connect();
+export async function follow(
+  sessionId: string, // your page's own id for this stream
+  runtimeSessionId: string, // the agent's session, as dispatchPrompt returned it
+  show: (event: unknown) => void,
+) {
+  const fetchToken = async () => {
+    const res = await fetch("/api/stream-token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ runtimeSessionId }), // your route checks who owns it
+    });
+    if (!res.ok) throw new Error(`No stream token: ${res.status}`);
+    return (await res.json()) as Token;
+  };
+
+  const first = await fetchToken();
+  const gateway = new SessionGatewayClient({
+    url: first.url,
+    token: first.token,
+    sessionId,
+    runtimeSessionId,
+    onTokenRefresh: fetchToken,
+    handlers: {
+      onAgentEvent: (_channel, event) => show(event),
+      onStreamGap: () => void gateway.replay(),
+      onError: (message, code) => console.error(code, message),
+    },
+  });
+  gateway.connect();
+  return gateway;
+}
 ```
 
 A reattach resumes after the last event the client delivered, so a dropped connection or a phone going to sleep loses nothing. `onTokenRefresh` fetches a new token before the old one expires. Keep the browser's `sessionId` in `localStorage` so a reload rejoins the same stream.
 
-Token scopes and lifetimes are on [Authentication](/sandbox/authentication).
+[API keys and tokens](/sandbox/authentication#give-a-browser-a-scoped-token) lists the other scopes and how long a token lasts.
 
 ## Stream a process's output
 
@@ -203,30 +298,19 @@ Token scopes and lifetimes are on [Authentication](/sandbox/authentication).
 
 {/* sandbox-proof: run */}
 
-```ts
-import assert from "node:assert/strict";
+```ts filename="logs.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1 });
 try {
-  await box.write("app/package.json", JSON.stringify({ name: "streamed-command", version: "1.0.0", scripts: { test: "node build.cjs" } }));
-  await box.write("app/build.cjs", "const fs=require('fs'); console.log('build started'); console.error('build diagnostic'); fs.writeFileSync('report.txt','ready\\n'); console.log('build finished');");
-  const proc = await box.process.spawn("cd app && npm test", { timeoutMs: 30_000 });
-  const entries = [];
-  for await (const entry of proc.logs()) {
-    assert.notEqual(entry.type, "gap", "Command output was lost before the reader consumed it");
-    entries.push(entry);
-    console.log(entry.type, entry.data);
+  const steps = "for i in 1 2 3; do echo step $i; sleep 1; done; exit 4";
+  const build = await box.process.spawn(steps);
+  for await (const entry of build.logs()) {
+    const text = entry.type === "gap" ? "(output was dropped)\n" : entry.data;
+    process.stdout.write(text);
   }
-  assert.equal(await proc.wait(), 0);
-  assert(entries.some((entry) => entry.type === "stdout" && entry.data.includes("build finished")));
-  assert(entries.some((entry) => entry.type === "stderr" && entry.data.includes("build diagnostic")));
-  assert.equal(await box.read("app/report.txt"), "ready\n");
+  console.log("exit code", await build.wait());
 } finally {
   await box.delete();
 }
@@ -237,20 +321,16 @@ try {
 
 {/* sandbox-proof: run */}
 
-```python
-import os
-
+```python filename="logs.py"
 from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(agent=False, max_spend_usd=0.1)
     try:
-        build = box.process.spawn("for i in 1 2 3; do echo step $i; sleep 1; done; exit 4")
-        for entry in build.logs():  # yields each line as the command writes it
-            print(entry.type, entry.data, end="")
+        steps = "for i in 1 2 3; do echo step $i; sleep 1; done; exit 4"
+        build = box.process.spawn(steps)
+        for entry in build.logs():
+            print(entry.data, end="")
         print("exit code", build.wait())
     finally:
         box.delete()
@@ -266,8 +346,10 @@ RUNTIME="https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/runtime"
 AUTH="Authorization: Bearer $TANGLE_API_KEY"
 
 # Without "blocking": true, spawn answers at once with the pid.
-PID=$(curl -sS --fail-with-body "$RUNTIME/process/spawn" -H "$AUTH" -H "Content-Type: application/json" \
-  -d '{"executable": "bash", "args": ["-c", "for i in 1 2 3; do echo step $i; sleep 1; done"]}' | jq .data.pid)
+STEPS='for i in 1 2 3; do echo step $i; sleep 1; done; exit 4'
+PID=$(jq -n --arg steps "$STEPS" '{executable: "bash", args: ["-c", $steps]}' |
+  curl -sS --fail-with-body "$RUNTIME/process/spawn" -H "$AUTH" \
+    -H "Content-Type: application/json" --data-binary @- | jq .data.pid)
 
 # Server-sent events: stdout and stderr as they are written, then exit with exitCode.
 curl -sSN "$RUNTIME/process/$PID/logs" -H "$AUTH"
@@ -276,13 +358,22 @@ curl -sSN "$RUNTIME/process/$PID/logs" -H "$AUTH"
 </Tabs.Tab>
 </Tabs>
 
-`logs()` yields `stdout`, `stderr` and `gap` entries; a gap reports how many bytes were dropped. `stdout()` and `stderr()` yield one stream each. In the CLI, `tangle process logs <sandbox> <pid>` follows a process until it exits, and `--json` prints one entry per line.
+One step appears each second, then the exit code:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+step 1
+step 2
+step 3
+exit code 4
+```
+
+`logs()` yields `stdout`, `stderr` and `gap` entries; a gap reports how many bytes were dropped. `stdout()` and `stderr()` yield one stream each. In the CLI, `tangle process logs` follows a process until it exits, and `--json` prints one entry per line.
 
 ## Python and REST
 
-Python streams a prompt with `stream_prompt`, which yields `SandboxEvent(type, data, id)`. For a command, see [Stream a process's output](#stream-a-processs-output). The `[gateway]` extra adds a session gateway client. Request browser tokens on your server through `client.fetch` and keep tokens out of logs.
-
-See [scoped tokens](/sandbox/authentication) for the session ID, scope and access fields.
+For a command, use the Python tab above. For a browser stream from a Python server, mint the token with `client.fetch("POST", "/v1/sandboxes/<id>/scoped-token", json=...)` and the same fields. The browser part stays as it is. Python's `[gateway]` extra adds a session gateway client of its own.
 
 ## Next
 

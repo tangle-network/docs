@@ -47,7 +47,8 @@ backend: {
 | `type` | The coding agent. `client.listBackends()` returns the types your sandboxes can run. |
 | `profile` | An agent profile: instructions, model, skills, files, MCP servers and proxy secrets. See [Agent profiles](/sandbox/cloud-agents-profiles). |
 | `model.model`, `model.provider` | The model. `GET /v1/router-models` with your Sandbox API key lists the models your account can run; see [Models](/gateway/models). |
-| `model.apiKeyEnv` | The name of a stored secret that holds your own provider key. |
+| `model.apiKeyEnv` | The name of a stored secret that holds your own provider key. For OpenAI and OpenAI-compatible providers, also set `model.baseUrl` to the provider's address, such as `https://api.openai.com/v1`. With your own key, send your prompts with `box.prompt()` or `box.streamPrompt()`. |
+| `model.apiKey` | Your own provider key, written directly. For OpenAI and OpenAI-compatible providers, also set `model.baseUrl` to the provider's address. For an Anthropic key, use the `claude-code` or `pi` agent and set `model.provider` to `anthropic` instead. Prefer `model.apiKeyEnv`. |
 | `model.cliAuth` | Run on your Claude or ChatGPT plan. See [Coding plans](/sandbox/cloud-agents-coding-plans). |
 | `interactions` | Whether the agent asks you for permission, questions and plan approval. |
 
@@ -57,7 +58,7 @@ backend: {
 | `client.getBackend(type)` | One entry, or `undefined`. |
 | `box.primeProfile(profile, { preserveManagedProfile? })` | The profile's SHA-256. Later turns send the hash instead of the whole profile. |
 | `validateProfileForCreate(profile, harness, { maxProfileBytes? })` | `{ ok: true }` or `{ ok: false, error }`, checked locally before any sandbox exists. Codes: `PROFILE_UNSUPPORTED`, `PAYLOAD_TOO_LARGE` or a file-mount code. |
-| `box.grantNativeCredential({ harness, cliAuth })` | Grants a stored plan credential to a running sandbox. The value stays out of the sandbox. |
+| `box.grantNativeCredential({ harness, cliAuth })` | Grants a stored plan login to a running sandbox. The sandbox gets only a placeholder for it. |
 
 ## Prompt and wait: `box.prompt`
 
@@ -211,7 +212,7 @@ Different ids run in parallel; turns in one agent run one at a time. See [Run se
 | `await vercelAiTools(box, options?)`, `await mastraTools(box, options?)` | Tools for the Vercel AI SDK and Mastra. Both are async. |
 | `createMcpServer(box, { allow?, sessionId?, name? })` | An MCP server over the same tools. |
 
-See [OpenAI](/sandbox/agents-openai), [Anthropic](/sandbox/agents-anthropic), [Vercel AI](/sandbox/agents-vercel-ai), [Mastra](/sandbox/agents-mastra) and [MCP](/sandbox/agents-mcp).
+See [Give your own agent a sandbox](/sandbox/integrations) and [MCP clients](/sandbox/agents-mcp).
 
 ## Python and REST
 

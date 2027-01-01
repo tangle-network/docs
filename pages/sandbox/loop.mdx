@@ -16,12 +16,14 @@ On this page an agent fixes a small Node project with three failing tests. You e
 
 ## Before you start
 
-- **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`, and the SDK or CLI. The [quickstart](/sandbox/quickstart) covers both.
+- **Access:** an [API key with prepaid credit](/sandbox/quickstart#get-an-api-key), set as `TANGLE_API_KEY`, and the [SDK or CLI](/sandbox/quickstart#install).
 - **Cost:** the machine and the agent's model calls are paid from your credit. When both together reach $1, the sandbox stops. [Pricing](/sandbox/cost) has the rates.
-- **What it touches:** nothing of yours. The agent works on a copy of the repository in a sandbox, a Linux machine that is deleted at the end. Nothing is pushed.
+- **What it touches:** nothing of yours. The agent works on a copy of the repository in a sandbox, a Linux machine that is deleted once the fix is on your computer. Nothing is pushed.
 - **Where to run it:** on your computer or your server. Inside a sandbox, a loop can't read what it has spent.
 
 ## Fix the failing tests
+
+Run it as it is first, on the demo project. Then put your own project into the three lines at the top.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -34,37 +36,55 @@ Save as `fix-tests.mts` and run `npx tsx fix-tests.mts`.
 import { writeFile } from "node:fs/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
+// Your own project: change these three lines.
+const repo = "https://github.com/tangle-network/sandbox-demo";
+const setup = "npm ci"; // runs once, before the first try
+const check = "npm test"; // must fail now and pass when the work is done
+
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
-  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  git: {
+    url: repo,
+    // auth: { token: process.env.GITHUB_TOKEN! }, // for a private repository
+  },
   backend: { type: "claude-code" },
   maxSpendUsd: 1, // the hard limit: machine and model calls together
   idleTimeoutSeconds: 600,
-  deleteAfterStoppedSeconds: 3600,
+  deleteAfterStoppedSeconds: 86_400, // one day, if this program can't save the change
 });
 
+let unsaved = false;
 try {
   const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
+  console.log(`sandbox ${box.id}, commit ${start}`);
 
+  const ready = await box.exec(setup, { timeoutMs: 600_000 });
+  if (ready.exitCode !== 0) throw new Error(`${setup} failed: ${ready.stderr}`);
+
+  unsaved = true;
   const run = await box.loop({
-    prompt: "npm test fails. Find the cause and fix it. Do not change the tests.",
-    check: "npm test",
+    prompt: `${check} fails. Find the cause and fix it. Do not change the tests.`,
+    check,
     maxPasses: 5,
     maxSpendUsd: 0.8, // stop here, with enough left to copy the fix out
-    onPass: ({ pass, check, cost }) =>
-      console.log(`try ${pass}: check exited ${check.exitCode}, $${cost.usd ?? "unknown"}`),
+    onPass: (p) => {
+      const dollars = p.cost.usd ?? "unknown";
+      console.log(`try ${p.pass}: check exited ${p.check.exitCode}, $${dollars}`);
+    },
   });
   console.log(`${run.stopReason}, $${run.cost.usd} in total`);
 
-  // Everything since the start, new files included. .tangle holds the loop's own record.
+  // Every change since the start, new files too. .tangle is the loop's own record.
   const patch = await box.exec(
     `git add --intent-to-add --all -- . ':!.tangle' && git diff --binary ${start}`,
   );
   if (patch.exitCode !== 0) throw new Error(patch.stderr);
   await writeFile("fix.patch", patch.stdout);
+  unsaved = false;
   if (!run.passed) process.exitCode = 1;
 } finally {
-  await box.delete();
+  if (unsaved) console.error(`Not saved. The change is still in sandbox ${box.id}.`);
+  else await box.delete();
 }
 ```
 
@@ -81,35 +101,57 @@ from pathlib import Path
 
 from tangle_sandbox import BackendConfig, GitConfig, Sandbox
 
+# Your own project: change these three lines.
+REPO = "https://github.com/tangle-network/sandbox-demo"
+SETUP = "npm ci"  # runs once, before the first try
+CHECK = "npm test"  # must fail now and pass when the work is done
+
 with Sandbox() as client:  # reads TANGLE_API_KEY
     box = client.create(
-        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        # For a private repository, add auth=GitAuth(token=os.environ["GITHUB_TOKEN"]).
+        git=GitConfig(url=REPO),
         backend=BackendConfig(type="claude-code"),
         max_spend_usd=1,  # the hard limit: machine and model calls together
         idle_timeout_seconds=600,
-        delete_after_stopped_seconds=3600,
+        # One day, if this program can't save the change.
+        delete_after_stopped_seconds=86_400,
     )
+    unsaved = False
     try:
         start = box.exec("git rev-parse HEAD").stdout.strip()
+        print(f"sandbox {box.id}, commit {start}")
 
+        ready = box.exec(SETUP, timeout_ms=600_000)
+        if ready.exit_code != 0:
+            raise RuntimeError(f"{SETUP} failed: {ready.stdout}")
+
+        unsaved = True
         run = box.loop(
-            prompt="npm test fails. Find the cause and fix it. Do not change the tests.",
-            check="npm test",
+            prompt=f"{CHECK} fails. Find the cause and fix it. "
+            "Do not change the tests.",
+            check=CHECK,
             max_passes=5,
             max_spend_usd=0.8,  # stop here, with enough left to copy the fix out
-            on_pass=lambda p: print(f"try {p.number}: check exited {p.check.exit_code}, ${p.cost.usd}"),
+            on_pass=lambda p: print(
+                f"try {p.number}: check exited {p.check.exit_code}, ${p.cost.usd}"
+            ),
         )
         print(f"{run.stop_reason}, ${run.cost.usd} in total")
 
-        # Everything since the start, new files included. .tangle holds the loop's own record.
+        # Every change since the start, new files too. .tangle is the loop's own record.
         patch = box.exec(
-            f"git add --intent-to-add --all -- . ':!.tangle' && git diff --binary {start}"
+            "git add --intent-to-add --all -- . ':!.tangle' && "
+            f"git diff --binary {start}"
         )
         if patch.exit_code != 0:
             raise RuntimeError(patch.stderr or patch.stdout)
         Path("fix.patch").write_text(patch.stdout)
+        unsaved = False
     finally:
-        box.delete()
+        if unsaved:
+            print(f"Not saved. The change is still in sandbox {box.id}.")
+        else:
+            box.delete()
 
 sys.exit(0 if run.passed else 1)
 ```
@@ -125,12 +167,14 @@ tangle sandbox create --name fix-tests --backend claude-code \
   --max-spend-usd 1 --idle-timeout 600
 start=$(tangle exec fix-tests -- git rev-parse HEAD)
 
-tangle loop fix-tests --check "npm test" --max-passes 5 --max-spend-usd 0.8 \
-  --prompt "npm test fails. Find the cause and fix it. Do not change the tests."
+# The agent starts only if the setup worked.
+tangle exec fix-tests --timeout 600000 -- npm ci &&
+  tangle loop fix-tests --check "npm test" --max-passes 5 --max-spend-usd 0.8 \
+    --prompt "npm test fails. Find the cause and fix it. Do not change the tests."
 
 tangle exec fix-tests -- git add --intent-to-add --all -- . ':!.tangle'
-tangle git diff fix-tests --base "$start" --patch-file fix.patch
-tangle sandbox delete fix-tests --force
+tangle exec fix-tests -- git diff --binary "$start" > fix.patch &&
+  tangle sandbox delete fix-tests --force
 ```
 
 The exit code of `tangle loop` says how it ended; see the table below.
@@ -143,12 +187,25 @@ You see one line per try, then the reason it stopped. If the first try leaves a 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
+sandbox <id>, commit <commit>
 try 1: check exited 1, $<cost>
 try 2: check exited 0, $<cost>
 check_passed, $<cost> in total
 ```
 
-Your number of tries and costs will differ. `fix.patch` holds the whole change, with the files the agent created and anything it committed. Read it, then apply it in your own checkout with `git apply fix.patch`.
+Your number of tries and costs will differ. `fix.patch` holds the whole change, with the files the agent created and anything it committed. Put it into your own checkout with `git apply fix.patch` and read it there, or [open a pull request with it](/sandbox/pull-requests#open-the-pull-request).
+
+If the setup fails, you see why and the sandbox is deleted. No agent has started by then.
+
+<span id="use-it-on-your-own-repository" />
+
+### Use it on your own repository
+
+Change the three lines at the top. In the CLI, change the address, `npm ci`, `npm test` and the prompt.
+
+- **Setup** is the command you run after a fresh clone. If there is none, use `true`.
+- **Check** is the command that fails now. It must exit with 0 when the work is done.
+- **A private repository** needs a token that can read it. Set `GITHUB_TOKEN` in your terminal and add the `auth` line. In Python, import `os` and `GitAuth` too. In the CLI, add `--git-token-env GITHUB_TOKEN` to the create. [Git](/sandbox/git#clone-a-private-repository) has the other ways.
 
 ## When it stops without passing
 
@@ -220,7 +277,7 @@ The loop trusts the command completely, so the command has to be right.
   {/* sandbox-proof: skip Shows one option of the preceding example */}
 
   ```ts
-  check: `git diff --exit-code ${start} -- test && npm test`,
+  check: `git diff --exit-code ${start} -- test && ${check}`,
   ```
 
   Now a changed test file fails the check too, and the agent is shown the change it has to undo.
@@ -258,17 +315,15 @@ print(passes.result.stop_reason)
 </Tabs.Tab>
 </Tabs>
 
-## Use it on your own repository
-
-Change three things: the git address, the prompt and the check. For a private repository, add a token as shown in [Git](/sandbox/git). If the project needs setup, such as `npm ci`, run it with `box.exec` before the loop, so that it isn't repeated on each try.
+## Two limits
 
 <Callout type="warning">
-Two limits do different jobs. The loop's limit is read between tries, so one long try can pass it. The sandbox's limit (`maxSpendUsd` on create) works during a try: the sandbox stops, with its files kept. In the programs above the delete step then removes it, and that try is lost. If the work matters more than the cleanup, leave out the delete step. The sandbox is deleted one hour after it stops.
+The loop's limit is read between tries, so one long try can pass it. The sandbox's limit (`maxSpendUsd` on create) works during a try: the sandbox stops, with its files kept. The programs above then can't save the change, so they print the sandbox's ID and leave it for one day. [Raise its limit and save the change](/sandbox/pull-requests#if-it-reaches-1-before-the-change-is-saved).
 </Callout>
 
 ## Next
 
-- [Start a long task and come back later](/sandbox/examples/coding-agents#start-a-long-task-and-collect-it-later)
+- [Start a long task and come back later](/sandbox/sessions#start-a-turn-and-collect-it-later)
 - [Run several agents under one budget](/sandbox/agents-fleet)
 - [Run your tests on a clean machine](/sandbox/jobs) for every push, with no agent
 - [Run a coding agent](/sandbox/cloud-agents) one task at a time, or on your own plan

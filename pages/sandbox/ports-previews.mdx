@@ -1,10 +1,17 @@
+---
+title: Expose ports and share preview links
+description: Give a web server in a sandbox a public HTTPS link, share a running branch with a reviewer and turn the link off when you are done.
+---
+
 import { Tabs, Callout } from "nextra/components";
 
 # Expose ports and share preview links
 
-Get a public HTTPS URL for a web server running in a sandbox, wait until it answers, and remove it when you are done.
+Give a web server in a sandbox a public HTTPS link. Use it to show a reviewer a running branch, or to open an app your agent just built.
 
 ## Serve a page and open it
+
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -13,16 +20,12 @@ Get a public HTTPS URL for a web server running in a sandbox, wait until it answ
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create();
+const client = new Sandbox();
+const box = await client.create({ maxSpendUsd: 0.25 });
 try {
-  await box.process.spawn(
-    `node -e "require('http').createServer((q, s) => s.end('<h1>Served from a sandbox</h1>')).listen(3000)"`,
-  );
+  await box.write("site/index.html", "<h1>Served from a sandbox</h1>");
+  await box.process.spawn("python3 -m http.server 3000 --directory site");
+
   const link = await box.previewLinks.create(3000);
   const { url } = await box.previewLinks.waitUntilReady(link.previewId);
   console.log(url);
@@ -36,19 +39,16 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
 from urllib.request import urlopen
 
 from tangle_sandbox import Sandbox
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    box = client.create()
+with Sandbox() as client:
+    box = client.create(max_spend_usd=0.25)
     try:
         box.write("site/index.html", "<h1>Served from a sandbox</h1>")
         box.process.spawn("python3 -m http.server 3000 --directory site")
+
         link = box.preview_links.create(3000)
         url = box.preview_links.wait_until_ready(link.preview_id).url
         print(url)
@@ -61,58 +61,143 @@ with Sandbox(
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
+tangle sandbox create --name my-project --max-spend-usd 0.25
 tangle exec my-project -- "mkdir -p site && echo '<h1>Served from a sandbox</h1>' > site/index.html"
 tangle process spawn my-project "python3 -m http.server 3000 --directory site"
 tangle preview create my-project 3000
 tangle preview list my-project --json
+tangle sandbox delete my-project --force   # when you're done: the link ends too
 ```
 </Tabs.Tab>
 </Tabs>
 
-The URL has the form `https://<sandbox>-<port>.tangle.sh`. `waitUntilReady` (`wait_until_ready` in Python) returns once the public route reaches your server, so the first visitor never sees a startup error.
+It prints something like:
 
-The server must listen on `0.0.0.0`. A link cannot reach a server that listens on `localhost` only, which is the default for Vite and some other dev servers. Start Vite with `vite --host 0.0.0.0`.
+{/* sandbox-proof: skip Example output */}
 
-Port 8080 belongs to the sandbox runtime, so a server started there fails with `Address already in use`. Serve on another port, such as 3000.
+```text
+https://sandbox-a6c5874d874e-3000.tangle.sh
+<h1>Served from a sandbox</h1>
+```
 
-A file server publishes everything under its directory, so give it one of its own. `/home/agent`, where commands start, also holds the coding agent's settings and logins.
+`waitUntilReady` returns once the link reaches your server, so your first visitor never sees a startup error. The address is always the sandbox's id plus the port.
 
 <Callout type="warning">
-A preview link is public. Anyone with the URL can open it, with no login. Treat the URL as a credential, put your own authentication in the app if it serves private data, and remove the link when you are done.
+A preview link is public. Anyone with the address can open it, with no login, until you remove the link. A new link for the same port gets the same address, so an address that got out can't be replaced. Don't put anything private behind it unless your app has its own login. To look at a server yourself, [open the port only for yourself](#open-a-port-only-for-yourself).
 </Callout>
 
-## Manage links
+If the link doesn't open, check three things:
 
-{/* sandbox-proof: run */}
+- **The address.** The server must listen on `0.0.0.0`. Vite and some other dev servers listen on `localhost` only, which a link can't reach. Start Vite with `vite --host 0.0.0.0`.
+- **The port.** 8080 belongs to the sandbox, so a server there fails with `Address already in use`. Use another one, such as 3000.
+- **The folder.** A file server publishes everything below its folder, so give it one of its own. `/home/agent`, where commands start, also holds the coding agent's settings and logins.
 
-```ts
-import assert from "node:assert/strict";
+## Open a port only for yourself
+
+You can see a server from your own computer without a public address. Forward its port over SSH, to a sandbox created with `--ssh`. That flag sends your public key from `~/.ssh`; if you have none, run `ssh-keygen -t ed25519` first:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --name dev --ssh --max-spend-usd 0.25
+tangle exec dev -- "mkdir -p site && echo '<h1>Only for me</h1>' > site/index.html"
+tangle process spawn dev "python3 -m http.server 3000 --directory site"
+tangle ssh dev -- -L 3000:localhost:3000
+```
+
+Open `http://localhost:3000` while the last command runs. It closes when you leave the shell. Then delete the sandbox with `tangle sandbox delete dev --force`.
+A server that listens only on `localhost` works too. If port 3000 is taken on your computer, change the first number: `-L 8080:localhost:3000`.
+
+## Give a reviewer a link to a running branch
+
+This clones a branch, starts its dev server and prints a link. Put your own repository, branch and start command in: the demo project here is an API without a start page, so its link answers `{"error":"not found"}`. Press Enter when the review is over, and the sandbox and its link are gone. If you forget, it stops after an hour.
+
+{/* sandbox-proof: skip Waits for a person to press Enter */}
+
+```ts filename="share.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox();
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo", ref: "main" },
+  maxLifetimeSeconds: 3600,
+  maxSpendUsd: 0.5,
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
 try {
-  await box.process.spawnExact("python3", ["-m", "http.server", "3000", "--bind", "0.0.0.0"], { timeoutMs: 120_000 });
-  const link = await box.previewLinks.create(3000, { metadata: { purpose: "review" } });
-  assert.equal(link.port, 3000);
-  await box.previewLinks.waitUntilReady(link.previewId, { timeoutMs: 60_000 });
-  const fresh = await box.previewLinks.get(link.previewId);
-  assert.equal(fresh.status, "ready");
-  const links = await box.previewLinks.list();
-  assert(links.some((item) => item.previewId === link.previewId));
-  await box.previewLinks.remove(link.previewId);
-  assert.equal((await box.previewLinks.list()).some((item) => item.previewId === link.previewId), false);
-  console.log(fresh.status, fresh.lastProbe?.httpStatus);
+  const install = await box.exec("npm ci");
+  if (install.exitCode !== 0) throw new Error(install.stderr);
+  await box.process.spawn("npm run dev -- --port 5173");
+
+  const link = await box.previewLinks.create(5173);
+  const { url } = await box.previewLinks.waitUntilReady(link.previewId);
+  console.log(`Share this link: ${url}`);
+
+  console.log("Press Enter to delete the sandbox.");
+  await new Promise((done) => process.stdin.once("data", done).once("end", done).resume());
 } finally {
   await box.delete();
 }
 ```
 
-`create` returns the existing link when the port already has one; `created` says which happened. `status` is `provisioning`, `ready`, `error` or `disabled`. `get` refreshes the link's last delivery check:
+### Let the sandbox find the dev server
+
+`ensureDevServer` recognises a Node.js, Rust, Go or Python project, installs what is missing and starts its dev server. A second call returns the server that is already running. `app` stands for your project's folder; leave `cwd` out if it is the repository you cloned at the start:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+const server = await box.process.ensureDevServer({ cwd: "app" });
+if (server.port) {
+  const link = await box.previewLinks.create(server.port);
+  const { url } = await box.previewLinks.waitUntilReady(link.previewId);
+}
+```
+
+Your app must listen on the port in the `PORT` variable, as most frameworks do; Vite gets the port as an option. An app that ignores it ends the call after 30 seconds with `Dev server did not listen on port …`. The demo project above is one of those, so keep `spawn` for it.
+
+In the CLI, `tangle preview start my-project --cwd app` does both steps. For a server that already runs, use `tangle preview publish my-project --port 3000`. Inside a sandbox, `--self` means the sandbox itself, so a coding agent can share its own work.
+
+#### Keep the same link after a restart
+
+A link belongs to its sandbox and port. It stays when the sandbox stops, and works again as soon as something listens on that port.
+`ensureDevServer` asks for the same port each time it starts the app in that folder. So after a resume, start the app again and the link you shared works:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+await box.resume();
+const server = await box.process.ensureDevServer({ cwd: "app" });
+if (!server.port) throw new Error("The app is not listening yet");
+const again = await box.previewLinks.create(server.port);
+console.log(again.created ? "New link:" : "Same link:", again.url);
+```
+
+`create` returns the link that port already has. You get a new one only if another program had taken the port.
+If you start the server yourself, give it a fixed port, as in `npm run dev -- --port 5173`.
+
+## Manage links
+
+With the `box` and `link` of the first program:
+
+{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+
+```ts
+const links = await box.previewLinks.list();
+const fresh = await box.previewLinks.get(link.previewId); // checks the link again
+console.log(fresh.status, fresh.lastProbe?.httpStatus);
+await box.previewLinks.remove(link.previewId);
+```
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle preview list my-project --json      # the table shortens the ids
+tangle preview remove my-project "$PREVIEW_ID"
+```
+
+A port has one link: `create` returns the existing one, and `created` says which happened. In Python, `box.preview_links` has the same methods in snake case.
+
+`status` is `provisioning`, `ready`, `error` or `disabled`. `ready` means the link reached your app, not that the page is right. When it isn't ready, `lastProbe.code` says why:
 
 | `lastProbe.code` | Meaning |
 |---|---|
@@ -121,112 +206,26 @@ try {
 | `PREVIEW_REQUEST_TIMED_OUT` | The server did not answer in time. |
 | `PREVIEW_NETWORK_ERROR`, `PREVIEW_INVALID_URL` | The check could not reach the link. |
 
-`ready` means the route reached your app. It does not judge the response body, so keep your own health check.
-
 `waitUntilReady(previewId, { timeoutMs, pollIntervalMs, signal })` sets how long and how often to check. Aborting the signal stops the wait and leaves the link in place.
 
-## Start a dev server and publish it
+## Get only a URL
 
-`process.ensureDevServer` detects a Node, Rust, Go or Python project, installs dependencies when they are missing, and starts its dev process. A second call returns the server that is already running.
+`box.network.exposePort(8000)` returns a URL for a port, without a status or an id to remove it by. `box.network.listUrls()` returns every exposed port.
 
-{/* sandbox-proof: run */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  await box.write("app/package.json", JSON.stringify({
-    name: "dev-server-example", version: "1.0.0", private: true,
-    scripts: { dev: "node server.cjs" },
-  }));
-  await box.write("app/server.cjs", "const http=require('http'); const i=process.argv.indexOf('--port'); const p=i<0?Number(process.env.PORT??3000):Number(process.argv[i+1]); http.createServer((q,s)=>s.end('development ready')).listen(p,'0.0.0.0');");
-  const server = await box.process.ensureDevServer({ cwd: "app" });
-  assert(server.port, "The development server returned no port");
-  assert(server.pid > 0);
-  const link = await box.previewLinks.create(server.port);
-  const ready = await box.previewLinks.waitUntilReady(link.previewId, { timeoutMs: 60_000 });
-  const response = await fetch(ready.url, { signal: AbortSignal.timeout(20_000) });
-  assert.equal(response.ok, true);
-  assert((await response.text()).includes("development ready"));
-  console.log(server.family, server.port, server.startedNow);
-} finally {
-  await box.delete();
-}
-```
-
-In the CLI, `tangle preview start` does both steps, and `tangle preview publish --port <port>` publishes a service that is already running without starting or replacing a process. Inside a sandbox, `--self` targets the sandbox the command runs in, so a coding agent can share its own work.
-
-## Expose a port without a link record
-
-`network.exposePort` returns a URL string for a port. `listUrls` returns every exposed port.
-
-{/* sandbox-proof: run */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  await box.process.spawnExact("python3", ["-m", "http.server", "8000", "--bind", "0.0.0.0"], { timeoutMs: 60_000 });
-  const url = await box.network.exposePort(8000);
-  assert.equal(typeof url, "string");
-  assert(url.length > 0);
-  const urls = await box.network.listUrls();
-  assert.equal(urls[8000], url);
-  const config = await box.network.getConfig();
-  assert(Array.isArray(config.ports));
-  console.log(url, config.ports);
-} finally {
-  await box.delete();
-}
-```
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
 tangle sandbox expose my-project --port 8000
 tangle sandbox urls my-project --json
 ```
 
-Use `previewLinks` when you need readiness checks, status and removal by id.
-
 ## WebSockets and long requests
 
 Preview traffic passes through Cloudflare. WebSockets work, and connections can drop when Cloudflare deploys a release, so an app's hot reload reconnects on its own. The idle read timeout and the request body cap are on [Limits](/sandbox/limits).
 
-## From the CLI
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle preview create my-project 3000
-tangle preview list my-project          # ids are shortened in the table
-tangle preview list my-project --json   # full ids
-tangle preview remove my-project <preview-id>
-tangle preview start my-project --cwd app
-tangle preview publish my-project --port 3000
-```
-
-`tangle preview remove` needs the full preview id, so read it from `--json`.
-
-## Python
-
-`box.preview_links` has `create`, `wait_until_ready`, `get`, `list` and `remove`, and takes the same options as TypeScript in snake case. `box.network` reads the current state: `ports`, `list_urls`, `get_config` and `resource_usage`.
-
 ## REST
+
+`SANDBOX_ID` is the `id` that the [create call](/sandbox/api-reference#a-first-request) answered with.
 
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 

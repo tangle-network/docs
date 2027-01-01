@@ -15,6 +15,101 @@ Workflows run on Tangle Platform at [id.tangle.tools](https://id.tangle.tools/ap
 The Sandbox SDKs have no workflow API; a workflow's `agent.run` and `script.run` steps start sandboxes for you.
 </Callout>
 
+<span id="quickstart-your-first-workflow-in-five-minutes" />
+
+## Your first workflow
+
+This one sorts bug reports. Something sends it a report, one model call names the severity and the team, and you read the answer.
+
+- **Access:** the [CLI](/sandbox/cli), logged in with the same key as for sandboxes, and prepaid credit. Get the key at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys).
+- **Cost:** one model call for each run. This workflow starts no sandbox, and it runs only when you or a caller starts it.
+- **What stays:** the workflow, until you delete it in the last step.
+
+<span id="1-authenticate-the-cli" />
+
+### 1. Write it down
+
+Save this as `triage.yml`:
+
+{/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
+
+```yaml filename="triage.yml"
+name: triage-note
+on:
+  webhook: {}                      # it gets a web address of its own
+do:
+  - agent.run:
+      topology: { inference: {} }  # one model call, no sandbox
+      profile:
+        name: triager
+        prompt:
+          systemPrompt: "Answer with the severity (low, medium or high) and the team that should look at it. One line."
+      prompt: "Bug report: ${trigger.text}"
+```
+
+`${trigger.text}` is the field `text` of whatever starts the run.
+
+### 2. Put it on your account
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle workflows validate triage.yml
+tangle workflows create triage.yml
+```
+
+`validate` saves nothing. It prints `Valid: triage-note`, or each mistake with its place in the file. `create` prints `Created workflow`, followed by the workflow's id. To change the workflow later, edit the file and run `tangle workflows apply triage.yml`.
+
+<span id="4-run-it-and-watch" />
+
+### 3. Run it and read the answer
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+WORKFLOW_ID=PASTE_THE_ID_HERE
+
+tangle workflows run "$WORKFLOW_ID" --input text="Login button does nothing on Safari" \
+  --wait --json | jq -r '.actionResults[0].output.text'
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+high: web frontend team
+```
+
+`actionResults` has one entry for each step, in order. Without `--json` you get a table with each step's status and cost, but not its answer.
+
+If nothing comes back, look at what the run says about itself. The first command lists the runs, the second shows one with its error:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle workflows runs "$WORKFLOW_ID"
+tangle workflows run-detail "$WORKFLOW_ID" PASTE_THE_RUN_ID_HERE
+```
+
+### 4. Use it, or delete it
+
+[Start it from your code or from another service](/sandbox/workflows-run), or remove it:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle workflows delete "$WORKFLOW_ID" --force
+```
+
+<span id="5-start-from-a-template-instead" />
+
+### Or start from a template
+
+`tangle workflows templates` lists ready-made workflows, such as a daily digest or a code audit. `tangle workflows init <template-id> --file workflow.yml` puts one on your account, turned off, and saves its YAML for you to edit. See [Workflow templates](/sandbox/workflows-templates).
+
+<span id="core-concepts" />
+
 ## How a workflow is built
 
 - **Trigger (`on`)**: what starts a run. A provider event such as a GitHub pull request or a Slack message, a cron schedule, or the workflow's own webhook. One per workflow.
@@ -24,76 +119,10 @@ The Sandbox SDKs have no workflow API; a workflow's `agent.run` and `script.run`
 - **Durable runs**: a run that reaches a `decision`, a `wait` or a `workflow.run` parks with status `waiting` and frees its worker. It resumes when the wait ends. Every step's output is kept for you to inspect.
 - **Revisions**: every update adds a revision. You can read old revisions and roll back to one.
 
-The [Sandbox dashboard](https://sandbox.tangle.tools/dashboard/workflows) lists your workflows and lets you enable, disable or delete them.
-The [Platform app](https://id.tangle.tools/app/workflows) adds authoring, the full run history, decision approvals and revision history.
+The [Sandbox dashboard](https://sandbox.tangle.tools/dashboard/workflows) lists your workflows. There you can start one from a template, run it, answer its questions, and enable, disable or delete it.
+The [Platform app](https://id.tangle.tools/app/workflows) adds authoring, the full run history and revision history.
 
-## Your first workflow
-
-### 1. Log in with the CLI
-
-{/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
-
-```bash
-curl -fsSL https://sandbox.tangle.tools/install.sh | sh
-tangle auth login --api-key "$TANGLE_API_KEY"
-```
-
-Use the same `sk-tan-` key as for sandboxes, from [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys).
-`tangle workflows` talks to Tangle Platform; `--base-url` on these commands, or `TANGLE_PLATFORM_URL`, names that host.
-
-### 2. Write a definition
-
-Save this as `hello.yml`. It writes a greeting every weekday morning with one model call and no sandbox:
-
-{/* sandbox-proof: skip Workflow YAML configuration; requires registration and trigger input */}
-
-```yaml
-name: hello-workflow
-on:
-  schedule:
-    cron: "0 9 * * 1-5"
-    timezone: UTC
-do:
-  - agent.run:
-      topology: { inference: {} }
-      profile:
-        name: greeter
-        prompt:
-          systemPrompt: "You write short, cheerful greetings."
-      prompt: "Write a one-line good-morning greeting."
-```
-
-### 3. Validate and create
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle workflows validate hello.yml
-tangle workflows create hello.yml
-```
-
-`validate` compiles the file without saving it and reports every error with its path. `create` prints the new workflow id.
-
-### 4. Run it and watch
-
-A manual run works with any trigger, so you do not have to wait for the schedule:
-
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-tangle workflows run <id> --wait
-tangle workflows runs <id>
-tangle workflows events <id> <run-id>
-tangle workflows run-detail <id> <run-id>
-```
-
-`run --wait` starts a run and prints its result. `runs` lists the history, `events` follows a run's progress and `run-detail` shows one run step by step.
-The other commands are `list`, `get`, `update <id> file.yml`, `enable`, `disable`, `delete` and `schema`, which prints the JSON Schema. [Workflow commands](/sandbox/cli/workflows) lists them all.
-
-### 5. Or start from a template
-
-`tangle workflows templates` lists the shipped templates, such as pull request review, issue triage and a daily digest, and `tangle workflows init <template-id>` creates one on your account, turned off, and prints its YAML. Add `--file workflow.yml` to save the YAML and edit it.
-See [Workflow templates](/sandbox/workflows-templates).
+<span id="connecting-providers" />
 
 ## Connect a provider
 
@@ -105,6 +134,8 @@ Connect a provider on the [Integrations page](https://id.tangle.tools/app/integr
 If you connect several X or LinkedIn accounts, say which one a step acts as. An `integration.invoke` step takes the account alone, `connection: "@company"`. A `connections` grant takes the provider and the account, `connections: ["twitter:@company"]`. Without a name, the workflow is refused when you save it, and the message lists your accounts.
 
 A workflow that names a provider with no active connection fails validation when you save it: `validate` and `create` both report it, so you find out before the trigger fires.
+
+<span id="worked-example-a-draft-and-review-loop" />
 
 ## Example: a pull request review loop
 
@@ -188,9 +219,11 @@ How the loop works:
 This example needs a connected GitHub account (`connection: github`). The `identity: app` step also needs the Tangle Hub GitHub App installed on the repository and write access for you, and fails with a clear error when either is missing.
 To try the same draft, review, steer and publish loop without a connection, start from the `ralph-loop` template in [Workflow templates](/sandbox/workflows-templates).
 
+<span id="where-to-go-next" />
+
 ## Next
 
 - [Workflow YAML reference](/sandbox/workflows-yaml): every trigger, step, expression and limit.
-- [Run, inspect and trace workflows](/sandbox/workflows-run): runs, decisions, artifacts and revisions.
+- [Start a workflow from your code or a webhook](/sandbox/workflows-run): and read what each step did.
 - [Workflow templates](/sandbox/workflows-templates): the shipped templates.
 - [Workflow commands](/sandbox/cli/workflows): every `tangle workflows` command.

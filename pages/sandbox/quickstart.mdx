@@ -13,8 +13,8 @@ Run a Python calculation on a Linux machine and delete it. You pay for
 ## Get an API key
 
 1. [Create a Sandbox key](https://id.tangle.tools/app/keys/new?for=sandbox). Copy it before you leave the page.
-2. [Add prepaid credit](https://id.tangle.tools/app/billing). The [minimum first top-up](https://sandbox.tangle.tools/v1/pricing/sandboxes) is $5. You can [estimate a run](/sandbox/cli#check-the-price) before signing in.
-3. Set the key in the terminal you'll use for the example.
+2. [Add prepaid credit](https://id.tangle.tools/app/billing), at least $5, before your first sandbox. The [price calculator](https://tangle.tools/pricing/#estimate) works without an account.
+3. Set the key in the terminal you'll use for the example. On Windows, use a [WSL](https://learn.microsoft.com/windows/wsl/install) terminal: the commands in these docs are for macOS and Linux.
 
 {/* sandbox-proof: skip Local credential or environment setup prerequisite */}
 
@@ -32,19 +32,22 @@ Keep this key out of browser code and source control. Use a [short-lived token](
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
+mkdir tangle-demo && cd tangle-demo
 npm install @tangle-network/sandbox tsx
 ```
 
-Use the `.mts` extension so the program can use `await` at the top level.
+You need Node.js 18 or newer. Use the `.mts` extension so the program can use `await` at the top level.
 
 </Tabs.Tab>
 <Tabs.Tab>
 
-Use Python 3.10 or newer for [`tangle-sandbox`](https://pypi.org/project/tangle-sandbox/).
+Use Python 3.10 or newer for [`tangle-sandbox`](https://pypi.org/project/tangle-sandbox/). A new Ubuntu or Debian needs `sudo apt install -y python3-venv` first.
 
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
+mkdir tangle-demo && cd tangle-demo
+python3 -m venv .venv && . .venv/bin/activate
 pip install tangle-sandbox
 ```
 
@@ -79,14 +82,14 @@ Save the program as `run-code.mts`.
 ```ts filename="run-code.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const box = await client.create();
+// 10 cents at most
+const box = await client.create({ maxSpendUsd: 0.1 });
 try {
-  const result = await box.exec("python3 -c 'print(sum(range(1_000_000)))'");
+  const result = await box.exec(
+    "python3 -c 'print(sum(range(1_000_000)))'",
+  );
   console.log(result.exitCode, result.stdout);
 } finally {
   await box.delete();
@@ -104,7 +107,15 @@ npx tsx run-code.mts
   <source src="/images/docs/sdk-quickstart.mp4" type="video/mp4" />
 </video>
 
-The first number is the exit code. Check it even when `exec` returns normally.
+It prints:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+0 499999500000
+```
+
+The first number is the exit code, and 0 means the command worked. `exec` returns normally for a failed command too, so check it.
 
 </Tabs.Tab>
 <Tabs.Tab>
@@ -117,9 +128,12 @@ Save the program as `run_code.py` and run `python3 run_code.py`.
 from tangle_sandbox import Sandbox
 
 with Sandbox() as client:  # reads TANGLE_API_KEY
-    box = client.create(name="hello")
+    # 10 cents at most
+    box = client.create(name="hello", max_spend_usd=0.1)
     try:
-        result = box.exec("python3 -c 'print(sum(range(1_000_000)))'")
+        result = box.exec(
+            "python3 -c 'print(sum(range(1_000_000)))'"
+        )
         print(result.exit_code, result.stdout)
     finally:
         box.delete()
@@ -130,7 +144,15 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
   <source src="/images/docs/python-quickstart.mp4" type="video/mp4" />
 </video>
 
-The first number is the exit code. `exec` returns a nonzero one instead of raising.
+It prints:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+0 499999500000
+```
+
+The first number is the exit code, and 0 means the command worked. `exec` returns a nonzero one instead of raising.
 Next, [stream output](/sandbox/streaming#stream-a-processs-output), [move files](/sandbox/files#python) or
 [open a port](/sandbox/ports-previews#serve-a-page-and-open-it) from Python.
 
@@ -140,41 +162,59 @@ Next, [stream output](/sandbox/streaming#stream-a-processs-output), [move files]
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name hello --idle-timeout 900
+tangle sandbox create --name hello --idle-timeout 900 --max-spend-usd 1
 tangle exec hello -- python3 -c 'print(sum(range(1_000_000)))'
 ```
+
+The second command prints `499999500000`.
 
 Run `tangle sandbox delete hello --force` when you're done. To try the
 agent task below, keep `hello` until the end of that step.
 The idle timer stops the machine after 15 idle minutes and keeps its files.
+`--max-spend-usd 1` is the most it can cost, with the agent task below.
 
 </Tabs.Tab>
 </Tabs>
 
-Check for `499999500000` in the output. Both SDK programs delete the
-sandbox in `finally`. If you interrupted the program, check the
+Both SDK programs delete the sandbox in `finally`. If you interrupted the program, check the
 [dashboard](https://sandbox.tangle.tools/dashboard) for a running machine.
+
+If you see an error instead:
+
+| You see | What to do |
+|---|---|
+| `API key is required` | The key isn't set in this terminal. Run the `export` line again. |
+| `401` | The key is incomplete or was revoked. [Create another](https://id.tangle.tools/app/keys/new?for=sandbox). |
+| `402` | The account has no credit, or the key reached its limit. [Add credit](https://id.tangle.tools/app/billing) or raise the key's limit. |
+
+[Errors](/sandbox/errors) lists the rest.
+
+## Choose how it is isolated
+
+Tangle supports Firecracker microVMs and Docker containers, and you choose when you create the sandbox. A microVM has its own Linux kernel; a container shares its host's.
+
+For code you don't trust, choose Firecracker: `runtime: "firecracker"` in TypeScript, `runtime="firecracker"` in Python or `--runtime firecracker` in the CLI. [Run code you don't trust](/sandbox/untrusted-code) has the whole program, with the network closed. `box.runtime` says which one you got.
 
 ## Give a coding agent a task
 
 This step is optional. The SDKs create a new sandbox. The CLI reuses
 `hello`. The coding agent calls [Tangle Router](/gateway/models), so
-[model charges](/gateway/pricing) apply in addition to compute.
+[model charges](/gateway/pricing) apply in addition to compute. Both together stop at $1,
+the [limit](/sandbox/cost#cap-what-can-be-spent) each program sets.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
+
+Save the program as `prompt.mts` and run `npx tsx prompt.mts`.
 
 {/* sandbox-proof: run */}
 
 ```ts filename="prompt.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const box = await client.create();
+const box = await client.create({ maxSpendUsd: 1 }); // machine and model calls together
 try {
   const run = await box.prompt(
     "Write fizzbuzz.py for 1 to 15, run it, and reply with its output.",
@@ -192,15 +232,20 @@ try {
 </Tabs.Tab>
 <Tabs.Tab>
 
+Save the program as `prompt.py` and run `python3 prompt.py`.
+
 {/* sandbox-proof: run */}
 
 ```python filename="prompt.py"
 from tangle_sandbox import Sandbox
 
 with Sandbox() as client:
-    box = client.create(name="fizzbuzz")
+    # machine and model calls together
+    box = client.create(name="fizzbuzz", max_spend_usd=1)
     try:
-        result = box.prompt("Write fizzbuzz.py for 1 to 15, run it, and reply with its output.")
+        result = box.prompt(
+            "Write fizzbuzz.py for 1 to 15, run it, and reply with its output."
+        )
         if not result.success:
             raise RuntimeError(result.error)
         print(result.response)
@@ -227,6 +272,22 @@ The agent is the sandbox's default, OpenCode, on the Router's default model. `--
 
 </Tabs.Tab>
 </Tabs>
+
+The agent's reply comes first, in its own words. Then comes the file it wrote, something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```python
+for i in range(1, 16):
+    if i % 15 == 0:
+        print("FizzBuzz")
+    elif i % 3 == 0:
+        print("Fizz")
+    elif i % 5 == 0:
+        print("Buzz")
+    else:
+        print(i)
+```
 
 <Callout type="warning">
 `prompt` does not throw when the agent fails. Check `success`, then read `response` or `error`.

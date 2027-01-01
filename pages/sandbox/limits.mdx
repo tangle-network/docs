@@ -1,6 +1,6 @@
 ---
 title: Limits and timeouts
-description: How many sandboxes each plan runs at once, the account limits you read at runtime, the API rate limit, and the fixed size, count and time limits on commands, files, coding-agent runs, batches and preview links.
+description: The largest sandbox (16 vCPU, 32 GiB memory, 512 GiB disk), how many run at once, API requests per minute on each plan, start time, and the size and time limits on commands, files, coding-agent runs, batches and preview links.
 ---
 
 import { Tabs } from "nextra/components";
@@ -8,22 +8,34 @@ import { SandboxLimit, sandboxLimitsSource } from "../../components/SandboxLimit
 
 # Limits and timeouts
 
-Some limits depend on your plan; read those from the API at runtime. Others are the same for every account and are listed here.
+## Limits by plan
+
+| | Pay as you go | Pro | Team |
+|---|---|---|---|
+| A month | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_MONTHLY" /> | <SandboxLimit name="PLAN_PRO_MONTHLY" /> | <SandboxLimit name="PLAN_TEAM_MONTHLY" /> |
+| Sandboxes running at once | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_RUNNING" /> | <SandboxLimit name="PLAN_PRO_RUNNING" /> | <SandboxLimit name="PLAN_TEAM_RUNNING" /> |
+| Largest sandbox | 16 vCPU, 32 GiB memory, 512 GiB disk | The same | The same |
+| [API requests per minute](#api-rate-limit) | 60 | 300 | 1,000 |
+
+Stopped sandboxes don't count toward the 1,000 GiB of disk. A create or resume that would go over it fails with a `429` and the reason `IN_FLIGHT_LIMIT`. [Every reason and its fix](/sandbox/errors#quota-reasons).
+
+You also pay for each sandbox [by the second](/sandbox/cost). GPUs have [limits of their own](/sandbox/gpu-leases).
 A request over a fixed size limit fails with `PAYLOAD_TOO_LARGE` (413); see [Error codes](/sandbox/errors).
 
-## How many sandboxes at once
+## How fast a sandbox starts
 
-| Plan | A month | Running at once |
-|---|---|---|
-| Pay as you go | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_MONTHLY" /> | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_RUNNING" /> |
-| Pro | <SandboxLimit name="PLAN_PRO_MONTHLY" /> | <SandboxLimit name="PLAN_PRO_RUNNING" /> |
-| Team | <SandboxLimit name="PLAN_TEAM_MONTHLY" /> | <SandboxLimit name="PLAN_TEAM_RUNNING" /> |
+From the create request to a running sandbox, measured in production on Firecracker microVMs from 15 to 17 December 2026:
 
-You also pay for each sandbox [by the second](/sandbox/cost). The same numbers are [plain JSON](https://id.tangle.tools/v1/plans), no key needed.
+| Test | Median | 95% were faster than | Sandboxes |
+|---|---|---|---|
+| Tests that make one sandbox each | 540 ms | 2.6 seconds | 34 |
+| Eight tests running at once on shared hosts, each starting with a new sandbox | 1.8 seconds | 4.5 seconds | 383 |
+
+The [benchmarks page](https://tangle.tools/benchmarks/) has the newest numbers, how they are measured, and the time to a first command and a first agent reply.
 
 ## Read your account's limits
 
-Your plan sets how many sandboxes can run at once, the largest CPU, memory and disk a sandbox can have, and your API rate limit.
+Ask the API which plan your account is on and what it allows:
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
@@ -66,21 +78,22 @@ tangle sandbox shapes
 
 | Field | Meaning |
 |---|---|
-| `maxConcurrentSandboxes` | Sandboxes that can run at once. `0` means no limit. Over it, a create fails with `QUOTA_EXCEEDED` or `CONCURRENT_LIMIT` (429). |
-| `limits.maxCpuCores`, `limits.maxRamGB`, `limits.maxStorageGB` | The plan's per-sandbox size limits. |
+| `maxConcurrentSandboxes` | Sandboxes that can run at once. `0` means no limit. Over it, a create fails with `QUOTA_EXCEEDED` (429) and the reason `CONCURRENT_LIMIT`. |
+| `limits.maxCpuCores`, `limits.maxRamGB`, `limits.maxStorageGB` | The largest size of one sandbox. |
 | `ceiling` from shapes | The largest `cpuCores`, `memoryMB` and `diskGB` a create can ask for. Over it, a create fails with `RESOURCES_EXCEED_LIMIT` (400). |
 
 A create that sends no `resources` gets 2 GiB of disk. Set `resources.diskGB` to get more, up to your ceiling.
 
 ## API rate limit
 
-Your plan sets a per-minute request limit for your account. It applies to authenticated `/v1/` requests and is counted in three separate buckets:
+Your account can make 60 requests a minute on Pay as you go, 300 on Pro and 1,000 on Team. The limit applies to authenticated `/v1/` requests, and each kind of request is counted on its own:
 
-| Bucket | Requests |
-|---|---|
-| `runtime` | Commands, files, coding-agent turns and other work inside a sandbox |
-| `read` | Other `GET` and `HEAD` requests, such as status polls |
-| `management` | Other requests, such as create, stop and delete |
+| Bucket | Requests | Pay as you go | Pro | Team |
+|---|---|---|---|---|
+| `runtime` | Commands, files, coding-agent turns and other work inside a sandbox | 60 | 300 | 1,000 |
+| `read` | Other `GET` and `HEAD` requests, such as status polls | 60 | 300 | 1,000 |
+| `management` | Other requests, such as create, stop and delete | 60 | 300 | 1,000 |
+| `usage` | The usage breakdown, `GET /v1/usage/breakdown` | 30 | 30 | 30 |
 
 So a busy sandbox cannot use up the budget you need to create or delete sandboxes.
 Every response carries these headers:
@@ -90,9 +103,31 @@ Every response carries these headers:
 | `X-RateLimit-Limit` | Requests per minute in this bucket |
 | `X-RateLimit-Remaining` | Requests left in the current window |
 | `X-RateLimit-Reset` | When the window resets, in Unix seconds |
-| `X-RateLimit-Bucket` | `runtime`, `read` or `management` |
+| `X-RateLimit-Bucket` | `runtime`, `read`, `management` or `usage` |
 
-Over the limit, the API answers 429 with a `Retry-After` header. The body has `code: "RATE_LIMIT_EXCEEDED"`, the `bucket`, its `limit` and `retryAfter` in seconds.
+Over the limit, the API answers 429 with a `Retry-After` header and this body:
+
+{/* sandbox-proof: skip Example response */}
+
+```json
+{
+  "error": "Too many requests. Your plan allows 60 reads a minute. Try again in 12 seconds.",
+  "code": "RATE_LIMIT_EXCEEDED",
+  "nextStep": "Wait 12 seconds, then send the same request again. For more requests a minute, choose a larger plan at https://id.tangle.tools/app/plans. If a team pays, write to hello@tangle.tools.",
+  "bucket": "read",
+  "limit": 60,
+  "retryAfter": 12
+}
+```
+
+`read` is the one that polling fills: a loop that asks for the status every second uses all 60. Ask less often, or let `box.waitFor("running")` and [streams](/sandbox/streaming) do the waiting. This shows how much is left; the call itself counts as one:
+
+{/* sandbox-proof: run */}
+
+```bash
+curl -sS -o /dev/null -D - "https://sandbox.tangle.tools/v1/sandboxes?limit=1" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" | grep -i x-ratelimit
+```
 
 A key created with `--rpm-limit` also has its own requests-per-minute cap; see [API keys and tokens](/sandbox/authentication#limit-what-a-key-can-do).
 
@@ -100,20 +135,23 @@ A key created with `--rpm-limit` also has its own requests-per-minute cap; see [
 
 | Setting | Limit |
 |---|---|
-| `deleteAfterStoppedSeconds` | At least 300. Without it, a stopped sandbox is kept until you delete it, or 7 days after the platform finds your balance at zero while it is stopped. |
+| `deleteAfterStoppedSeconds` | At least 300. Without it, a stopped sandbox keeps its files for at least 30 days while your account has credit. [When the credit runs out](/sandbox/cost#stopped-sandboxes-and-snapshots), for 7 days. |
 | `coldTimeoutSeconds` | At least 1. |
 | `name` | Up to 256 characters. |
+| Stored [secrets](/sandbox/secrets) | 1,024 for each person, 50 for each team. |
 | Branches per `box.branch()` call | 1 to 16. |
+| `resources.pids`, the processes and threads of a Docker sandbox | 3,584 unless you set it. At most 7 for each MiB of memory: 28,672 with 4096 MiB. Over it, a create fails with `RESOURCES_EXCEED_LIMIT`. A Firecracker sandbox ignores it. |
 
 ## Commands and code
 
 | Limit | Value |
 |---|---|
-| `box.exec()` `timeoutMs` | Default 30,000 ms. Allowed 100 to 600,000 ms (10 minutes). |
+| `box.exec()` `timeoutMs` in TypeScript | Default 30,000 ms. Allowed 100 to 3,600,000 ms (1 hour). |
+| `box.exec()` `timeout_ms` in Python, and a blocking command over HTTP | Default 30,000 ms in Python, 60,000 ms over HTTP. Stay within 600,000 ms (10 minutes): the connection doesn't wait longer. |
 | `tangle exec --timeout` | Default 60,000 ms. |
 | `box.runCode()` request timeout | 60,000 ms by default. |
 
-A command that needs longer than 10 minutes belongs in a background process; see [Run commands and code](/sandbox/commands).
+Over its time, a command is stopped and the call fails with `PROCESS_TIMEOUT` (408). [Find out why it hangs](/sandbox/commands#when-a-command-hangs). Work that takes longer belongs in a [background process](/sandbox/commands#run-a-long-running-process).
 
 ## Coding-agent runs
 

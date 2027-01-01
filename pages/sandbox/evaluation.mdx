@@ -22,7 +22,7 @@ Use [one sandbox](/sandbox/quickstart) to try a single task or [supervise agents
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
-npm install @tangle-network/agent-eval @tangle-network/sandbox
+npm install @tangle-network/agent-eval @tangle-network/sandbox tsx
 ```
 
 agent-eval needs Node.js 20.19 or later.
@@ -41,12 +41,14 @@ The [example repository](https://github.com/tangle-network/sandbox-demo) has thr
 the surface and one case and returns an artifact; here, the exit code of the
 test that case names.
 
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
+{/* sandbox-proof: owed model The agent must repair the repository; the synthetic echo model cannot */}
 
-```ts
+```ts filename="compare-agents.mts"
+import { Sandbox } from "@tangle-network/sandbox";
 import { defineAgentEval, type Scenario } from "@tangle-network/agent-eval/contract";
 
-// client is a Sandbox created with baseUrl "https://sandbox.tangle.tools".
+const client = new Sandbox(); // reads TANGLE_API_KEY
+
 const evalKit = defineAgentEval<Scenario & { task: string }, number>({
   scenarios: [
     { id: "cli-flag", kind: "fix", task: "The test tagged cli-flag fails." },
@@ -58,6 +60,7 @@ const evalKit = defineAgentEval<Scenario & { task: string }, number>({
     const box = await client.create({
       git: { url: "https://github.com/tangle-network/sandbox-demo" },
       backend: { type: harness as "claude-code" | "codex" },
+      maxSpendUsd: 1,
     });
     try {
       await box.prompt(`${scenario.task} Fix the cause.`);
@@ -83,6 +86,8 @@ for (const harness of ["claude-code", "codex"]) {
 }
 ```
 
+You see the share of tests each agent fixed, such as `claude-code 1` and `codex 0.67`. That is six sandboxes with a limit of $1 each, so the comparison costs $6 at most.
+
 `evaluate()` runs every case against the baseline surface; `evaluate({ surface })`
 runs them against another one. `aggregates.byJudge.<name>.mean` is the mean
 composite score.
@@ -101,9 +106,9 @@ Model ids come from `GET /v1/router-models` with your Sandbox key, or the
 `llmJudge` scores an artifact against a rubric with a model on the Tangle
 Router. It works on any text, with or without a sandbox.
 
-{/* sandbox-proof: skip Continues the graph, profile, provider, or session setup shown earlier on this page */}
+{/* sandbox-proof: owed model The judge must be a real model; the synthetic echo model does not produce scores */}
 
-```ts
+```ts filename="grade-replies.mts"
 import { createChatClient, llmJudge } from "@tangle-network/agent-eval/contract";
 
 const judge = llmJudge("support", "Score this reply to the customer's message against the policy.", {
@@ -111,7 +116,7 @@ const judge = llmJudge("support", "Score this reply to the customer's message ag
     transport: "openai-compatible",
     baseUrl: "https://router.tangle.tools/v1",
     apiKey: process.env.TANGLE_API_KEY!,
-    defaultModel: process.env.TANGLE_MODEL!,
+    defaultModel: "zai/glm-5.4",
   }),
   dimensions: [
     { key: "answers", description: "Answers the question the customer asked" },
@@ -119,13 +124,24 @@ const judge = llmJudge("support", "Score this reply to the customer's message ag
   ],
 });
 
-const score = await judge.score({
-  artifact: { message, policy, reply },
-  scenario: { id: "refund", kind: "support" },
-  signal: AbortSignal.timeout(60_000),
-});
-console.log(score.composite, score.dimensions, score.notes);
+const message = "My order arrived broken. Can I get a refund?";
+const policy = "Refund within 30 days of delivery, with a photo of the damage.";
+const replies = [
+  "Sorry about that. Send a photo of the damage and we refund you; it has to be within 30 days of delivery.",
+  "Refunds are not possible, but here is 10% off your next order.",
+  "Thanks for reaching out! We value your feedback and will look into it.",
+];
+for (const reply of replies) {
+  const score = await judge.score({
+    artifact: { message, policy, reply },
+    scenario: { id: "refund", kind: "support" },
+    signal: AbortSignal.timeout(60_000),
+  });
+  console.log(score.composite.toFixed(2), score.dimensions, reply);
+}
 ```
+
+You see one line per reply: a score between 0 and 1, and the score on each dimension. The first reply should score high, the second low because the policy does allow a refund. The program starts no sandbox; you pay for three short model calls.
 
 To grade an agent run, pass the run's answer and tool calls as the artifact:
 `{ task, answer: run.response, tools: run.toolInvocations }` from
@@ -137,22 +153,7 @@ hand before you let it decide a release.
 
 ## Fail CI when a change scores lower
 
-Score the shipped surface and the candidate on the same cases, and exit
-non-zero when the candidate scores lower:
-
-{/* sandbox-proof: skip Continues the graph, profile, provider, or session setup shown earlier on this page */}
-
-```ts
-const score = async (surface: string) =>
-  (await evalKit.evaluate({ surface })).aggregates.byJudge.suite?.mean ?? 0;
-
-const before = await score(shippedPrompt);
-const after = await score(candidatePrompt);
-if (after < before) {
-  console.error("Regression: the candidate passes fewer cases.", { before, after });
-  process.exit(1);
-}
-```
+[Stop a prompt change that makes your agent worse](/sandbox/examples/gate-a-prompt-in-ci) has a complete program and its GitHub Actions workflow.
 
 A mean over a few cases moves with noise. For a release rule with
 uncertainty, `heldOutGate` from `@tangle-network/agent-eval/contract` ships a
@@ -162,31 +163,10 @@ tuning.
 
 ## Read what a run did
 
-Every sandbox turn is traced. An Intelligence report reads a sandbox's traces
-and reports what the agent did:
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-const job = await client.intelligence.createReport({
-  subject: { type: "sandbox", id: box.id },
-  mode: "deterministic",
-});
-const report = await client.intelligence.waitForReport(job.jobId, { timeoutMs: 180_000 });
-console.log(report.status, report.billing.costUsd);
-console.log(JSON.stringify(report.result, null, 2));
-```
-
-Create the report before you delete the sandbox. See
-[Observability](/sandbox/observability) for traces and the
-[Intelligence commands](/sandbox/cli/intelligence) for the CLI.
-
-The complete programs for comparing coding agents and models, grading replies,
-scoring a trace and gating CI are in
-[eval and runtime examples](/sandbox/examples/evals-and-runtime).
+A score says that an agent failed, not why. [Read the conversation and its tool calls](/sandbox/observability#read-the-conversation-and-its-tool-calls) to see each step it took.
 
 ## Next
 
-- [Eval and runtime examples](/sandbox/examples/evals-and-runtime)
+- [Race two coding agents on one task](/sandbox/examples/race-two-agents): a first look, before you write cases.
 - [agent-runtime](/sandbox/agent-runtime)
 - [Observability](/sandbox/observability)

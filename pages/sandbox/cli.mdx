@@ -18,7 +18,7 @@ With [Node.js 22.19 or newer](https://www.npmjs.com/package/@tangle-network/sand
 {/* sandbox-proof: skip Local dependency or CLI installation prerequisite */}
 
 ```bash
-npm install -g @tangle-network/sandbox-cli
+npm install -g @tangle-network/sandbox-cli@latest
 tangle --help
 ```
 
@@ -30,6 +30,8 @@ On macOS or Linux without Node.js, use the [installer](https://sandbox.tangle.to
 curl -fsSL https://sandbox.tangle.tools/install.sh | sh
 ```
 
+To get the newest version later, run `tangle update`. If you installed with npm, run `npm install -g @tangle-network/sandbox-cli@latest` instead.
+
 Open a new terminal or run the `export` line the installer prints. To see the commands without installing, [read the CLI help](https://tangle.tools/cli.txt) or run `npx @tangle-network/sandbox-cli --help` once.
 
 <Callout type="warning">
@@ -40,12 +42,14 @@ Use the full package name. The npm package called `tangle` belongs to a differen
 
 List the available products, then estimate the cost of running a command in a sandbox. Both commands work without an account or API key.
 
+{/* sandbox-proof: skip CLI usage requires an installed tangle client */}
+
 ```bash
 tangle explore --json
 tangle sandbox try --json
 ```
 
-`estimateUsd` is the price for the full five minutes at the [current Sandbox rates](https://sandbox.tangle.tools/v1/pricing/sandboxes). The response includes the command and machine size. No machine starts and you pay nothing for the estimate.
+`estimateUsd` is the price for the full five minutes at the [current Sandbox rates](https://tangle.tools/pricing/). The response includes the command and machine size. No machine starts and you pay nothing for the estimate.
 
 [`sandbox try` is available from CLI 0.23.554](https://www.npmjs.com/package/@tangle-network/sandbox-cli/v/0.23.554).
 If you see “unknown command”, [update the CLI](#install) and try again.
@@ -68,6 +72,8 @@ tangle signup sandbox --budget-usd 1 --json
 When you approve the run, have the agent execute `trial.paid_run` from the saved response once. This runs `tangle sandbox try --run` with `TANGLE_API_KEY_FILE` set to the agent's own key file. Never paste the key into chat.
 
 The sandbox prints a greeting and the operating system. Check `firstCommandMs` for elapsed time and `cleanup` for removal. If the CLI cannot confirm creation or removal, follow its instructions to check the machine before trying again.
+
+<span id="authenticate" />
 
 ## Log in
 
@@ -152,6 +158,10 @@ These work before or after any command.
 `--base-url` names a different service for each command family: the Sandbox API for sandbox, exec, file and agent commands, Tangle Platform for `workflows`, `hub` and `lines`, and the Intelligence API for `traces`.
 `tangle keys` takes `--platform-url` for the Platform host.
 
+<span id="sandbox-lifecycle" />
+
+<span id="execute-commands" />
+
 ## Common tasks
 
 | Task                                   | Command                                                            | Reference                                                         |
@@ -165,8 +175,13 @@ These work before or after any command.
 | Save and restore the disk              | `tangle snapshot create my-box --tags green`                       | [Sandbox commands](/sandbox/cli/sandboxes)                        |
 | Share a running app                    | `tangle preview create my-box 3000`                                | [File, git, process and preview commands](/sandbox/cli/workspace) |
 | See usage and credits                  | `tangle usage`                                                     | [Sandbox commands](/sandbox/cli/sandboxes#tangle-usage)           |
+| Ask Disco or another agent a question  | `tangle ask disco "What makes test suites faster?"`               | [Agent commands](/sandbox/cli/agents#tangle-ask)                  |
 
 `tangle usage` prints active and total sandboxes, compute minutes, GPU seconds and spend, your plan and credit balance, and the reporting period.
+
+<span id="run-an-ai-agent" />
+
+<span id="start-a-cloud-agent-on-your-subscription" />
 
 ### Run a coding agent
 
@@ -174,12 +189,19 @@ These work before or after any command.
 
 ```bash
 tangle sandbox create --name fixer --git-url https://github.com/tangle-network/sandbox-demo
+start=$(tangle exec fixer -- git rev-parse HEAD)
 tangle agent prompt fixer "The test tagged null-guard fails. Fix the cause." --stream
 tangle exec fixer -- npm test
-tangle sandbox delete fixer --force
+tangle exec fixer -- git add --intent-to-add --all
+tangle exec fixer -- git diff --binary "$start" > fix.patch &&
+  tangle sandbox delete fixer --force
 ```
 
+`fix.patch` is the agent's whole change. [Turn it into a pull request](/sandbox/pull-requests).
+
 `sandbox create` waits up to 120 s for the sandbox to run. A stopped sandbox resumes on its own before `exec`, `ssh`, `fs`, `git`, `process`, `run` and `agent prompt`, which wait up to 120 s for it.
+
+<span id="ssh" />
 
 ### Open a shell
 
@@ -193,7 +215,10 @@ The connection runs over a WebSocket through the Sandbox API, so the sandbox ope
 tangle sandbox create --name dev --ssh
 tangle ssh dev
 tangle ssh dev -- uname -a
+tangle ssh dev -- -L 3000:localhost:3000
 ```
+
+The last command opens port 3000 of the sandbox at `http://localhost:3000` on your computer, and nowhere else. For a public address, use a [preview link](/sandbox/ports-previews).
 
 ## Scripts and CI
 
@@ -319,19 +344,45 @@ tangle skill path
 - GPUs: `tangle sandbox gpu` attaches a GPU to a sandbox for one command or a session. See [GPU leases](/sandbox/gpu-leases).
 - Workflows: `tangle workflows` drives workflows on Tangle Platform. See [Workflows](/sandbox/workflows) and [Workflow commands](/sandbox/cli/workflows).
 - Secrets: `tangle secret` stores values, and `--secret` or `--proxy-secret` deliver them. See [Secrets](/sandbox/secrets).
-- Network rules: the CLI shows a sandbox's network with `tangle sandbox network`; change egress rules from the SDK or the API. See [Network egress rules](/sandbox/egress).
+- Network rules: `tangle sandbox egress` shows which hosts a sandbox can reach, and adds hosts or blocks them all. See [Network egress rules](/sandbox/egress).
+
+<span id="command-groups-at-a-glance" />
+
+<span id="filesystem-and-processes" />
+
+<span id="loop" />
+
+<span id="network-egress" />
+
+<span id="run-a-job" />
+
+<span id="secrets" />
+
+<span id="snapshots" />
+
+<span id="temporary-gpus" />
+
+<span id="usage-and-keys" />
+
+<span id="workflows" />
 
 ## Command reference
 
-| Page                                                                     | Commands                                                                                                        |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| [Sandbox commands](/sandbox/cli/sandboxes)                               | `sandbox`, `use`, `exec`, `ssh`, `ssh-proxy`, `ssh-keys`, `snapshot`, `branch`, `usage`                         |
-| [File, git, process and preview commands](/sandbox/cli/workspace)        | `fs`, `search`, `git`, `process`, `preview`, `run`                                                              |
-| [Agent, fleet, batch and graph commands](/sandbox/cli/agents)            | `agent`, `backend`, `batch`, `fleet`, `mcp`, `supervise`, `graph`, `skill`                                      |
-| [Account, key, secret, team and template commands](/sandbox/cli/account) | `auth`, `keys`, `secret`, `team`, `template`, `environments`                                                    |
-| [Workflow commands](/sandbox/cli/workflows)                              | `workflows`                                                                                                     |
-| [Hub and line commands](/sandbox/cli/hub-and-lines)                      | `hub`, `lines`, `context`                                                                                       |
-| [Intelligence and trace commands](/sandbox/cli/intelligence)             | `intelligence`, `traces`, `connect` (Claude Code, Codex, OpenCode and other coding agents), `opencode-exporter` |
+{/* generated:cli-pages by scripts/reference-cli.mjs */}
+
+289 commands, as published in `@tangle-network/sandbox-cli` version 0.23.559.
+
+| Page | Commands |
+|---|---|
+| [Sandbox commands](/sandbox/cli/sandboxes) | `sandbox`, `use`, `exec`, `loop`, `ssh`, `ssh-keys`, `ssh-proxy`, `snapshot`, `usage`, `lane`, `branch` |
+| [File, git, process and preview commands](/sandbox/cli/workspace) | `process`, `fs`, `git`, `search`, `preview`, `run` |
+| [Agent, fleet, batch and graph commands](/sandbox/cli/agents) | `ask`, `agent`, `fleet`, `backend`, `batch`, `graph`, `skill`, `mcp`, `supervise` |
+| [Workflow commands](/sandbox/cli/workflows) | `workflows` |
+| [Hub and line commands](/sandbox/cli/hub-and-lines) | `context`, `lines`, `hub` |
+| [Intelligence and trace commands](/sandbox/cli/intelligence) | `intelligence`, `connect`, `opencode-exporter`, `traces` |
+| [Account, key, secret, team and template commands](/sandbox/cli/account) | `explore`, `signup`, `auth`, `login`, `secret`, `keys`, `team`, `template`, `environments`, `update` |
+
+{/* /generated:cli-pages */}
 
 `tangle <command> --help` prints the same flags.
 

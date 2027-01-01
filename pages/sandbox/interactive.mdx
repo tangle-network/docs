@@ -10,10 +10,44 @@ watch-only link to follow the review without a Tangle account.
 
 ## Start an interactive session
 
-1. [Create a Sandbox key](https://id.tangle.tools/app/keys/new?for=sandbox) with a spending limit and [add credit](https://id.tangle.tools/app/billing). [Install the CLI and sign in](/sandbox/cli).
-2. Save [the reviewer profile](/sandbox/cloud-agents-profiles#a-profile-in-one-file) as `agents/reviewer.json`. Run `tangle agent profile validate agents/reviewer.json` before you start the machine.
-3. Use the CLI tab under [Start an agent from the profile](/sandbox/cloud-agents-profiles#start-an-agent-from-the-profile). Run just the create command for `pr-reviewer`. It checks out the public demo repository. For your Claude plan, [store the token](/sandbox/cloud-agents-claude-code) first and add `--cli-auth CLAUDE_TOKEN` on create. Otherwise Router bills model calls to your Tangle credit.
-4. On the prompt command for `pr-reviewer`, replace `--stream` with `--profile agents/reviewer.json --interactive --share`. The terminal opens Claude Code with the review instructions. Leave out `--share` to work privately.
+You need a [Tangle key with credit](/sandbox/quickstart#get-an-api-key) in `TANGLE_API_KEY` and [the CLI, signed in](/sandbox/cli). The sandbox can spend $1 at most, machine and model calls together.
+
+Copy this block. It saves a [profile](/sandbox/cloud-agents-profiles) that makes Claude Code a reviewer, starts a sandbox with a public demo repository, and opens Claude Code in your terminal:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+cat > live-reviewer.json <<'JSON'
+{
+  "name": "live-reviewer",
+  "prompt": {
+    "appendSystemPrompt": "You review code. You never edit files.",
+    "instructions": ["Report each bug with file:line and a failing test."]
+  }
+}
+JSON
+
+tangle sandbox create --name pr-reviewer --backend claude-code --max-spend-usd 1 \
+  --git-url https://github.com/tangle-network/sandbox-demo
+
+tangle agent prompt pr-reviewer "Review packages/cli/src/flags.js." \
+  --profile live-reviewer.json --interactive --share
+```
+
+Leave out `--share` to work privately.
+
+Claude Code's own screen opens and the review starts without another key press. At the end it reports the bug in that file, something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+packages/cli/src/flags.js:12: a number stays a string, so --port 8080 gives "8080".
+Failing test: assert.equal(parseFlags(["--port", "8080"]).port, 8080);
+```
+
+Type a follow-up question, or press **Ctrl-]** to leave Claude Code running and go back to your shell.
+
+Router bills the model calls to your Tangle credit. For your Claude plan, [store the token](/sandbox/cloud-agents-claude-code) first and add `--cli-auth CLAUDE_TOKEN` on create.
 
 Sharing requires [CLI 0.23.555](https://www.npmjs.com/package/@tangle-network/sandbox-cli/v/0.23.555) or newer.
 If the CLI rejects `--share`, [update it](/sandbox/cli#install). Use
@@ -22,8 +56,13 @@ agent for one run.
 
 ## Share a live review
 
-Anyone with the link can see the prompt and terminal output. Choose a
-repository you can show and keep credentials out of the terminal.
+Anyone with the link can watch everything the agent's terminal shows, until the
+link expires or you revoke it. Share it only with people who may see all of it,
+and don't share a terminal that prints keys.
+
+A link works for one day unless you set another time, up to seven days: pass
+`--expires <seconds>` to [`tangle sandbox share create`](/sandbox/cli/sandboxes#tangle-sandbox-share-create),
+`expiresInSeconds` to `box.share()` in TypeScript or `expires_in_seconds` in Python.
 
 1. Press **Ctrl-]** to detach. The agent keeps running and the CLI prints the links.
 2. Keep **Watch & drive** for yourself. Open it in the [dashboard](https://sandbox.tangle.tools/dashboard) and choose **Connect to agent** to type.
@@ -59,8 +98,29 @@ and [Python SDK 0.1.14](https://pypi.org/project/tangle-sandbox/0.1.14/) include
 Start with a running [sandbox and reviewer profile](/sandbox/cloud-agents-profiles).
 Set the profile's `harness` to `claude-code` before you start the interactive session.
 
-- In **TypeScript**, use `box.session(id).interactive()`. Pass the profile, its digest, the run reference and `initialPrompt` to `start`. For a running result named `info`, call `await box.share({ ref: info.ref, agent: "Claude Code", prompt })`. Save `link.url` and call `await link.revoke()` when the review ends.
-- In **Python**, use `session = box.session()` and `handle = session.interactive()`. Call `info = handle.start(profile=profile, initial_prompt=prompt)`. For a running session, use `link = box.share(session.id, info.ref["incarnationId"], agent="Claude Code", prompt=prompt)`. Save `link.url` and revoke it with `box.revoke_share(link.id)`.
+In **TypeScript**, `startInteractive` starts the agent's own terminal app and shows it live:
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts
+const { session, started, stream } = await box.startInteractive(profile, {
+  prompt: "Review the last commit for bugs.",
+  cols: 120,
+  rows: 32,
+  handlers: { onData: (bytes) => process.stdout.write(bytes) },
+});
+stream.write("Look at the tests too.\r"); // types into the terminal
+
+// Anyone with this link sees everything the terminal shows, for one hour.
+const link = await box.share({ ref: started.ref, agent: "Claude Code", expiresInSeconds: 3600 });
+console.log(link.url); // await link.revoke() ends it sooner
+
+await stream.close(); // you stop watching, the agent goes on
+```
+
+`session.attach()` returns to the terminal, and `session.stopLifecycle()` ends the agent.
+
+In **Python**, use `session = box.session()` and `handle = session.interactive()`. Call `info = handle.start(profile=profile, initial_prompt=prompt)`. For a running session, use `link = box.share(session.id, info.ref["incarnationId"], agent="Claude Code", prompt=prompt)`. Save `link.url` and revoke it with `box.revoke_share(link.id)`.
 
 Use the exact reference from `start`. Restarting an agent can reuse the
 session ID with a new process. Both SDKs offer `attach` to type, `observe`
@@ -89,7 +149,7 @@ it waits for:
 | `awaiting_question` | Re-run with `--interactive` and answer in the agent's UI, or answer from TypeScript with `box.session(id).answer(questionId, answers)`. |
 | `awaiting_plan_decision` | Approve or reject the plan: `box.session(id).approvePlan()` or `box.session(id).rejectPlan(feedback)`. |
 | `awaiting_interaction` | Open an interactive session, or answer the interaction from the SDK. |
-| `blocked_on_approval` | Approve the Hub request with `tangle hub approvals approve <approval-id>`. See [Connections](/sandbox/connections). |
+| `blocked_on_approval` | Approve it on the page whose link `tangle hub approvals approve <approval-id>` prints. To let the next run go through, [allow the action beforehand](/sandbox/connections#decide-what-an-agent-may-write). |
 
 [Sessions](/sandbox/sessions) covers answering from code.
 

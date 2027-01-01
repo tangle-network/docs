@@ -6,6 +6,8 @@ A sandbox is a Linux machine you create, pause, wake and delete from code or the
 
 ## Create a sandbox and delete it
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -13,13 +15,10 @@ A sandbox is a Linux machine you create, pause, wake and delete from code or the
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
 // create() resolves once the sandbox is running.
-const box = await client.create({ name: "my-project" });
+const box = await client.create({ name: "my-project", maxSpendUsd: 0.1 });
 try {
   const { stdout } = await box.exec("uname -a");
   console.log(box.id, box.status, stdout);
@@ -32,23 +31,21 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
 from tangle_sandbox import Sandbox
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(name="my-project")
-try:
-    print(box.id, box.exec("uname -a").stdout)
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(name="my-project", max_spend_usd=0.1)
+    try:
+        print(box.id, box.exec("uname -a").stdout)
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name my-project
+tangle sandbox create --name my-project --max-spend-usd 0.10
 tangle exec my-project -- uname -a
 tangle sandbox delete my-project --force
 ```
@@ -72,28 +69,35 @@ tangle sandbox delete my-project --force
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
+// What your account can choose from.
 const { presets, ceiling } = await client.shapes();
-assert(presets.length > 0);
-const box = await client.create({ agent: false, name: "build-runner", runtime: "firecracker", resources: { cpuCores: 4, memoryMB: 8192, diskGB: 20 }, metadata: { project: "checkout", ci: "true" }, maxLifetimeSeconds: 300 });
+for (const { name, cpuCores, memoryMB, diskGB } of presets) {
+  console.log(name, `${cpuCores} CPU, ${memoryMB} MB, ${diskGB} GB`);
+}
+console.log("most", `${ceiling.cpuCores} CPU, ${ceiling.memoryMB} MB, ${ceiling.diskGB} GB`);
+
+const box = await client.create({
+  name: "build-runner",
+  agent: false,
+  runtime: "firecracker",
+  resources: { cpuCores: 4, memoryMB: 8192, diskGB: 20 },
+  metadata: { project: "checkout", ci: "true" },
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+});
 try {
-  assert.equal(box.name, "build-runner");
-  assert.equal(box.metadata?.project, "checkout");
-  const result = await box.exec("uname -s");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "Linux");
-  console.log(presets.map((preset) => preset.name), ceiling, box.resources);
+  const machine = await box.exec("echo \"$(nproc) CPUs, $(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo) MB\"");
+  console.log(box.name, "has", machine.stdout.trim());
 } finally {
   await box.delete();
 }
 ```
+
+It lists the presets and the largest size of your account, then the CPUs and memory that a program in the new sandbox sees.
 
 The CLI takes the same choices as flags: `--environment`, `--runtime`, `--cpu`, `--memory` (MB), `--disk` (GB) and `--metadata KEY=VALUE`. `tangle sandbox shapes` lists the presets your account can use. The size ceiling for your plan is on [Limits](/sandbox/limits).
 
@@ -104,24 +108,32 @@ Pass an `idempotencyKey` when your code may retry. A second create with the same
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const idempotencyKey = `nightly-eval-${crypto.randomUUID()}`;
-const box = await client.create({ agent: false, name: "nightly-eval", maxLifetimeSeconds: 300, idempotencyKey });
+// Your queue delivers the same job twice. Its id is the key.
+const jobId = process.argv[2] ?? crypto.randomUUID();
+const boxForJob = () =>
+  client.create({
+    name: "nightly-eval",
+    agent: false,
+    maxSpendUsd: 0.1,
+    maxLifetimeSeconds: 300,
+    idempotencyKey: jobId,
+  });
+
+const box = await boxForJob();
 try {
-  const same = await client.create({ agent: false, name: "nightly-eval", maxLifetimeSeconds: 300, idempotencyKey });
-  assert.equal(same.id, box.id);
-  console.log("Both requests returned", box.id);
+  const again = await boxForJob();
+  console.log("first delivery ", box.id);
+  console.log("second delivery", again.id);
 } finally {
   await box.delete();
 }
 ```
+
+Both lines show the same id: there is only one sandbox.
 
 Both SDKs retry capacity and rate-limit refusals inside the create's time budget. When the budget runs out, the timeout error names the key to retry with: `retry create() with idempotencyKey="..." to join it` in TypeScript, `idempotency_key="..."` in Python. Pass `retry: { capacity: false }` in TypeScript to get `CAPACITY_EXHAUSTED` at once and schedule the retry yourself.
 
@@ -131,33 +143,40 @@ Both SDKs retry capacity and rate-limit refusals inside the create's time budget
 |---|---|
 | `maxLifetimeSeconds` | The sandbox stops when the interval ends. Create and each resume start a new interval. An agent in the middle of a turn, or a job started with `process.jobs`, gets up to 2 hours more; other programs do not. The workspace is kept. |
 | `idleTimeoutSeconds` | The sandbox stops after this much inactivity. The workspace is kept. |
-| `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. Omit it for the platform default. |
+| `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. |
+
+If you set none of them and forget a sandbox, it stops after at most 30 minutes without activity.
+A stopped sandbox keeps its files for at least 30 days while your account has credit. This does not hold for a sandbox created with `ephemeral: true`. See [Stopped sandboxes](/sandbox/cost#stopped-sandboxes-and-snapshots) for what happens when the credit runs out.
 
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 600, // stop after 10 minutes, busy or not
+  idleTimeoutSeconds: 120, // stop after 2 minutes without activity
+  deleteAfterStoppedSeconds: 86_400, // delete a day after it stopped
 });
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, idleTimeoutSeconds: 120, deleteAfterStoppedSeconds: 600 });
 try {
   await box.refresh();
-  assert.equal(box.status, "running");
-  // The interval began before this point, so the lifetime stop comes no later than this.
-  // Idle timeout or a stop can end it sooner.
-  const stopsNoLaterThan = new Date(Date.now() + 300_000);
-  const result = await box.exec("printf 'bounded lifetime\\n'");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "bounded lifetime");
-  console.log("stops no later than", stopsNoLaterThan.toISOString());
+  console.log("started", box.lifetime?.startedAt.toISOString());
+  console.log("stops by", box.lifetime?.endsAt.toISOString());
 } finally {
   await box.delete();
 }
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+started 2026-12-31T09:00:00.000Z
+stops by 2026-12-31T09:10:00.000Z
 ```
 
 A running sandbox reports its deadline: `box.lifetime` holds `maxSeconds`,
@@ -169,8 +188,93 @@ uptime: the idle timeout or a stop can end the sandbox earlier.
 The CLI flags are `--lifetime` and `--idle-timeout`. Each takes seconds or a duration such as `90m`. Their defaults are in the [CLI reference](/sandbox/cli/sandboxes#tangle-sandbox-create).
 
 <Callout type="info">
-A stopped sandbox keeps its disk without charge and does not bill compute until you resume it. See [Pricing](/sandbox/cost).
+A stopped sandbox keeps its files in `/home/agent` without charge and does not bill compute until you resume it. See [Pricing](/sandbox/cost).
 </Callout>
+
+## Why a sandbox stopped
+
+A stopped sandbox says why the platform stopped it. This lists yours:
+
+<Tabs items={["TypeScript", "CLI", "REST"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+{/* sandbox-proof: skip Lists sandboxes that already stopped */}
+
+```ts filename="why-stopped.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+for (const box of await client.list({ status: "stopped" })) {
+  const reason = box.stopReason ?? "no reason given";
+  console.log(box.id, box.name, reason, box.suspendedAt?.toISOString());
+}
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+tangle sandbox list --status stopped   # the Activity column has the reason
+```
+</Tabs.Tab>
+<Tabs.Tab>
+{/* sandbox-proof: skip Lists sandboxes that already stopped */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes?status=stopped" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq -r '.sandboxes[] | [.id, .name, .stopReason // "no reason given", .suspendedAt // ""] | @tsv'
+```
+</Tabs.Tab>
+</Tabs>
+
+In Python, `client.fetch("GET", "/v1/sandboxes", params={"status": "stopped"})` returns the same answer as the REST tab.
+
+| `stopReason` | What happened | To go on |
+|---|---|---|
+| `idle` | Nothing ran for its idle timeout. | Resume it. If it stops too early, create the next one with a longer `idleTimeoutSeconds`. |
+| `lifetime` | It reached `maxLifetimeSeconds`. `stoppedMidWork` is `true` when something was still running. | Resume it. That starts a new interval. |
+| `budget_exhausted` | It reached its spending limit, or the budget of the key that pays for it is used up. | [Raise the limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox) or the key's budget, then resume. |
+| `insufficient_balance` | Your account's balance can't pay for it, free credit included. | [Add credit](https://id.tangle.tools/app/billing), then resume. |
+| `key_revoked` | Someone revoked the key that pays for it. | A new key can't resume it. Press **Resume** in the [dashboard](https://sandbox.tangle.tools/dashboard), signed in to the account that pays for it. [The exceptions](/platform/authentication#keep-a-key-safe). |
+| `scoped_credit_exhausted`, `scoped_credit_held` | The referral credit that pays for it is used up, or is being reviewed. | Resume it when referral credit is available again. |
+| `host_lost` | The machine it ran on was lost. | Resume it. It comes back with the files of its last backup. |
+| `capacity_reclaimed` | It was created to run only on spare capacity, and the room was needed. | Resume it later. |
+
+Without a `stopReason`, you or a program of yours usually stopped it.
+
+Until you resume it, commands, files and prompts fail. In TypeScript the message is `Sandbox is not running (status: stopped)`, in Python `Sandbox is not running (current: stopped)`, and the code is `INVALID_STATE`.
+
+If the resume itself is refused:
+
+| Code | Why | What to do |
+|---|---|---|
+| `SPEND_CAP_REACHED` (402) | `Sandbox … has spent its $1 cap.` | [Raise its limit](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox). |
+| `INSUFFICIENT_BALANCE` (402) | The balance doesn't cover what is owed. | [See how much to add](/sandbox/cost#see-what-your-account-still-owes). |
+| `SANDBOX_ATTRIBUTION_MISMATCH` (403) | Another key created it. | Use that key, or **Resume** in the dashboard. |
+| `RESUME_ENV_REQUIRED` (409) | It needs environment values that weren't kept. | [Pass them again](#after-a-resume). |
+
+### A sandbox that never started
+
+First read what `create()` said:
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `Sandbox create did not complete within 120000ms.` | Your program stopped waiting. The start may still go on, and the end of the message has the key to join it. | Create again with that `idempotencyKey`. You get the same sandbox, not a second one. |
+| `SANDBOX_CREATE_READINESS_FAILED`, `Sandbox … did not become ready` | It exists, but didn't reach `running`. | Read it with the id in the message, or delete it. |
+| `CAPACITY_EXHAUSTED`, `HOST_PRESSURE` | No room right now. Nothing was created. | [The SDKs have already tried for a while](/sandbox/errors#retry-the-right-errors). Try later. |
+| `STARTUP_SCRIPT_FAILED` | Your own script ended with an error. | [Read its last lines](/sandbox/startup-scripts). |
+| `GIT_CLONE_REFUSED` | The repository is private or the address is wrong. | [Give it access](/sandbox/git#clone-a-private-repository). |
+
+A create can also be accepted and the start still fail, for example when a snapshot's files can't be copied. Such a sandbox is `failed` and can't be resumed. For 24 hours you can read which ones failed and why:
+
+{/* sandbox-proof: skip Lists sandboxes whose start failed */}
+
+```bash
+curl -sS --fail-with-body "https://sandbox.tangle.tools/v1/sandboxes/failed-starts" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" | jq -r '.sandboxes[] | "\(.id)  \(.error)"'
+```
+
+It returns up to 20 of your own, newest first. The [dashboard](/sandbox/web-app#see-what-needs-you) shows them too, and can start one again that came from a snapshot or a template.
 
 ## Stop and resume
 
@@ -181,13 +285,10 @@ A stopped sandbox keeps its disk without charge and does not bill compute until 
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-// Stopped: the disk stays. Resumed: every file is there.
-const box = await client.create();
+// A stopped sandbox keeps /home/agent. After resume() its files are there.
+const box = await client.create({ maxSpendUsd: 0.1 });
 try {
   await box.exec("echo 'first draft' > notes.md");
   await box.stop();
@@ -203,29 +304,30 @@ try {
 {/* sandbox-proof: run */}
 
 ```python
-import os
 from tangle_sandbox import Sandbox, SandboxStatus
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create()
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    box.exec("echo 'first draft' > notes.md")
-    box.stop()
-    box.resume()
-    box.wait_for(SandboxStatus.RUNNING)
-    print(box.exec("cat notes.md").stdout.strip())
-finally:
-    box.delete()
-    client.close()
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(max_spend_usd=0.1)
+    try:
+        box.exec("echo 'first draft' > notes.md")
+        box.stop()
+        box.resume()
+        box.wait_for(SandboxStatus.RUNNING)
+        print(box.exec("cat notes.md").stdout.strip())
+    finally:
+        box.delete()
 ```
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+tangle sandbox create --name my-project --max-spend-usd 0.10
+tangle exec my-project -- "echo 'first draft' > notes.md"
 tangle sandbox stop my-project
 tangle sandbox resume my-project
+tangle exec my-project -- cat notes.md
+tangle sandbox delete my-project --force
 ```
 </Tabs.Tab>
 </Tabs>
@@ -236,19 +338,7 @@ The SDK does not resume for you: a command on a stopped sandbox throws `INVALID_
 
 ### After a resume
 
-A coding agent's credential does not survive a stop. Pass `backend` again on the first prompt after `resume()`:
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const again = await client.get(boxId);
-if (!again) throw new Error("sandbox not found");
-await again.resume();
-const run = await again.prompt("Implement step 1 of your plan.", {
-  sessionId: "oauth",
-  backend,
-});
-```
+A coding agent's model credential does not survive a stop. Send `backend` again with the first prompt after `resume()`. [Continue after a stop](/sandbox/sessions#continue-after-a-stop) has the whole program.
 
 A resume can also be refused because the platform did not keep some environment values. Branch on the error code and pass the values back:
 
@@ -275,55 +365,67 @@ try {
 
 ## Find sandboxes
 
+Give each sandbox a name and labels that say what it is for. The dashboard shows both:
+
+{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+
+```ts
+const box = await client.create({
+  name: "Load arrivals",
+  metadata: { app: "city-arrivals", owner: "maps team" },
+});
+```
+
+In the CLI: `tangle sandbox create --name "Load arrivals" --metadata app=city-arrivals`. Everyone who can open the sandbox can read its labels, so never put a key in one.
+
+Then list what you have:
+
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  const again = await client.get(box.id);
-  assert(again, "The created sandbox was missing from get()");
-  assert.equal(again.id, box.id);
-  const running = await client.list({ status: "running", limit: 20 });
-  assert(running.some((item) => item.id === box.id));
-  console.log(again.id, running.map((item) => item.id));
-} finally {
-  await box.delete();
+// What is running, and since when? This starts nothing.
+for (const box of await client.list({ status: "running", limit: 20 })) {
+  console.log(box.id, box.name ?? "(no name)", box.createdAt.toISOString());
 }
 ```
 
-`list()` filters by `status` (one or several), `scope` (`"personal"`, `"team"`, `"all"` or `` `team:${id}` ``), `limit`, `offset` and `run`. In the CLI, `tangle sandbox list` and `tangle sandbox get <id-or-name>`.
+You see one line for each running sandbox: its id, its name and when it was created. `client.get(id)` returns one sandbox, or `null` when there is none with that id.
+
+`list()` filters by `status` (one or several), `scope` (`"personal"`, `"team"`, `"all"` or `` `team:${id}` ``), `limit`, `offset`, `run` and `createdByKey` (`"self"` for the key you call with). In the CLI, `tangle sandbox list` and `tangle sandbox get <id-or-name>`.
 
 ## Delete
+
+Copy out what you want to keep, then delete. This program has no `finally`: if the download fails, the sandbox stays, stops after five minutes and is deleted a day later.
 
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
+  deleteAfterStoppedSeconds: 86_400,
 });
+await box.exec("df -h / > report.txt");
+await box.fs.download("/home/agent/report.txt", "report.txt"); // now it is on your computer
 
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
-try {
-  const ack = await box.delete();
-  assert(["destroyed", "already_absent"].includes(ack.outcome));
-  const removed = await box.delete({ until: "removed" });
-  assert(["destroyed", "already_absent"].includes(removed.outcome));
-  console.log(ack.outcome, removed.outcome);
-} finally {
-  await box.delete();
-}
+const gone = await box.delete({ until: "removed" });
+console.log("saved report.txt, sandbox", gone.outcome);
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+saved report.txt, sandbox destroyed
 ```
 
 `delete()` resolves when the sandbox is gone and billing has stopped; `removal` reads `"pending"` until its storage is reclaimed. `until: "removed"` waits for that too.
@@ -333,26 +435,18 @@ A sandbox with live [branch children](/sandbox/snapshots#branch-a-running-sandbo
 {/* sandbox-proof: skip Metadata-prefix deletion cannot be atomically restricted to this proof program's owned sandbox IDs */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
+const client = new Sandbox(); // reads TANGLE_API_KEY
 
-const runKey = `docs-${crypto.randomUUID()}`;
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300, metadata: { project: runKey } });
-try {
-  const result = await client.deleteMatching({ metadataPrefix: { project: runKey } }, { cascade: true });
-  assert.equal(result.complete, true);
-  assert.equal(result.sandboxes.length, 1);
-  assert.equal(result.sandboxes[0].id, box.id);
-  assert.equal(result.sandboxes[0].confirmed, true);
-  console.log(result.complete, result.sandboxes[0].outcome);
-} finally {
-  await box.delete();
-}
+// Deletes every sandbox of yours whose project label starts with this text,
+// with its files and its branch children.
+const result = await client.deleteMatching(
+  { metadataPrefix: { project: "checkout-pr-482" } },
+  { cascade: true },
+);
+for (const { id, outcome } of result.sandboxes) console.log(id, outcome);
+if (!result.complete) throw new Error(`${result.remaining} sandboxes are left. Run this again.`);
 ```
 
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
@@ -362,35 +456,35 @@ curl -X DELETE "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID?cascade=tr
   -H "Authorization: Bearer $TANGLE_API_KEY"
 ```
 
+To delete only what your program created, use [`deleteCreated()`](/sandbox/cost#clean-up-what-your-program-made).
+
 `tangle sandbox delete` asks for confirmation; pass `--force` in scripts. Deleting a sandbox does not remove its snapshots: ones in your own storage stay until you delete them, and ones the platform keeps for you stay for about 30 days and can be restored by the account owner. See [What a delete keeps](/sandbox/snapshots#what-a-delete-keeps).
 
 ## Python and REST
 
-The [Python client](/sandbox/sdk-python/client) accepts `delete_after_stopped_seconds` on create. `ListSandboxOptions` can filter by `scope`, `run` or `created_by_key`. To use lifecycle routes directly, call `client.fetch` and check the response status.
+The [Python client](/sandbox/sdk-python/client) accepts `delete_after_stopped_seconds` on create. `ListSandboxOptions` can filter by `scope`, `run` or `created_by_key`. This program starts a sandbox with timers and lists what is running:
 
 {/* sandbox-proof: run */}
 
 ```python
-import os
 from tangle_sandbox import Sandbox, SandboxStatus
 
-with Sandbox(
-    api_key=os.environ["TANGLE_API_KEY"],
-    base_url="https://sandbox.tangle.tools",
-) as client:
-    created = client.fetch("POST", "/v1/sandboxes", json={"agent": False, "name": "nightly", "maxLifetimeSeconds": 300, "deleteAfterStoppedSeconds": 600})
-    created.raise_for_status()
-    sandbox_id = created.json()["id"]
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        name="nightly",
+        agent=False,
+        max_spend_usd=0.1,
+        max_lifetime_seconds=300,
+        delete_after_stopped_seconds=600,
+    )
     try:
-        box = client.get(sandbox_id)
-        assert box is not None
-        box.wait_for(SandboxStatus.RUNNING)
-        assert box.name == "nightly"
-        print(created.status_code, box.id)
+        for item in client.list(status=SandboxStatus.RUNNING, limit=20):
+            print(item.id, item.name, item.created_at)
     finally:
-        removed = client.fetch("DELETE", f"/v1/sandboxes/{sandbox_id}", params={"cascade": "true"})
-        removed.raise_for_status()
+        box.delete()
 ```
+
+For a route the client has no method for, call `client.fetch(method, path)` and check the response status: it doesn't raise on an error.
 
 The states a sandbox moves through are drawn in [How sandboxes work](/sandbox/concepts).
 

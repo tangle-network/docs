@@ -37,7 +37,7 @@ Save the program for your language next to it and run it.
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```ts filename="run-submission.mts"
 import { readFile } from "node:fs/promises";
@@ -65,7 +65,7 @@ try {
 Run it with `npx tsx run-submission.mts`.
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: owed New example, checked against the published packages and not yet run */}
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
 
 ```python filename="run_submission.py"
 from pathlib import Path
@@ -92,15 +92,15 @@ Run it with `python3 run_submission.py`. The sandbox is deleted when the `with` 
 {/* sandbox-proof: skip CLI mutation requires an installed authenticated tangle client */}
 
 ```bash
-tangle sandbox create --name submission --runtime firecracker \
-  --block-egress --max-spend-usd 0.10 --lifetime 300
-tangle fs upload submission submission.py /home/agent/submission.py
-tangle exec submission --timeout 10000 -- python3 /home/agent/submission.py
+box=$(tangle sandbox create --personal --runtime firecracker \
+  --block-egress --max-spend-usd 0.10 --lifetime 300 --json | jq -er .id)
+tangle fs upload "$box" submission.py /home/agent/submission.py
+tangle exec "$box" --timeout 10000 -- python3 /home/agent/submission.py
 echo "exit code $?"
-tangle sandbox delete submission --force
+tangle sandbox delete "$box" --force
 ```
 
-The CLI can't create an [isolated sandbox](/sandbox/security#isolated-sandboxes). This one still has a coding agent installed, and your own startup scripts run in it first. If those scripts write anything private to disk, use an SDK. `--block-egress` works on personal sandboxes only.
+The CLI can't create an [isolated sandbox](/sandbox/security#isolated-sandboxes). This one still has a coding agent installed, and your own startup scripts run in it first. If those scripts write anything private to disk, use an SDK. `--block-egress` works on personal sandboxes only, so the command says `--personal`: without it, a sandbox goes to your active [team](/sandbox/teams). The later commands use the sandbox's id, because a name is looked up in the active team. The id is read with [`jq`](https://jqlang.org).
 </Tabs.Tab>
 </Tabs>
 
@@ -200,14 +200,14 @@ with Sandbox() as client, client.create_isolated(
 {/* sandbox-proof: skip CLI mutation requires an installed authenticated tangle client */}
 
 ```bash
-tangle sandbox create --name submission --runtime firecracker \
-  --allow-domain pypi.org files.pythonhosted.org --max-spend-usd 0.10 --lifetime 300
-tangle fs upload submission requirements.txt /home/agent/requirements.txt
-tangle exec submission --timeout 120000 -- pip install -r /home/agent/requirements.txt
-tangle sandbox egress submission --block
-tangle fs upload submission submission.py /home/agent/submission.py
-tangle exec submission --timeout 10000 -- python3 /home/agent/submission.py
-tangle sandbox delete submission --force
+box=$(tangle sandbox create --personal --runtime firecracker \
+  --allow-domain pypi.org files.pythonhosted.org --max-spend-usd 0.10 --lifetime 300 --json | jq -er .id)
+tangle fs upload "$box" requirements.txt /home/agent/requirements.txt
+tangle exec "$box" --timeout 120000 -- pip install -r /home/agent/requirements.txt
+tangle sandbox egress "$box" --block
+tangle fs upload "$box" submission.py /home/agent/submission.py
+tangle exec "$box" --timeout 10000 -- python3 /home/agent/submission.py
+tangle sandbox delete "$box" --force
 ```
 </Tabs.Tab>
 </Tabs>

@@ -1,0 +1,143 @@
+---
+title: Race two coding agents on one task
+description: Give Claude Code and Codex the same failing tests, run your own tests on both results, and keep the better patch.
+---
+
+import { Tabs } from "nextra/components";
+
+# Race two coding agents on one task
+
+Not sure which coding agent to use? Give both the same task and let your tests decide. This program starts Claude Code and Codex on the same failing project, each in its own sandbox. You get a table of who passed, how long it took and what it cost, and one patch per agent.
+
+Each sandbox stops at $1, so the race costs $2 at most. Each is deleted once its patch is on your computer.
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
+
+```bash
+npm install @tangle-network/sandbox tsx
+```
+
+{/* sandbox-proof: owed model The agent must repair the repository; the synthetic echo model cannot */}
+
+```ts filename="race.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+
+async function attempt(agent: "claude-code" | "codex") {
+  const box = await client.create({
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    backend: { type: agent },
+    maxSpendUsd: 1,
+    idleTimeoutSeconds: 600,
+    deleteAfterStoppedSeconds: 86_400, // one day, if this program can't save the patch
+  });
+  console.log(`${agent} works in sandbox ${box.id}`);
+  try {
+    const start = (await box.exec("git rev-parse HEAD")).stdout.trim();
+    const run = await box.prompt("npm test fails. Find the cause and fix it. Do not change the tests.");
+    const tests = await box.exec("npm test");
+
+    // Everything the agent changed, with new files.
+    const patch = await box.exec(`git add --intent-to-add --all && git diff --binary ${start}`);
+    if (patch.exitCode !== 0) throw new Error(patch.stderr);
+    await writeFile(`${agent}.patch`, patch.stdout);
+
+    const { spentUsd } = await box.getSpendCap();
+    await box.delete();
+    return {
+      agent,
+      tests: tests.exitCode === 0 ? "pass" : "fail",
+      seconds: Math.round(run.durationMs / 1000),
+      usd: spentUsd,
+    };
+  } catch (error) {
+    // Keep the sandbox: the agent's work may still be in it.
+    console.error(`${agent} did not finish. Sandbox ${box.id} is kept.`, error);
+    return { agent, tests: "not finished" };
+  }
+}
+
+console.table(await Promise.all([attempt("claude-code"), attempt("codex")]));
+```
+
+Run it with `npx tsx race.mts`.
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: skip Installs packages on the reader's machine */}
+
+```bash
+pip install tangle-sandbox
+```
+
+{/* sandbox-proof: owed model The agent must repair the repository; the synthetic echo model cannot */}
+
+```python filename="race.py"
+import asyncio
+from pathlib import Path
+
+from tangle_sandbox import AsyncSandbox, BackendConfig, GitConfig
+
+
+async def attempt(client, agent):
+    box = await client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type=agent),
+        max_spend_usd=1,
+        idle_timeout_seconds=600,
+        delete_after_stopped_seconds=86_400,  # one day, if this program can't save the patch
+    )
+    print(f"{agent} works in sandbox {box.id}")
+    try:
+        start = (await box.exec("git rev-parse HEAD")).stdout.strip()
+        run = await box.prompt("npm test fails. Find the cause and fix it. Do not change the tests.")
+        tests = await box.exec("npm test")
+
+        # Everything the agent changed, with new files.
+        patch = await box.exec(f"git add --intent-to-add --all && git diff --binary {start}")
+        if patch.exit_code != 0:
+            raise RuntimeError(patch.stderr)
+        Path(f"{agent}.patch").write_text(patch.stdout)
+
+        spent = (await box.get_spend_cap()).spent_usd
+        await box.delete()
+        result = "pass" if tests.exit_code == 0 else "fail"
+        print(agent, result, f"{run.duration_ms / 1000:.0f} s", f"${spent}")
+    except Exception as error:
+        # Keep the sandbox: the agent's work may still be in it.
+        print(f"{agent} did not finish. Sandbox {box.id} is kept.", error)
+
+
+async def main():
+    async with AsyncSandbox() as client:  # reads TANGLE_API_KEY
+        await asyncio.gather(attempt(client, "claude-code"), attempt(client, "codex"))
+
+
+asyncio.run(main())
+```
+
+Run it with `python3 race.py`.
+
+</Tabs.Tab>
+</Tabs>
+
+You see one line per agent with its test result, the seconds its turn took, and what its sandbox had spent by then on machine time and model calls together. `claude-code.patch` and `codex.patch` are next to the program. Apply the one you like with `git apply`.
+
+**Read the patch before you trust the pass.** An agent can also turn a test green by weakening it.
+
+If an agent doesn't finish, the program prints its sandbox's ID and keeps that sandbox for one day. [Save the change yourself](/sandbox/pull-requests#if-it-reaches-1-before-the-change-is-saved), then delete it.
+
+One race is one try. An agent that wins once can lose the next time, so repeat the race with several tasks before you choose. [Evaluate agents](/sandbox/evaluation) has a program that runs a list of tasks on each agent.
+
+## Change it
+
+- **Your repository:** change `git.url`. For a private one, see [Clone a private repository](/sandbox/git#clone-a-private-repository).
+- **More agents, or two models:** add calls to `attempt`. `client.listBackends()` lists the agents you can run, and `backend.model` takes a [Router model](/gateway/models).
+- **One limit for the whole race:** use a [fleet](/sandbox/agents-fleet) with `budgetUsd`.
+- **Same agent, several ideas:** [branch one sandbox](/sandbox/snapshots#branch-a-running-sandbox) and give each copy a different instruction.

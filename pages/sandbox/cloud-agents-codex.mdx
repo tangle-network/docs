@@ -12,6 +12,8 @@ that plan, or use your own OpenAI API key. Tangle bills only the sandbox's
 compute. For Claude Code on a Claude plan, see
 [Claude Code on your Claude plan](/sandbox/cloud-agents-claude-code).
 
+Use this page when a program or script starts the sandboxes: you store the sign-in once and name it on each create. To work in the terminal yourself, [sign in inside the sandbox](/sandbox/own-plan) instead.
+
 ## With your ChatGPT plan
 
 ### 1. Sign in locally
@@ -59,6 +61,8 @@ tangle secret create CODEX_AUTH --value-stdin < ~/.codex/auth.json
 ```
 </Tabs.Tab>
 </Tabs>
+
+<span id="3-start-the-agent" />
 
 ### 3. Start Codex
 
@@ -128,7 +132,7 @@ finally:
 ```bash
 tangle sandbox create --name codex-on-my-plan --backend codex --cli-auth CODEX_AUTH \
   --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt <sandbox-id> "Add input validation to the signup handler." \
+tangle agent prompt "$SANDBOX_ID" "Add input validation to the signup handler." \
   --session main --stream
 ```
 </Tabs.Tab>
@@ -149,7 +153,8 @@ with `apiKey`, `apiKeyEnv`, `baseUrl` or `authFiles`.
 ## With an OpenAI API key
 
 Store the key as a secret and name it with `apiKeyEnv`. The key stays out of
-the create request, and the platform mints no Router key for the sandbox.
+the create request, but treat it as [readable in the sandbox](/sandbox/secrets#what-the-agent-can-and-cannot-see).
+The platform mints no Router key for the sandbox.
 
 {/* sandbox-proof: skip Requires separately provisioned OPENAI_API_KEY */}
 
@@ -168,9 +173,15 @@ const box = await client.create({
 });
 ```
 
+Set `baseUrl` to OpenAI's API. The key then works at that address only.
+
+With your own key, send your prompts with `box.prompt()` or `box.streamPrompt()`.
+
 `apiKeyEnv` must name a secret listed in `secrets`. Otherwise the request is
 refused with `backend.model.apiKeyEnv names OPENAI_KEY, which is not a selected
 secret or proxy alias`.
+
+<span id="rotate-or-revoke" />
 
 ## Rotate the login
 

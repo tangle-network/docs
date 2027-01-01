@@ -2,7 +2,7 @@ import { Tabs, Callout } from "nextra/components";
 
 # Start from templates and custom images
 
-Start sandboxes with your tools already installed: pick an environment, start from a public, team or personal template, publish your own, or bring a container image.
+Start sandboxes with your tools already installed: pick an environment, save your own template, share one with your team, or bring a container image.
 
 ![The Templates page at sandbox.tangle.tools, Public tab, with the Universal starter environment and its Create sandbox button](/images/docs/templates-public.png)
 
@@ -49,77 +49,22 @@ tangle environments list
 </Tabs.Tab>
 </Tabs>
 
-The list holds `universal`, the default, and each of your saved templates as `template:<id>`. `runtimes` says whether an environment can run under `docker`, `firecracker` or both. Pass an id as `environment` at create, or omit it for the default.
+The list holds `universal`, the default, [three that start with something running](#start-with-something-running), and each of your saved templates as `template:<id>`. `runtimes` says whether an environment can run under `docker`, `firecracker` or both. Pass an id as `environment` at create, or omit it for the default.
 
-## Start from a public template
+## Start with something running
 
-<Callout type="warning">
-The public gallery can be empty, and it was on 31 December 2026. The two programs below then stop at `No matching public Python template` before they create a sandbox. Start from a [template you saved](#install-packages-and-save-a-personal-template) or a [container image](#bring-a-container-image) instead.
-</Callout>
+Three environments are the default image with something already in it:
 
-{/* sandbox-proof: skip Requires a published public Python template and a non-isolated template-backed allocation; this proof's catalog query returned no matching entry */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const [template] = await client.publicTemplates.list({ query: "python" });
-assert(template, "No matching public Python template");
-const box = await client.create({ agent: false, publicTemplateId: template.id, maxLifetimeSeconds: 300 });
-try {
-  const result = await box.exec("python3 --version");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert(result.stdout.includes("Python") || result.stderr.includes("Python"));
-  console.log(template.id, result.stdout || result.stderr);
-} finally {
-  await box.delete();
-}
-```
-
-`publicTemplates.list({ query, tag, featuredOnly, limit, offset })` searches the gallery, `featured()` returns the featured set, `get(idOrSlug)` returns one template, and `versions(idOrSlug)` lists its published versions. Explicit create fields win over what the template sets.
-
-### Pin a version
-
-Templates are versioned. Pin the version when you need every sandbox to start the same:
-
-{/* sandbox-proof: skip Requires a published public Python template and a non-isolated template-backed allocation; this proof's catalog query returned no matching entry */}
-
-```ts
-import assert from "node:assert/strict";
-import { Sandbox } from "@tangle-network/sandbox";
-
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const [template] = await client.publicTemplates.list({ query: "python" });
-assert(template, "No matching public Python template");
-const [version] = await client.publicTemplates.versions(template.id);
-assert(version, "The template has no published version");
-const box = await client.create({ agent: false, publicTemplateId: template.id, publicTemplateVersionId: version.id, maxLifetimeSeconds: 300 });
-try {
-  const result = await box.exec("python3 -c 'print(6 * 7)'");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(result.stdout.trim(), "42");
-  console.log(template.id, version.id);
-} finally {
-  await box.delete();
-}
-```
+| `environment` | What you get |
+|---|---|
+| `web-app` | A new React project in `~/workspace`, and its page at a public preview link |
+| `data-app` | A Python page with a chart and a table (Streamlit), at a public preview link |
+| `desktop` | A screen and a browser that you and the agent share |
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle template list
-tangle template get <slug>
-tangle template versions <slug>
-tangle sandbox create --public-template <slug> --public-template-version <version-id>
+tangle sandbox create --environment web-app
 ```
 
 ## Install packages and save a personal template
@@ -168,62 +113,9 @@ try {
 
 A personal template is private to your account. To keep it, retain the template and its source snapshot instead of deleting them in the cleanup above. Create and delete remain separate operations.
 
-## Publish your own template
+## Public templates
 
-Set up a sandbox the way you want it, snapshot it, and publish the snapshot. Publication runs as a job: the SDK waits until the template is published and visible.
-
-{/* sandbox-proof: skip Continues the preceding client initialization example */}
-
-```ts
-const box = await client.create({ name: "duckdb-agent-base" });
-const installed = await box.exec("pip install duckdb polars");
-if (installed.exitCode !== 0) throw new Error(installed.stderr);
-const snap = await box.snapshot({ tags: ["duckdb"] });
-
-const template = await client.publicTemplates.publish(
-  {
-    name: "DuckDB coding agent",
-    snapshotId: snap.snapshotId,
-    sourceSandboxId: box.id,
-    description: "DuckDB and Polars for data coding agents",
-    tags: ["duckdb", "python"],
-  },
-  { onProgress: (job) => console.log(job.id, job.status) },
-);
-console.log(template.id);
-```
-
-`name`, `snapshotId` and `sourceSandboxId` are required. `publishVersion(idOrSlug, { snapshotId, sourceSandboxId, releaseNotes })` adds a version to a template you own. `forkedFromTemplateId` records which template yours was built from; it copies nothing.
-
-A publication that is interrupted, or a wait you stop with `signal`, throws `PublicTemplatePublishError` with the accepted `job`. The job may still be running. Continue it with the same input:
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-import { PublicTemplatePublishError } from "@tangle-network/sandbox";
-
-try {
-  await client.publicTemplates.publish(input);
-} catch (error) {
-  if (error instanceof PublicTemplatePublishError && error.job) {
-    await client.publicTemplates.publish(input, { resumeJobId: error.job.id });
-  } else {
-    throw error;
-  }
-}
-```
-
-{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
-
-```bash
-tangle template publish "DuckDB coding agent" <snapshot-id> <sandbox-id> --tags duckdb --json
-tangle template publish "DuckDB coding agent" <snapshot-id> <sandbox-id> --resume-job <job-id> --json
-tangle template publish-version <id-or-slug> <snapshot-id> <sandbox-id> --release-notes "Adds polars"
-```
-
-The CLI's `--timeout` on `template publish` is in seconds. Progress goes to stderr, and a JSON error keeps the accepted job id. A blocked or failed scan does not publish the template.
-
-Over REST, the publish POST answers `202` with `{ job, artifact }`. Read `GET /v1/public-templates/publish-jobs/{jobId}` until the job finishes; an accepted request is not a published template.
+Save a personal template, or [share one with your team](#share-a-template-with-your-team). The public gallery isn't open yet: publishing answers `PUBLIC_TEMPLATES_NOT_OPEN` (403) and stores nothing. Want your template in it? Email [drew@tangle.tools](mailto:drew@tangle.tools?subject=Public%20template).
 
 ## Share a template with your team
 
@@ -246,12 +138,14 @@ await client.teams.deleteTemplate(teamId, tmpl.id);
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle team templates create checkout-service <snapshot-id> --description "Repo cloned"
+tangle team templates create checkout-service "$SNAPSHOT_ID" --description "Repo cloned"
 tangle team templates list
-tangle team templates delete <template-id>
+tangle team templates delete "$TEMPLATE_ID"
 ```
 
 TypeScript creates a personal template with `client.createTemplate({ name, snapshotId, sourceSandboxId })`. The CLI has no personal-template command. Over REST, create with `POST /v1/templates` (`name`, `snapshotId`, `sourceSandboxId`, optional `description`, `environment` and `config`), list with `GET /v1/templates`, and delete with `DELETE /v1/templates/{id}`. They appear in `environments.list()` as `template:<id>`.
+
+<span id="custom-images" />
 
 ## Bring a container image
 
@@ -260,32 +154,38 @@ TypeScript creates a personal template with `client.createTemplate({ name, snaps
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  environment: "python:3.12-slim",
+  runtime: "docker",
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 300,
 });
-
-const box = await client.create({ agent: false, environment: "python:3.12-slim", runtime: "docker", maxLifetimeSeconds: 300 });
 try {
-  const result = await box.exec("/usr/local/bin/python3 --version");
-  assert.equal(result.exitCode, 0, result.stderr);
-  assert((result.stdout + result.stderr).includes("Python"));
-  console.log(result.stdout || result.stderr);
+  console.log((await box.exec("/usr/local/bin/python3 --version")).stdout.trim());
 } finally {
   await box.delete();
 }
 ```
 
+It prints the version in the image, such as `Python 3.12.12`.
+
 Commands find Tangle's `python3`, `pip` and `node` before the ones in your image. To use the Python your image installed, and the packages in it, call it by its full path as above. `runCode` uses Tangle's Python.
+
+Use an image when a program needs system libraries: commands run without root, so you can't add them with `apt`. For example, `environment: "linuxserver/blender:latest"` starts a sandbox with Blender.
+
+**Keep your data under `/home/agent`.** Only that folder is saved. A folder that the image declares with `VOLUME` isn't, so it can be empty after a stop. Postgres keeps its database in such a folder: set `PGDATA=/home/agent/pgdata` before you create the database.
 
 Under `runtime: "firecracker"`, the image must be pinned as `repository@sha256:<digest>` and carried by the Firecracker hosts. `environments.list()` shows which runtimes each catalog image supports.
 
+<span id="build-from-a-dockerfile" />
+
 ### Build an image from a Dockerfile
 
-`Image` builds in its own sandbox, pushes to a registry you own and returns the image pinned by digest. A sandbox pulls the image when it starts; for a private repository, also pass `imagePullCredential: { username, password }` on create. The build is billed at the compute price. [Custom images](https://sandbox.tangle.tools/docs/templates#custom-images) lists the hosts and sizes a build can use.
+`Image` builds in its own sandbox, pushes to a registry you own and returns the image pinned by digest. A sandbox pulls the image when it starts; for a private repository, also pass `imagePullCredential: { username, password }` on create. The build is billed at the compute price.
 
 {/* sandbox-proof: skip Pushes to a registry you own */}
 
@@ -307,7 +207,20 @@ const client = new Sandbox(config);
 const box = await client.create({ environment: image.id, runtime: "docker" });
 ```
 
-`Image.fromDockerfile(text)` takes a Dockerfile you already have. A build without `tag` is refused.
+`registry.auth` is the login for that registry. The build uses it only to push the image; it is deleted after the push.
+
+`Image.fromDockerfile(text)` takes a Dockerfile you already have.
+
+| Rule | Detail |
+|---|---|
+| `tag` | A full address in a registry you own. A build without it is refused. |
+| Key | Your account's key. The key inside a sandbox is refused with `SANDBOX_KEY_RESOURCE_FORBIDDEN`. |
+| Machine | 2 CPUs, 4 GB of memory, 20 GB of disk |
+| Time | 15 minutes at most. Set less with `timeout`, in milliseconds. |
+| Sites it can reach | Docker Hub, GHCR and the registries your Dockerfile names; the package sites of Debian, Ubuntu, Alpine, Fedora, CentOS Stream and NodeSource; PyPI, conda, npm, Go, crates.io, RubyGems, Maven, Gradle, NuGet and Packagist; Hugging Face; GitHub. Add up to 32 more with `allowDomains`. |
+| Secrets | A build can't use any. Don't pass one as a build argument: a step can leave it in the image. |
+
+The build runs on a machine of its own that is deleted when it ends. It can't reach your other sandboxes.
 
 ### Publish an image from a running sandbox
 
@@ -315,12 +228,11 @@ const box = await client.create({ environment: image.id, runtime: "docker" });
 
 ## Python and REST
 
-Python lists environments and starts from templates with `template_id`, `public_template_id` and `public_template_version_id` on create. It has no public template, team template or image publishing methods. Call those routes with `client.fetch`, which returns the raw response and does not raise on an error status:
+Python lists environments and starts from a template with `template_id` on create. It has no methods to create templates or build images. Call those routes with `client.fetch`, which returns the raw response and does not raise on an error status:
 
 {/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
 
 ```python
-templates = client.fetch("GET", "/v1/public-templates", params={"q": "python"}).json()["templates"]
 client.fetch("POST", "/v1/templates", json={"name": "base", "snapshotId": snapshot_id, "sourceSandboxId": box.id})
 ```
 

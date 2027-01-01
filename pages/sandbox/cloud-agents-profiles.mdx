@@ -1,19 +1,25 @@
 ---
 title: Run an agent from a profile
-description: Save review instructions and a skill in one profile, validate it, then run Claude Code and share the live review.
+description: Keep an agent's role, rules and skills in one file, run Claude Code with it on a real repository, and check that it found the bug.
 ---
 
 import { Tabs } from 'nextra/components'
 
 # Run an agent from a profile
 
-Give Claude Code a checklist for reviewing the last commit. Save the
-instructions and skill in an `AgentProfile` so you can run the same review
-on the next change. To let someone follow along, [share a live review](/sandbox/interactive).
+A profile is one JSON file with an agent's role, its rules and its skills. Write it once, and every sandbox you start with it gets the same agent.
+
+Here Claude Code becomes a code reviewer. It reviews a file with a known bug, so you can tell whether it worked.
+
+## Before you start
+
+- **Access:** a [Tangle key with credit](/sandbox/quickstart#get-an-api-key) in `TANGLE_API_KEY`, and the [SDK or CLI](/sandbox/quickstart#install).
+- **Cost:** each sandbox below can spend $1 at most, machine and model calls together. To pay for the model with your own plan, [use your Claude plan](/sandbox/cloud-agents-claude-code).
+- **What it touches:** a copy of a public demo repository, inside the sandbox.
 
 ## A profile in one file
 
-Save this as `agents/reviewer.json` in your project.
+Make a folder with `mkdir -p agents` and save this as `agents/reviewer.json`.
 
 {/* sandbox-proof: skip Configuration or response data; consumed by the adjacent client program */}
 
@@ -22,8 +28,12 @@ Save this as `agents/reviewer.json` in your project.
   "name": "reviewer",
   "description": "Reviews a change for bugs and missing tests.",
   "prompt": {
-    "appendSystemPrompt": "You review code. Report bugs with file:line and a failing test for each. Do not edit files.",
-    "instructions": ["Run the test suite before you report.", "Keep the report under 300 words."]
+    "appendSystemPrompt": "You review code. You never edit files.",
+    "instructions": [
+      "Run the test suite before you report.",
+      "Report each bug with file:line and a failing test.",
+      "Keep the report under 300 words."
+    ]
   },
   "resources": {
     "skills": [
@@ -37,7 +47,7 @@ Save this as `agents/reviewer.json` in your project.
 }
 ```
 
-Run `tangle agent profile validate agents/reviewer.json`. Look for `Profile valid: "reviewer"` before you create a sandbox.
+With the CLI, check the file first: `tangle agent profile validate agents/reviewer.json` prints `Profile valid: "reviewer"`. What the fields of a profile mean:
 
 | Field | Purpose |
 |---|---|
@@ -58,98 +68,133 @@ GitHub, `{ "kind": "github", "repository", "path", "ref" }`. Start its text with
 `name` and a `description`: the agent reads only those until it opens the skill.
 Codex reads only the name, so let the name say when to use the skill.
 
+When the agent starts, each skill is written into its working folder, where that agent looks for it: `.claude/skills/<name>/SKILL.md` for Claude Code, `.codex/skills/…` for Codex and `.opencode/skills/…` for OpenCode. They are ordinary files there, so keep them out of your commits.
+
 Put each part of an agent in its own field and keep the prompt short.
+
+Agents differ in what they accept. A create with a setting its agent can't take fails with `HARNESS_SETTING_UNSUPPORTED`, which names the setting. The SDK's README lists [what each agent takes](https://www.npmjs.com/package/@tangle-network/sandbox#what-each-agent-takes).
+
+<span id="from-the-sdk" />
 
 ## Start an agent from the profile
 
-Use a [Sandbox key and prepaid credit](/sandbox/quickstart#get-an-api-key).
-Router bills for the model unless you [use your Claude plan](/sandbox/cloud-agents-claude-code).
-Set a [spending cap](/sandbox/cost#cap-what-can-be-spent) before you start.
-
-For a [live review](/sandbox/interactive), run the first CLI command and
-change the prompt flags as described below. For a written review, run both.
-
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: skip Requires the local profile, SSH key, or workflow file created in the preceding steps */}
 
-```ts
+Save as `review.mts` next to the `agents` folder and run `npx tsx review.mts`.
+
+{/* sandbox-proof: owed model The agent must review the file; the synthetic echo model cannot */}
+
+```ts filename="review.mts"
 import { readFileSync } from "node:fs";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
 const reviewer = JSON.parse(readFileSync("agents/reviewer.json", "utf8"));
 
+const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
   backend: { type: "claude-code", profile: reviewer },
   git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 1,
 });
 try {
-  const review = await box.prompt("Review the last commit.", { sessionId: "review" });
-  console.log(review.response);
+  const review = await box.prompt("Review packages/cli/src/flags.js.");
+  console.log(review.success ? review.response : review.error);
 } finally {
   await box.delete();
 }
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: skip Requires the local profile, SSH key, or workflow file created in the preceding steps */}
 
-```python
+Save as `review.py` next to the `agents` folder and run `python3 review.py`.
+
+{/* sandbox-proof: owed model The agent must review the file; the synthetic echo model cannot */}
+
+```python filename="review.py"
 import json
-import os
+from pathlib import Path
 
-from tangle_sandbox import SandboxStatus, BackendConfig, CreateSandboxOptions, GitConfig, PromptOptions, Sandbox
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
 
-reviewer = json.load(open("agents/reviewer.json"))
+reviewer = json.loads(Path("agents/reviewer.json").read_text())
 
-client = Sandbox(api_key=os.environ["TANGLE_API_KEY"], base_url="https://sandbox.tangle.tools")
-box = client.create(
-    CreateSandboxOptions(
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
         backend=BackendConfig(type="claude-code", profile=reviewer),
         git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        max_spend_usd=1,
     )
-)
-try:
-    box.wait_for(SandboxStatus.RUNNING)
-    review = box.prompt("Review the last commit.", PromptOptions(session_id="review"))
-    print(review.response)
-finally:
-    box.delete()
-    client.close()
+    try:
+        review = box.prompt("Review packages/cli/src/flags.js.")
+        print(review.response if review.success else review.error)
+    finally:
+        box.delete()
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
+
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
 tangle sandbox create --name pr-reviewer --backend claude-code \
-  --profile agents/reviewer.json --git-url https://github.com/tangle-network/sandbox-demo
-tangle agent prompt pr-reviewer "Review the last commit." --session review --stream
+  --profile agents/reviewer.json --max-spend-usd 1 \
+  --git-url https://github.com/tangle-network/sandbox-demo
+tangle agent prompt pr-reviewer "Review packages/cli/src/flags.js." --stream
 ```
+
+Delete the sandbox after the review: `tangle sandbox delete pr-reviewer --force`.
+
 </Tabs.Tab>
 </Tabs>
 
-To share the terminal, replace `--stream` with
+The review is in the agent's own words. It reads something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+packages/cli/src/flags.js:12: a number stays a string, so --port 8080 gives "8080".
+Failing test, already in test/cli.test.js:
+  assert.equal(parseFlags(["--port", "8080"]).port, 8080);
+I ran npm test. "[cli-flag] --port takes a number" fails because of this.
+```
+
+Check three things. It names line 12, which is the real bug. It brings a test, because the profile asks for one. And it changed no file. If the review misses one of these, make that line of the profile clearer and run it again.
+
+### Let somebody watch
+
+With the CLI you can show the agent's terminal live. Replace `--stream` with
 `--profile agents/reviewer.json --interactive --share`. Anyone with the
 link sees the prompt and output. Press **Ctrl-]** and send **Watch only (share)**. Keep **Watch & drive** for your own input.
 [Revoke the link](/sandbox/interactive#share-a-live-review) when you're done.
 
-Both SDK programs delete the sandbox. With the CLI, run
-`tangle sandbox delete pr-reviewer --force` after the review.
-
-You can reuse the checklist with [Codex](/sandbox/cloud-agents-codex)
+You can reuse the profile with [Codex](/sandbox/cloud-agents-codex)
 or a [coding plan](/sandbox/cloud-agents-coding-plans) through OpenCode.
+
+<span id="from-the-cli" />
+
+<span id="from-the-platform-profile-catalog" />
 
 ## Profiles from the CLI
 
 `tangle sandbox create --profile <value>` reads a file when the value starts
 with `.` or `/` or ends in `.json`. Any other value is a profile name from the
-platform catalog: built-in profiles plus the ones you stored.
+platform catalog: built-in profiles, such as `code-reviewer`, plus the ones you stored.
+The profile is read once, when the sandbox is created. If you change it afterwards, that sandbox keeps the old version and new sandboxes get the new one.
+
+To change a built-in profile, save it as a file and edit that. A later change in the catalog doesn't reach your copy:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+curl -fsS https://id.tangle.tools/v1/agent-profiles/code-reviewer \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  | jq .data.definition > agents/code-reviewer.json
+```
+
+`https://id.tangle.tools/v1/agent-profiles` lists the names: the built-in ones and yours.
 
 Use `--profile-stdin` to read a profile from standard input.
 For a single turn, `tangle agent prompt --profile` accepts a local JSON file,
@@ -179,24 +224,40 @@ tangle agent profile validate agents/reviewer.json  # prints Profile valid: "rev
 `validate` exits with code 65 when the profile is invalid, so it can gate a CI
 job.
 
+<span id="several-profiles-one-sandbox" />
+
 ## Several profiles in one sandbox
 
-A sandbox can host several agents, each with its own profile, in one checkout.
-Import `@tangle-network/sandbox/agent` to add `box.agents`:
+A sandbox can host several agents, each with its own profile, in one checkout. [Several agents in one sandbox](/sandbox/agents-multiple) has the whole program. When they share a folder, two profiles for the same coding agent can have a skill with the same name. The later profile then replaces it. Skills of an earlier profile that the later one doesn't have stay in the folder.
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+<span id="choose-a-workspace" />
 
-```ts
-import { Sandbox } from "@tangle-network/sandbox/agent";
+### Start in a named folder
 
-const reviewerAgent = await box.agents.start({
-  id: "reviewer-v1",
-  backend: { type: "claude-code", profile: reviewer },
+`workspace: { name: "alice" }` in a profile starts the agent in a folder of that name.
+Tangle chooses the path. The name gives nobody access to the folder.
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts filename="folder.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  backend: { type: "codex", profile: { workspace: { name: "alice" } } },
+  maxSpendUsd: 1,
 });
+try {
+  const folder = box.workspaces.named("alice");
+  await folder.writeFile("input.txt", "Review the latest changes\n");
+  const bytes = await folder.readFile("input.txt");
+  console.log(new TextDecoder().decode(bytes)); // Review the latest changes
+} finally {
+  await box.delete();
+}
 ```
 
-[Several agents in one sandbox](/sandbox/agents-multiple) covers shared and
-isolated workspaces.
+If you also set `workspace` on `create`, both names must match.
 
 ## Where a profile can run
 
@@ -209,19 +270,33 @@ isolated workspaces.
 
 Test the profile where you will use it. A setting that works in one place can be refused or ignored in another.
 
+<span id="snapshot-provenance" />
+
 ## Which profile produced this sandbox
 
-The SDK handle that applied a profile records what it applied.
-`box.getProfileProvenance()` returns the base profile's name and SHA-256, the
-effective one, and when it was materialized. When the profile changes during a
-session, the base stays and the effective changes.
+`box.getProfileProvenance()` says which profile the SDK put into the sandbox: the SHA-256 of its contents, and when. Add this line to `review.mts`, after the review:
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+{/* sandbox-proof: skip One line to add to review.mts */}
 
 ```ts
-const provenance = box.getProfileProvenance();
-// { base: { name, sha256 }, effective: { name, sha256 }, materializedAt }
+console.log(box.getProfileProvenance());
 ```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+{
+  base: { name: null, sha256: '9f2c…' },
+  effective: { name: null, sha256: '9f2c…' },
+  materializedAt: '2027-01-01T12:00:00.000Z'
+}
+```
+
+Compare the hashes to see whether two reviews used the same profile. `name` is `null` for a profile you pass inline, as here. `base` is the profile the sandbox started with. When the profile changes during a session, `effective` changes and `base` stays.
+
+You get `undefined` for a profile without inline skills. You get it in any other program too, because only the one that created the sandbox keeps this record. If you need the hash later, save it yourself.
 
 The results of `box.revertToSnapshot()` and `box.restorePaths()` carry the same
 record. It is a record kept by your SDK process, not a signed attestation. To
@@ -230,7 +305,16 @@ save the sandbox's files, take a snapshot:
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle snapshot create <sandbox-id> --tags reviewer-v1
+tangle snapshot create "$SANDBOX_ID" --tags reviewer-v1
+```
+
+A snapshot holds files, not the profile. Name the profile again when you start from it:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle sandbox create --from-snapshot "$SNAPSHOT_ID" --from-sandbox "$SANDBOX_ID" \
+  --backend claude-code --profile agents/reviewer.json --max-spend-usd 1
 ```
 
 ## Next

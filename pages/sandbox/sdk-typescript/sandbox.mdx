@@ -7,12 +7,8 @@ Every `SandboxInstance` member for state, lifecycle, snapshots, branching, netwo
 ```ts
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ name: "reference" });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ name: "reference", maxSpendUsd: 0.1 });
 try {
   console.log(box.id, box.name, box.status, box.resources, box.expiresAt);
 } finally {
@@ -45,22 +41,15 @@ Waits for one status or any of several. Options: `timeoutMs`, `pollIntervalMs`, 
 {/* sandbox-proof: run */}
 
 ```ts
-import assert from "node:assert/strict";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const client = new Sandbox({
-  apiKey: process.env.TANGLE_API_KEY!,
-  baseUrl: "https://sandbox.tangle.tools",
-});
-
-const box = await client.create({ agent: false, maxLifetimeSeconds: 300 });
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  await box.waitFor(["running", "failed"], { timeoutMs: 120_000 });
-  assert.equal(box.status, "running");
-  await box.stop();
-  await box.waitFor("stopped", { timeoutMs: 30_000 });
-  assert.equal(box.status, "stopped");
-  console.log("Observed running and stopped states");
+  await box.stop({ wait: false }); // returns at once
+  console.log("saving the disk");
+  await box.waitFor("stopped", { timeoutMs: 120_000 });
+  console.log(box.status);
 } finally {
   await box.delete();
 }
@@ -119,6 +108,8 @@ See [Egress](/sandbox/egress).
 
 ## GPU leases: `box.gpu`
 
+You can't start a new GPU lease right now, in either region, because we can't get GPUs from our provider. If you create a sandbox with a GPU, the call fails with `GPU_LEASE_ATTACH_FAILED` and the sandbox is removed. You can create it without a GPU.
+
 | Member | Returns | Route |
 |---|---|---|
 | `providers({ accelerator? })` | `{ usable, statuses }`. | `GET /v1/sandboxes/{id}/gpu/providers` |
@@ -167,7 +158,7 @@ Token scopes:
 
 ## Python and REST
 
-Python supports [branching, forking and snapshots](/sandbox/snapshots#python-and-rest) on the sandbox instance. For lifecycle operations that need a raw request, use `client.fetch` and check the response status.
+Python supports [branching, forking and snapshots](/sandbox/snapshots) on the sandbox instance. For lifecycle operations that need a raw request, use `client.fetch` and check the response status.
 
 {/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
 

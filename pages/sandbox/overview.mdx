@@ -3,11 +3,11 @@ title: Tangle Sandbox overview
 description: Tangle Sandbox gives your code and coding agents isolated Linux sandboxes, driven from TypeScript, Python, the tangle CLI or REST.
 ---
 
-import { Tabs } from "nextra/components";
-
 # Tangle Sandbox
 
 Give each task a Linux sandbox with its own files and processes. [Run your first command](/sandbox/quickstart), save your work or fork the sandbox to try several changes in parallel.
+
+**Let your coding agent set it up:** give it [sandbox.tangle.tools/agent-setup.md](https://sandbox.tangle.tools/agent-setup.md). It asks you to approve once, gets its own key with a spending limit, and runs a first command.
 
 Moving an existing project? Start with the [E2B example](/sandbox/migrate-e2b#the-same-program-on-tangle) or [Daytona example](/sandbox/migrate-daytona#the-same-program-on-tangle).
 
@@ -18,11 +18,13 @@ Moving an existing project? Start with the [E2B example](/sandbox/migrate-e2b#th
 | Run a repository's tests or build on a clean machine, from your terminal or CI | [Run your tests on a clean machine](/sandbox/jobs) |
 | Run shell commands, long-running processes and Python, Node, TypeScript or Bash code | [Run commands and code](/sandbox/commands) |
 | Have a coding agent fix your code and try again until the tests pass | [Run an agent until your tests pass](/sandbox/loop) |
+| Bring an agent's change into your repository | [Turn an agent's change into a pull request](/sandbox/pull-requests) |
 | Run a coding agent such as Claude Code, Codex or OpenCode on a task | [Run a coding agent](/sandbox/cloud-agents) |
 | Drive a coding agent's own terminal UI inside the sandbox, from your terminal or a browser | [Interactive mode](/sandbox/interactive) |
 | Read, write, upload and download files | [Files](/sandbox/files) |
 | Clone repositories, commit and push | [Git](/sandbox/git) |
 | Share a web server running in the sandbox through a public preview link | [Ports and preview links](/sandbox/ports-previews) |
+| Keep a dataset or cache and use it in every new sandbox | [Volumes](/sandbox/volumes) |
 | Snapshot a sandbox, restore it, or fork a running sandbox into copies | [Snapshots and forks](/sandbox/snapshots) |
 | Run code a stranger or a model wrote, with no network and a spending cap | [Run code you don't trust](/sandbox/untrusted-code) |
 | Limit which hosts the sandbox can reach | [Network access](/sandbox/egress) |
@@ -32,45 +34,7 @@ Moving an existing project? Start with the [E2B example](/sandbox/migrate-e2b#th
 | Run the same work across many sandboxes | [Fleets](/sandbox/agents-fleet) |
 | Attach a GPU for a fixed time and spend cap | [GPU leases](/sandbox/gpu-leases) |
 
-The coding agents a deployment offers come from the API, not from this page. List them with `client.listBackends()` in TypeScript, or `GET /v1/backends` from Python, the CLI or any HTTP client:
-
-<Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const { backends } = await client.listBackends();
-for (const backend of backends) console.log(backend.type, backend.name);
-```
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```python
-response = client.fetch("GET", "/v1/backends")
-for backend in response.json()["backends"]:
-    print(backend["type"], backend["name"])
-```
-
-`client.fetch` sends an authenticated request and returns the raw response without raising on an error status.
-
-</Tabs.Tab>
-<Tabs.Tab>
-
-{/* sandbox-proof: skip curl usage requires the page authentication and resource setup */}
-
-```bash
-curl -s https://sandbox.tangle.tools/v1/backends \
-  -H "Authorization: Bearer $TANGLE_API_KEY"
-```
-
-</Tabs.Tab>
-</Tabs>
-
-Each entry says whether the agent runs only on your own credential (`callerCredentialOnly`) and what it supports, such as streaming, MCP and sessions.
+Claude Code, Codex, OpenCode, Pi and others are already installed. [List them all](/sandbox/cloud-agents#choose-an-agent).
 
 ## Four ways to use it
 
@@ -78,7 +42,7 @@ Each entry says whether the agent runs only on your own credential (`callerCrede
 |---|---|---|
 | TypeScript SDK | `npm install @tangle-network/sandbox` | [TypeScript SDK](/sandbox/sdk-typescript) |
 | Python SDK | `pip install tangle-sandbox` ([PyPI](https://pypi.org/project/tangle-sandbox/)) | [Python SDK](/sandbox/sdk-python) |
-| CLI, the `tangle` command | `npm install -g @tangle-network/sandbox-cli` | [CLI](/sandbox/cli) |
+| CLI, the `tangle` command | `npm install -g @tangle-network/sandbox-cli@latest` with Node.js 22.19 or newer | [CLI](/sandbox/cli) |
 | REST API at `https://sandbox.tangle.tools` | Any HTTP client | [REST API](/sandbox/api-reference) |
 
 All four call the same API with the same account key, so a sandbox created from one can be used from the others.
@@ -106,21 +70,13 @@ Each term has a full explanation in [How sandboxes work](/sandbox/concepts).
 | You want | Start with |
 |---|---|
 | One command on a repository, in a machine that is deleted afterwards | [`tangle sandbox run`](/sandbox/jobs) |
-| One command or an exact process | `box.exec()` |
+| One command or an exact process | [`box.exec()`](/sandbox/commands) |
 | A coding agent on your own Claude, ChatGPT or coding plan | `backend.model.cliAuth`; see [Run a coding agent](/sandbox/cloud-agents) |
-| One continuing agent conversation | `box.prompt()` with a `sessionId`, or `box.session(id)` |
-| Several agents sharing one sandbox | `box.agents` |
+| One continuing agent conversation | [`box.prompt()` with a `sessionId`](/sandbox/sessions) |
+| Several agents sharing one sandbox | [`box.agents`](/sandbox/agents-multiple) |
 | Separate machines or hard resource limits | A [fleet](/sandbox/agents-fleet) |
 | A lead agent that hands work to workers in their own sandboxes | [Agent graphs](/sandbox/agents-graphs) |
 | A browser view of a sandbox or session | A short-lived [scoped token](/sandbox/authentication) |
-
-`box.agents` exists only after you import `@tangle-network/sandbox/agent`, which adds it to every sandbox handle:
-
-{/* sandbox-proof: skip SDK import reference; makes no production request */}
-
-```ts
-import { Sandbox } from "@tangle-network/sandbox/agent";
-```
 
 ## Next steps
 

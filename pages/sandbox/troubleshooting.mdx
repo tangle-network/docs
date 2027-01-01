@@ -7,13 +7,23 @@ description: Fixes for the problems developers hit most with Tangle Sandbox, by 
 
 Find your symptom, apply the fix, and follow the link for detail. For a single error code, see [Error codes](/sandbox/errors).
 
+| What doesn't work | Go to |
+|---|---|
+| A key is refused | [When a key is refused](/sandbox/authentication#when-a-key-is-refused) |
+| A sandbox doesn't start | [A sandbox that never started](/sandbox/lifecycle#a-sandbox-that-never-started) |
+| A sandbox stopped by itself, or won't resume | [Why a sandbox stopped](/sandbox/lifecycle#why-a-sandbox-stopped) |
+| A command hangs | [When a command hangs](/sandbox/commands#when-a-command-hangs) |
+| The agent forgot the conversation | [When a session seems lost](/sandbox/sessions#when-a-session-seems-lost) |
+| A webhook or an event starts no run | [When your webhook is refused](/sandbox/workflows-run#when-your-webhook-is-refused) |
+| You spent more than expected, or a payment is refused | [When you spent more than you expected](/sandbox/cost#when-you-spent-more-than-you-expected) |
+
 ## Creating a sandbox
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The client reports a missing API key or connects to the wrong host | The process lacks `TANGLE_API_KEY` or has a URL override. | Check [client settings](/sandbox/authentication) in the terminal running your code. Pass the key and base URL explicitly to override the environment. |
+| `API key is required`, or a connection to the wrong host | The process lacks `TANGLE_API_KEY` or has a URL override. | Check [client settings](/sandbox/authentication) in the terminal running your code. Pass the key and base URL explicitly to override the environment. |
 | `RESOURCES_EXCEED_LIMIT` (400) | You asked for more CPU, memory or disk than your account allows. | Read your ceiling with `client.shapes()` or `tangle sandbox shapes`, or omit `resources`. See [Limits](/sandbox/limits). |
-| `QUOTA_EXCEEDED` or `CONCURRENT_LIMIT` (429) | Your plan's limit of running sandboxes is reached. | Stop or delete sandboxes. `tangle sandbox list` shows what is running. |
+| `QUOTA_EXCEEDED` (429) | A plan limit or your balance; the `reason` says which. | [Find the reason](/sandbox/errors#quota-reasons). For `CONCURRENT_LIMIT`, stop one of the sandboxes the message names. For `CREDIT_EXHAUSTED`, add credit. |
 | A 400 when a create names a startup script with `agent: false` | Sandboxes without a coding agent run no startup scripts. | Remove `startupScriptIds`, or create with the coding agent. |
 | `CAPACITY_EXHAUSTED` or `HOST_PRESSURE` keeps coming back | No host has room. The SDKs already retried the create. | Try again later. Reuse the same `idempotencyKey` so a retry never creates a second sandbox. |
 | `SANDBOX_CREATE_READINESS_FAILED` (TypeScript) | The sandbox was created but did not reach `running` in time. | The error carries the sandbox id. Read or delete that sandbox, or create again with the same `idempotencyKey`. |
@@ -22,12 +32,12 @@ Find your symptom, apply the fix, and follow the link for detail. For a single e
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `INVALID_STATE` (409) from `exec`, `read` or `prompt` | The sandbox stopped, from `idleTimeoutSeconds`, `maxLifetimeSeconds` or a `stop()`. | Call `box.resume()`, then retry. The CLI resumes a stopped sandbox for you. |
+| `INVALID_STATE` (409) from `exec`, `read` or `prompt` | The sandbox stopped, from `idleTimeoutSeconds`, `maxLifetimeSeconds` or a `stop()`. | Call `box.resume()`, then retry. The CLI resumes a stopped sandbox for you. `box.stopReason` tells you [why it stopped](/sandbox/lifecycle#why-a-sandbox-stopped). |
 | Python `StateError` right after `resume()`, or after a create sent with `client.fetch` | The sandbox is still starting. | Call `box.wait_for(SandboxStatus.RUNNING)` first. |
 | Python `AttributeError` from `wait_for("running")` when it times out | The string form breaks the timeout message. | Pass `SandboxStatus.RUNNING`, not `"running"`. |
 | Python `ExecResult.stderr` is always empty | The Python SDK merges stderr into `stdout`. | Read `stdout`. To separate them, redirect in the command: `cmd 2>/tmp/err; cat /tmp/err`. |
 | `exec` returned but the command failed | `exec` does not throw on a non-zero exit. | Check `exitCode` (`exit_code` in Python). |
-| A short command works but a long one times out | `exec` has a default `timeoutMs` and a maximum; see [Limits](/sandbox/limits#commands-and-code). | Pass a larger `timeoutMs`, or run it as a background process. See [Run commands and code](/sandbox/commands). |
+| `PROCESS_TIMEOUT` (408), `Process timed out after 30000ms` | The command waits for something, or needs more than `exec`'s default time. | In TypeScript, read `error.stdout` to [see where it stands](/sandbox/commands#when-a-command-hangs), then raise `timeoutMs` or run it in the background. |
 | `tangle exec` treats the remote command's flags as its own | The CLI reads flags until `--`. | Put `--` before the remote command: `tangle exec my-box -- ls -la`. |
 
 ## Network and installs
