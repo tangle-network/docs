@@ -82,20 +82,25 @@ import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({ agent: false, runtime: "docker", maxSpendUsd: 0.1 });
-const install = await box.exec("pip install tabulate");
-if (install.exitCode !== 0) throw new Error(install.stderr);
+let templateId: string;
+try {
+  const install = await box.exec("pip install tabulate");
+  if (install.exitCode !== 0) throw new Error(install.stderr);
 
-const snapshot = await box.snapshot();
-const template = await client.createTemplate({
-  name: "tables",
-  snapshotId: snapshot.snapshotId,
-  sourceSandboxId: box.id,
-});
-await box.stop(); // keep it: the template starts from its snapshot
-console.log("template", template.id);
+  const snapshot = await box.snapshot();
+  const template = await client.createTemplate({
+    name: "tables",
+    snapshotId: snapshot.snapshotId,
+    sourceSandboxId: box.id,
+  });
+  templateId = template.id;
+} finally {
+  await box.stop(); // stopped, not deleted: the template starts from its snapshot
+}
+console.log("template", templateId);
 
 const copy = await client.create({
-  templateId: template.id,
+  templateId,
   agent: false,
   runtime: "docker",
   maxSpendUsd: 0.1,
