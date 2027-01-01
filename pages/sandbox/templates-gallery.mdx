@@ -143,27 +143,9 @@ Save a personal template, or [share one with your team](#share-a-template-with-y
 
 A team template is visible to everyone in the team.
 
-Owners and admins of the team save it. In `template.mts`, this call replaces `createTemplate`. [Teams](/sandbox/teams) shows how to get `team.id`:
+Owners and admins of the team save it in the dashboard, from a sandbox that belongs to the team. Open [Templates](https://sandbox.tangle.tools/dashboard/templates), choose **New template** and the sandbox, and pick the team under **Who can use it**. [An API key can't do this](/sandbox/teams#what-an-api-key-can-do).
 
-{/* sandbox-proof: skip Replaces one call of the preceding program; needs a team */}
-
-```ts
-const response = await client.fetch(`/v1/teams/${team.id}/templates`, {
-  method: "POST",
-  body: JSON.stringify({
-    name: "checkout-service",
-    description: "Repository cloned, packages installed",
-    snapshotId: snapshot.snapshotId,
-    sourceSandboxId: box.id,
-  }),
-});
-if (!response.ok) throw new Error(await response.text());
-const { template } = await response.json();
-```
-
-Use this request for now: in SDK 1.0.1140 and CLI 0.23.559, `client.teams.createTemplate` and `tangle team templates create` leave out the sandbox's ID, and the API refuses them.
-
-A teammate then starts from it with `client.create({ templateId, teamId })`. `client.teams.listTemplates(teamId)` lists the team's templates, and `client.teams.deleteTemplate(teamId, templateId)` deletes one. In the CLI:
+A teammate finds it on the same page, when the team is chosen in the workspace menu. In the CLI, signed in with `tangle auth login`, you list and delete a team's templates:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
