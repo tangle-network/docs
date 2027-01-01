@@ -245,7 +245,44 @@ In Python, catch `SandboxError` from `tangle_sandbox` and compare `error.code` i
 
 ## Run a pull request from a stranger
 
-For a public repository, pass `git: { url, ref }` to `createIsolated` as usual, or in Python `git=GitConfig(url=..., ref=...)`. The clone and the install need the network. So begin with a `strict` policy that allows only the git host and the package registry, install, then block it as shown above and run the tests.
+A pull request can change any file, the tests and the install scripts included. So fetch it and install its packages while only GitHub and the package registry are open, close the network, and then run its tests. This program checks pull request 2 of a public demo project. Save it as `check-pr.mts` and run `npx tsx check-pr.mts`:
+
+{/* sandbox-proof: skip New example, checked against the published packages and not yet run */}
+
+```ts filename="check-pr.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const pullRequest = 2;
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.createIsolated({
+  agent: false,
+  runtime: "firecracker",
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  egressPolicy: { mode: "strict", allowDomains: ["github.com", "registry.npmjs.org"] },
+  maxSpendUsd: 0.1,
+  maxLifetimeSeconds: 600,
+  deleteAfterStoppedSeconds: 300,
+});
+try {
+  const setup = await box.exec(
+    `git fetch -q origin pull/${pullRequest}/head && git checkout -q FETCH_HEAD && npm ci --ignore-scripts`,
+    { timeoutMs: 180_000 },
+  );
+  if (setup.exitCode !== 0) throw new Error(setup.stderr);
+
+  await box.egress.update({ mode: "blocked" }); // before its code runs
+  const tests = await box.exec("npm test", { timeoutMs: 60_000 });
+  console.log(tests.stdout);
+  console.log(tests.exitCode === 0 ? "The tests pass" : "The tests fail");
+} finally {
+  await box.delete();
+}
+```
+
+It prints the test report and ends with `The tests fail`, because the demo project has broken tests on purpose. `--ignore-scripts` keeps packages from running code while they install. Leave it out if your project needs those scripts.
+
+In Python, pass `git=GitConfig(url="...")` to `create_isolated` and keep the same order.
 
 ## Make a virtual machine the default
 

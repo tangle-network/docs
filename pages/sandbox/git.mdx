@@ -55,7 +55,7 @@ with Sandbox() as client:
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
 ```bash
-tangle sandbox create --name demo \
+tangle sandbox create --name demo --max-spend-usd 0.25 \
   --git-url https://github.com/tangle-network/sandbox-demo --git-ref main --git-depth 1
 tangle exec demo -- "grep -rn --include='*.js' TODO packages src"
 tangle sandbox delete demo --force
@@ -123,22 +123,51 @@ In the CLI, the token never goes in argv: `--git-token-env GITHUB_TOKEN` names a
 
 ## Work with the repository
 
-`box.git` runs the git commands and returns their results as data. Here a sandbox changes a file on a new branch and pushes it. The token you cloned with needs write access.
+`box.git` runs the git commands and returns their results as data. This program changes a file on a new branch and shows what it did. Save it as `change.mts` and run `npx tsx change.mts`:
 
-{/* sandbox-proof: skip Continues the program shown earlier on this page */}
+{/* sandbox-proof: run */}
+
+```ts filename="change.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  agent: false,
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  maxSpendUsd: 0.1,
+});
+try {
+  await box.exec("git config user.name 'Acme Bot' && git config user.email bot@example.com");
+  await box.git.checkout("docs/setup", { create: true });
+  await box.exec("echo 'Run npm ci first.' >> README.md");
+
+  const { files } = await box.git.diff();
+  for (const file of files) console.log(file.path, `+${file.additions} -${file.deletions}`);
+
+  await box.git.add(["README.md"]);
+  const commit = await box.git.commit("docs: say how to install");
+  console.log(commit.shortSha, commit.message);
+} finally {
+  await box.delete();
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+README.md +1 -0
+4f1c9ab docs: say how to install
+```
+
+To send the branch to your own repository, clone it with a [token that may write](#with-a-token) and push before the delete:
+
+{/* sandbox-proof: skip Goes into the preceding program; needs a repository of the reader */}
 
 ```ts
-await box.exec("git config user.name 'Acme Bot' && git config user.email bot@example.com");
-await box.git.checkout("docs/setup", { create: true });
-
-const readme = await box.read("README.md");
-await box.write("README.md", `${readme}\nRun \`npm ci\` first.\n`);
-
-await box.git.add(["README.md"]);
-const commit = await box.git.commit("docs: say how to install");
 const push = await box.exec("git push --set-upstream origin HEAD");
 if (push.exitCode !== 0) throw new Error(push.stderr);
-console.log(commit.sha);
 ```
 
 | Method | Returns |
@@ -158,6 +187,8 @@ Plain `git diff` leaves out new files and anything the agent committed itself. [
 To have an agent write the change and prove it with your tests, see [Run an agent until your tests pass](/sandbox/loop).
 
 ## From the CLI
+
+These commands work on a sandbox that is there, here one named `demo`. The last one needs a token that may write:
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
@@ -192,5 +223,5 @@ response = client.fetch(
 ## Next
 
 - [Run a coding agent in a sandbox](/sandbox/cloud-agents)
-- [Snapshot, fork and restore](/sandbox/snapshots)
+- [Snapshots and forks](/sandbox/snapshots)
 - [Store secrets and give sandboxes credentials](/sandbox/secrets)
