@@ -166,10 +166,11 @@ tangle sandbox create --name fix-tests --backend claude-code \
   --git-url https://github.com/tangle-network/sandbox-demo \
   --max-spend-usd 1 --idle-timeout 600
 start=$(tangle exec fix-tests -- git rev-parse HEAD)
-tangle exec fix-tests --timeout 600000 -- npm ci
 
-tangle loop fix-tests --check "npm test" --max-passes 5 --max-spend-usd 0.8 \
-  --prompt "npm test fails. Find the cause and fix it. Do not change the tests."
+# The agent starts only if the setup worked.
+tangle exec fix-tests --timeout 600000 -- npm ci &&
+  tangle loop fix-tests --check "npm test" --max-passes 5 --max-spend-usd 0.8 \
+    --prompt "npm test fails. Find the cause and fix it. Do not change the tests."
 
 tangle exec fix-tests -- git add --intent-to-add --all -- . ':!.tangle'
 tangle git diff fix-tests --base "$start" --patch-file fix.patch &&
@@ -194,7 +195,7 @@ check_passed, $<cost> in total
 
 Your number of tries and costs will differ. `fix.patch` holds the whole change, with the files the agent created and anything it committed. Put it into your own checkout with `git apply fix.patch` and read it there, or [open a pull request with it](/sandbox/pull-requests#open-the-pull-request).
 
-If the setup fails, the program prints why and deletes the sandbox. No agent has started by then.
+If the setup fails, you see why and the sandbox is deleted. No agent has started by then.
 
 <span id="use-it-on-your-own-repository" />
 
