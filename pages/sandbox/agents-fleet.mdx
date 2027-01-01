@@ -50,6 +50,9 @@ const url = "https://github.com/tangle-network/sandbox-demo";
 const commit = "22e8cadb5533d9567e051b3abaf866170c646dd2"; // where they start
 const tests = ["cli", "dates", "format"]; // one agent for each
 
+// Everything since the start: committed or not, and new files too.
+const save = `git add --intent-to-add --all && git diff --binary ${commit}`;
+
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const fleet = await client.fleets.create({
   agents: tests.map((name) => ({
@@ -72,8 +75,9 @@ try {
     console.log(`${agentId}: ${status}. ${result?.response ?? error ?? ""}`);
 
     const box = await fleet.sandbox(machineId);
-    const change = await box.git.diff(commit); // also what the agent committed
-    await writeFile(`${agentId}.patch`, change.raw);
+    const change = await box.exec(save);
+    if (change.exitCode !== 0) throw new Error(change.stderr);
+    await writeFile(`${agentId}.patch`, change.stdout);
   }
   console.log(`$${(await fleet.spend()).spentUsd} spent`);
 } finally {
@@ -92,7 +96,7 @@ cli: completed. parseFlags turns numeric values into numbers.
 $<cost> spent
 ```
 
-`cli.patch`, `dates.patch` and `format.patch` are in your folder. Put one into your checkout with `git apply dates.patch`, and run the tests there. A new file is in the patch only if the agent committed it. If your task creates files, use the CLI, which adds them.
+`cli.patch`, `dates.patch` and `format.patch` are in your folder. Put one into your checkout with `git apply dates.patch`, and run the tests there.
 
 </Tabs.Tab>
 <Tabs.Tab>
@@ -103,32 +107,45 @@ Save the three tasks as `agents.json`:
 
 ```json filename="agents.json"
 [
-  { "agentId": "cli", "task": "node --test test/cli.test.js fails. Fix it, don't commit." },
-  { "agentId": "dates", "task": "node --test test/dates.test.js fails. Fix it, don't commit." },
-  { "agentId": "format", "task": "node --test test/format.test.js fails. Fix it, don't commit." }
+  { "agentId": "cli", "task": "node --test test/cli.test.js fails. Fix it." },
+  { "agentId": "dates", "task": "node --test test/dates.test.js fails. Fix it." },
+  { "agentId": "format", "task": "node --test test/format.test.js fails. Fix it." }
 ]
 ```
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+start=22e8cadb5533d9567e051b3abaf866170c646dd2
 tangle fleet run --agents agents.json --harness claude-code \
-  --repo https://github.com/tangle-network/sandbox-demo@main \
-  --placement dedicated --max-spend-usd 3 --out ./patches
+  --repo "https://github.com/tangle-network/sandbox-demo@$start" \
+  --placement dedicated --max-spend-usd 3 --fleet-id fix-three --keep
 ```
 
-You see one line for each agent as it finishes, then one for each patch, then the totals:
+You see one line for each agent as it finishes, then one for each sandbox:
 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
 [dates] claude-code/default completed <ms>ms $<cost> dayKey now uses the UTC date parts.
 ...
-[dates] <sandbox id> patch 1 files +3 -3 → patches/m-1.patch
+[dates] <sandbox id> patch 1 files +3 -3
 ...
 ```
 
-The command compares each sandbox with its last commit, so the tasks tell the agents not to commit. There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. Then the command deletes the fleet, unless you pass `--keep`. It exits with 1 when an agent didn't finish.
+Save each change, with the ID from its line. Then delete the fleet:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+box=PASTE_THE_ID_HERE
+tangle exec "$box" -- git add --intent-to-add --all
+tangle exec "$box" -- git diff --binary "$start" > dates.patch
+
+tangle fleet delete fix-three
+```
+
+Without `--keep`, the command deletes the fleet at the end. Don't rely on `--out` for the changes yet: in CLI 0.23.559 it leaves out what an agent committed, and git refuses its files as corrupt.
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -262,6 +279,7 @@ import { Sandbox } from "@tangle-network/sandbox";
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const fleet = await client.fleets.list({ fleetId: "fix-demo" });
 const commit = "22e8cadb5533d9567e051b3abaf866170c646dd2"; // as in start.mts
+const save = `git add --intent-to-add --all && git diff --binary ${commit}`;
 
 const turns = await fleet.driveTurns(
   fleet.agents.map(({ agentId }) => ({
@@ -279,7 +297,9 @@ console.log(states.join(", "));
 if (states.every((state) => state === "completed")) {
   for (const { agentId, machineId } of fleet.agents) {
     const box = await fleet.sandbox(machineId);
-    await writeFile(`${agentId}.patch`, (await box.git.diff(commit)).raw);
+    const change = await box.exec(save);
+    if (change.exitCode !== 0) throw new Error(change.stderr);
+    await writeFile(`${agentId}.patch`, change.stdout);
   }
   await fleet.delete();
 }
@@ -333,6 +353,10 @@ You pay for all three. Each one writes `patch.diff`, `report.json` and `events.n
 under `./lanes`, then its sandbox is deleted. For a different task each, replace
 `--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
 must be public.
+
+In CLI 0.23.559 the end of `patch.diff` is missing, so you can read it, but `git apply`
+refuses it. To use a change, add `--keep`, save it from its sandbox with `tangle exec`
+[as above](#run-agents-under-a-budget), and delete the sandbox.
 
 | Exit code | Meaning |
 |---|---|
