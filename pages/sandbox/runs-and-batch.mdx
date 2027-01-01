@@ -14,6 +14,12 @@ Two calls run agent work without managing sandboxes yourself:
 - A **hosted run** runs one AgentProfile on one prompt. The platform picks the
   cheapest place that can do the work and tells you why.
 
+## Before you start
+
+- **Access:** a Tangle key with prepaid credit in `TANGLE_API_KEY`, and the [SDK or CLI](/sandbox/quickstart).
+- **Cost:** model calls and sandbox time, from your credit. Neither call takes a dollar limit, so use a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do).
+- **What it touches:** only the sandboxes that the platform starts for the work and deletes again.
+
 ## Run a batch
 
 Sort three bug reports, on two coding agents, to see whether they agree:
@@ -30,19 +36,22 @@ const reports = [
   "The invoice PDF shows the wrong currency for CHF.",
   "The password reset email arrives twice.",
 ];
+const question = "Answer with one word, frontend, backend or email. Which team owns this bug?";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const batch = await client.runBatch({
   tasks: reports.map((report, i) => ({
     id: `report-${i + 1}`,
-    message: `Answer with one word, frontend, backend or email. Which team owns this bug? ${report}`,
+    message: `${question} ${report}`,
   })),
   backends: [
     { id: "claude", type: "claude-code" },
     { id: "codex", type: "codex" },
   ],
 });
-for (const r of batch.results) console.log(r.taskId, r.backendId, r.success ? r.resultSummary : r.error);
+for (const r of batch.results) {
+  console.log(r.taskId, r.backendId, r.success ? r.resultSummary : r.error);
+}
 console.log(`${batch.totalSuccess} of ${batch.totalExecutions} done`);
 ```
 </Tabs.Tab>
@@ -62,8 +71,14 @@ QUESTION = "Answer with one word, frontend, backend or email. Which team owns th
 with Sandbox() as client:  # reads TANGLE_API_KEY
     batch = client.run_batch(
         BatchRunRequest(
-            tasks=[BatchTask(id=f"report-{i}", message=f"{QUESTION} {r}") for i, r in enumerate(REPORTS, 1)],
-            backends=[BatchBackend(id="claude", type="claude-code"), BatchBackend(id="codex", type="codex")],
+            tasks=[
+                BatchTask(id=f"report-{i}", message=f"{QUESTION} {report}")
+                for i, report in enumerate(REPORTS, 1)
+            ],
+            backends=[
+                BatchBackend(id="claude", type="claude-code"),
+                BatchBackend(id="codex", type="codex"),
+            ],
         )
     )
     for r in batch.results:
@@ -80,12 +95,28 @@ tangle batch run --backend claude=claude-code --backend codex=codex \
   --task report-1="$ask The export button does nothing in Safari." \
   --task report-2="$ask The invoice PDF shows the wrong currency for CHF." \
   --task report-3="$ask The password reset email arrives twice." \
-  --stream
+  --json | jq -r '.results[] | "\(.taskId) \(.backendId) \(.resultSummary // .error)"'
 ```
+
+The answers are in the `--json` output. Without it you see which tasks succeeded, but not what the agents said.
 </Tabs.Tab>
 </Tabs>
 
-You see one line per report and agent, six in all. The platform deletes the sandboxes itself. A batch has no dollar limit of its own, so use a [key with a budget](/sandbox/authentication#limit-what-a-key-can-do).
+You see one line per report and agent, six in all. TypeScript and Python print the count too:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+report-1 claude frontend
+report-1 codex frontend
+report-2 claude backend
+report-2 codex backend
+report-3 claude email
+report-3 codex backend
+6 of 6 done
+```
+
+Here the two agents disagree about the third report. The platform deletes the sandboxes itself.
 
 Each task runs once against each backend. Backend ids tell configurations
 apart even when they use the same coding agent, so one batch can compare
@@ -105,24 +136,37 @@ The result reports `totalTasks`, `totalExecutions`, `totalSuccess`,
 
 ### Retry or rejoin a batch
 
-Pass an `idempotencyKey` (Python: `idempotency_key`) to make a batch
-retryable. With a key, the run continues on the server after your connection
-drops, and a second call with the same key and the same body joins or replays
-it. Without a key, disconnecting cancels the run. Use a key only for retries of
-one unchanged request.
+A batch can outlive your connection. Give it an `idempotencyKey` and it continues on the server when your program stops. Run the program again with the same key and the same tasks, and it joins the batch or replays the finished one. Without a key, a lost connection cancels the batch.
 
-`streamBatch()` (Python: `stream_batch()`) yields every event as the batch
-runs, including `task.completed` and `task.failed`:
+`streamBatch()` shows each answer as soon as it is there:
 
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
+{/* sandbox-proof: skip Requires server-managed batch allocation/custody outside this proof runner's per-program owned Sandbox IDs. */}
 
-```ts
-for await (const event of client.streamBatch(request, { idempotencyKey })) {
-  if (event.type === "task.completed" || event.type === "task.failed") {
-    console.log(event.type, event.data.taskId, event.data.backendId);
-  }
+```ts filename="watch.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const languages = ["Go", "Rust", "Python", "TypeScript"];
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const events = client.streamBatch(
+  {
+    tasks: languages.map((name) => ({
+      id: name,
+      message: `Write a prime checker in ${name} and test it. In one line, did it pass?`,
+    })),
+    backends: [{ id: "codex", type: "codex" }],
+  },
+  { idempotencyKey: "primes-1" },
+);
+for await (const event of events) {
+  if (event.type === "task.completed") console.log(event.data.taskId, event.data.resultSummary);
+  if (event.type === "task.failed") console.log(event.data.taskId, "failed:", event.data.error);
 }
 ```
+
+Run `npx tsx watch.mts`, stop it with Ctrl-C after the first line and run it again. The second run goes on with the same batch instead of paying for a new one. Use a new key for new work.
+
+In Python, pass `idempotency_key` to `stream_batch()` or `run_batch()`. In the CLI, use `--idempotency-key`.
 
 On the CLI, `--tasks <file>` reads a JSON array of tasks and
 `--request <file>` reads a whole request. `--backend id=type` is required and repeatable
@@ -137,7 +181,7 @@ platform reads the profile and the grants and picks where it runs:
 | Placement | Chosen when |
 |---|---|
 | `inference` | One model call is enough: no tools, files or session. |
-| `worker` | The only tools are Hub connections, stored objects and public HTTPS reads. |
+| `worker` | The only tools are Hub connections and public HTTPS reads. |
 | `sandbox` | The profile needs files, a shell, a coding agent or MCP servers. |
 
 {/* sandbox-proof: skip Requires Platform-hosted run creation and a real model outside the Sandbox-only proof capability. */}
@@ -151,7 +195,9 @@ const client = new Sandbox(); // reads TANGLE_API_KEY
 const run = await client.run({
   profile: {
     name: "company-research",
-    prompt: { systemPrompt: "Research a company before a first call. Quote a page for each claim." },
+    prompt: {
+      systemPrompt: "Research a company before a first call. Quote a page for each claim.",
+    },
   },
   prompt: `Read ${company}. Give three facts a seller should know and one opening line.`,
   http: { hosts: [company, `www.${company}`] },
@@ -161,7 +207,15 @@ console.log(run.text ?? run.error);
 console.log(run.placement?.chosen, run.placement?.reason, run.costUsd);
 ```
 
-`npx tsx research.mts example.com` prints the facts with their pages, then where the platform ran the work, why, and the model cost. There is no sandbox to delete.
+Run `npx tsx research.mts example.com` with a company's address. It prints the facts with their pages, then where the platform ran the work, why, and the model cost in dollars. The last line looks something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+worker http needs a fetch tool, which the worker holds without a sandbox 0.004
+```
+
+There is no sandbox to delete.
 
 | Option | Meaning |
 |---|---|
@@ -170,7 +224,6 @@ console.log(run.placement?.chosen, run.placement?.reason, run.costUsd);
 | `model` | A Router model id, when the profile names none. |
 | `connections` | Hub providers the run may use, by name, such as `["github"]`. |
 | `http.hosts` | Public HTTPS hosts the run may read (worker runs). |
-| `objects` | Stored-object prefixes and `"read"` or `"readwrite"` (worker runs). |
 | `timeout` | The run's own time budget, such as `"5m"`. |
 
 The result has `status`, `placement` (`chosen`, `policy`, `reason` and the
