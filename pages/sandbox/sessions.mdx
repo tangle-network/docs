@@ -132,7 +132,7 @@ try {
   await box.stop(); // a stopped sandbox costs nothing
   await box.resume();
 
-  const run = await session.prompt("Which word did I give you? Answer with the word.", { backend });
+  const run = await session.prompt("Which word did I give you? Just the word.", { backend });
   console.log(run.success ? run.response : run.error);
 } finally {
   await box.delete();
@@ -163,7 +163,8 @@ if (!sandboxId) {
   const run = await box.dispatchPrompt(
     "Upgrade each dependency one at a time. Run the tests after each. " +
       "Undo any upgrade that breaks them.",
-    { sessionId: "upgrade-deps", ttlMs: 8 * 3_600_000 }, // a turn ends after 1 hour without this
+    // Without ttlMs, a turn ends after 1 hour.
+    { sessionId: "upgrade-deps", ttlMs: 8 * 3_600_000 },
   );
   console.log(`Later, run: npx tsx upgrade.mts ${box.id} ${run.executionId}`);
 } else {

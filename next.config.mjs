@@ -6,7 +6,6 @@ const withNextra = nextra({
   themeConfig: "./theme.config.tsx",
   staticImage: true,
   search: true,
-  latex: true,
 });
 
 const withBundleAnalyzer = bundleAnalyzer({
