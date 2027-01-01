@@ -1,19 +1,37 @@
-import { Tabs, Callout } from "nextra/components";
+---
+title: See what an agent did
+description: Read an agent's conversation, tool calls and run times from a sandbox, and measure the CPU time and memory a job used.
+---
 
-# Trace and inspect what ran
+import { Tabs } from "nextra/components";
 
-See what a sandbox and its coding agent are doing while they run, and get a report of what they did afterwards: the conversation, each run, resource use, and an analysis of the trace.
+# See what an agent did
 
-## Get a report of what an agent did
+The agent says it fixed the bug. Here you read what it really did: every message, every tool call and how long the run took. The second half measures what a job costs the machine in CPU time and memory.
 
-Every turn is traced. An intelligence report reads the trace and summarizes what the agent did.
+## Before you start
+
+- **Access:** an API key with prepaid credit, set as `TANGLE_API_KEY`, and the SDK or CLI. The [quickstart](/sandbox/quickstart) covers both.
+- **Cost:** the machine and the agent's model calls are paid from your credit. The first example stops at $1, the second at 10 US cents. [Pricing](/sandbox/cost) has the rates.
+- **What it touches:** a copy of a public example repository, in a sandbox that is deleted at the end.
+
+<span id="read-the-conversation-and-its-runs" />
+
+## Read the conversation and its tool calls
+
+An agent fixes one failing test of [sandbox-demo](https://github.com/tangle-network/sandbox-demo). The prompt names its session `fix`, and the program then reads that session back.
 
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
-{/* sandbox-proof: skip Requires Intelligence account report creation and reads outside this proof runner's Sandbox-only capability */}
 
-```ts
+Save as `what-it-did.mts` and run `npx tsx what-it-did.mts`.
+
+{/* sandbox-proof: owed model The agent must repair the repository; the synthetic echo model cannot */}
+
+```ts filename="what-it-did.mts"
 import { Sandbox } from "@tangle-network/sandbox";
+
+type Part = { type: string; text?: string; tool?: string; state?: { input?: unknown } };
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({
@@ -22,132 +40,196 @@ const box = await client.create({
   maxSpendUsd: 1,
 });
 try {
-  const run = await box.prompt("The test tagged timezone fails. Fix the cause.");
-  console.log(run.success, run.toolInvocations?.length, "tool calls");
+  await box.prompt("The test tagged timezone fails. Fix the cause.", { sessionId: "fix" });
 
-  const job = await client.intelligence.createReport({
-    subject: { type: "sandbox", id: box.id },
-    mode: "deterministic",
-  });
-  const report = await client.intelligence.waitForReport(job.jobId, { timeoutMs: 180_000 });
-  console.log(report.status, report.billing.costUsd);
-  console.log(JSON.stringify(report.result, null, 2));
+  const session = box.session("fix");
+  for (const message of await session.messages()) {
+    for (const part of message.parts as Part[]) {
+      if (part.type === "text") console.log(`${message.role}: ${part.text}`);
+      if (part.type === "tool") {
+        const input = JSON.stringify(part.state?.input) ?? "";
+        console.log(`  ${part.tool} ${input.slice(0, 70)}`);
+      }
+    }
+  }
+  for (const run of await session.runs()) {
+    const seconds = ((run.completedAt ?? Date.now()) - run.startedAt) / 1000;
+    console.log(`run ${run.status}, ${seconds.toFixed(0)} s`);
+  }
 } finally {
   await box.delete();
 }
 ```
-</Tabs.Tab>
-<Tabs.Tab>
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
 
-```python
-report = client.create_intelligence_report(subject_type="sandbox", subject_id=box.id, mode="deterministic")
-print(report)
-print(client.list_intelligence_reports(subject_type="sandbox", subject_id=box.id))
-```
 </Tabs.Tab>
 <Tabs.Tab>
+
+Save as `what_it_did.py` and run `python3 what_it_did.py`.
+
+{/* sandbox-proof: owed model The agent must repair the repository; the synthetic echo model cannot */}
+
+```python filename="what_it_did.py"
+import json
+
+from tangle_sandbox import BackendConfig, GitConfig, PromptOptions, Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(type="claude-code"),
+        max_spend_usd=1,
+    )
+    try:
+        box.prompt("The test tagged timezone fails. Fix the cause.", PromptOptions(session_id="fix"))
+
+        # The Python SDK has no method for messages, so this calls the route.
+        path = f"/v1/sandboxes/{box.id}/runtime/messages"
+        answer = client.fetch("GET", path, params={"sessionId": "fix"})
+        answer.raise_for_status()
+        for message in answer.json():
+            for part in message["parts"]:
+                if part["type"] == "text":
+                    print(f"{message['info']['role']}: {part['text']}")
+                if part["type"] == "tool":
+                    print(f"  {part['tool']} {json.dumps(part['state'].get('input'))[:70]}")
+    finally:
+        box.delete()
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle intelligence sandbox "$SANDBOX_ID" --mode deterministic
-tangle intelligence get "$JOB_ID"
-tangle intelligence list --subject-type sandbox --subject-id "$SANDBOX_ID"
+tangle sandbox create --name fixer --backend claude-code --max-spend-usd 1 \
+  --git-url https://github.com/tangle-network/sandbox-demo
+tangle agent prompt fixer "The test tagged timezone fails. Fix the cause." --session fix
+
+tangle agent session fix --box fixer
+
+tangle sandbox delete fixer --force
 ```
+
+`tangle agent session` prints the agent's replies, and each tool call as `[tool Bash: completed]`. Add `--json` for one JSON object per line.
+
 </Tabs.Tab>
 </Tabs>
 
-| Mode | What it does |
-|---|---|
-| `deterministic` | A fixed analysis of the trace. |
-| `agentic` | An agent analyzes the trace. Set `budget: { billTo: "customer", maxUsd }`; a report that would cost more is refused with `402` before any charge. |
+The TypeScript program prints something like:
 
-`estimateReport({ subject, mode })` returns the cost and who pays before you create one. `getReport(jobId)` reads a report, and `listReports({ subjectType, subjectId, limit })` lists them. The subject can be a `sandbox` or a `fleet`; `tangle intelligence fleet <fleet-id>` reports on a whole fleet.
+{/* sandbox-proof: skip Example output */}
 
-## Read the conversation and its runs
-
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
-
-```ts
-const session = box.session("issue-482");
-
-for (const m of await session.messages({ limit: 50 })) {
-  console.log(m.role, m.timestamp, m.metadata?.status);
-}
-
-for (const r of await session.runs()) {
-  console.log(r.executionId, r.status, r.eventCount);
-}
+```text
+user: The test tagged timezone fails. Fix the cause.
+  Bash {"command":"npm test 2>&1 | tail -40"}
+  Read {"file_path":"/home/agent/sandbox-demo/packages/shared/src/dates.js"}
+  Edit {"file_path":"/home/agent/sandbox-demo/packages/shared/src/dates.js","o
+  Bash {"command":"npm test"}
+assistant: The date was formatted in the machine's time zone. It now uses UTC.
+run completed, 48 s
 ```
 
-`messages` includes assistant text from a turn that is still running. `runs()` is the session's execution ledger, newest first, so you can count runs without inferring them from files the agent wrote. To follow events live or replay them after a disconnect, see [Stream output](/sandbox/streaming#reconnect-without-losing-events).
+Read it from top to bottom. Here the agent ran the tests, changed one file and ran the tests again. An answer without a test run after the last edit is a claim nobody checked. What a tool returned is in `part.state.output`, and its error in `part.state.error`.
+
+To check the result rather than the story, run the tests yourself with `box.exec("npm test")`, or [save the change as a patch](/sandbox/pull-requests) and read it.
+
+The sandbox has to be running while you read, and the conversation is in it. Read what you need before you delete the sandbox.
+
+### When something is missing
+
+| What you see | What happened | What to do |
+|---|---|---|
+| `message.metadata.status` is `streaming` | The agent is still working. You see what it has written so far. | Read again later, or [follow it live](/sandbox/streaming#reconnect-without-losing-events). |
+| `message.metadata.status` is `interrupted` | The run failed, was cancelled, or the sandbox restarted. `interruptReason` says which. | Send the next prompt with the same session id to go on. |
+| A run is `failed` | The turn ended with an error. | Read `run.error` in what `prompt()` returned, or [`session.result()`](/sandbox/sessions#start-a-turn-and-collect-it-later). |
+| A long conversation isn't complete | `messages()` returns at most 100 entries unless you ask for more. | Pass `{ limit: 1000 }`, the highest limit. |
 
 ## Watch the sandbox itself
 
+This measures one job: how much CPU time it used and how close it came to the memory limit. It needs no agent.
+
+Save as `measure.mts` and run `npx tsx measure.mts`.
+
 {/* sandbox-proof: run */}
 
-```ts
+```ts filename="measure.mts"
 import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
 try {
-  await box.process.spawn("python3 -m http.server 8000");
   const before = await box.resourceUsage();
   await box.exec("python3 -c 'x = list(range(20_000_000))'"); // the job to measure
   const after = await box.resourceUsage();
 
-  if (before && after) {
-    console.log("CPU time", ((after.cpuUsageUsec - before.cpuUsageUsec) / 1e6).toFixed(1), "s");
-    console.log("peak memory", after.memoryPeakMb, "of", after.memoryLimitMb, "MB");
-  }
-  console.log("ports", await box.ports());
+  if (!before || !after) throw new Error("This sandbox can't report its use. Create another one.");
+  console.log("CPU time", ((after.cpuUsageUsec - before.cpuUsageUsec) / 1e6).toFixed(1), "s");
+  console.log("peak memory", after.memoryPeakMb, "of", after.memoryLimitMb, "MB");
 } finally {
   await box.delete();
 }
 ```
 
-It prints the CPU time of the job, the most memory the sandbox has used and the ports its programs listen on.
+It prints something like this. The limit depends on the size of your sandbox:
+
+{/* sandbox-proof: skip Example output */}
+
+```text
+CPU time 0.9 s
+peak memory 912 of 4096 MB
+```
+
+A peak near the limit means the next, larger job may be killed. [Create the sandbox with more memory](/sandbox/lifecycle), or make the job smaller.
 
 | Method | Returns |
 |---|---|
-| `resourceUsage()` | Current and peak memory in MB, the memory limit, and cumulative CPU time in microseconds, or `null` where the host cannot report it. CPU use between two samples is the change in `cpuUsageUsec` over the change in wall time. |
-| `ports()` | The ports processes are listening on. Throws `PORT_WATCHER_DISABLED` when the port watcher is off, rather than returning an empty list. |
-| `runtimeHealth()` | Health of the runtime inside the sandbox. |
-| `capabilities()` | What the deployed image supports. |
+| `resourceUsage()` | Memory now and at its peak since the start, the memory limit, and all CPU time so far. |
+| `ports()` | The ports that programs in the sandbox listen on. |
+| `runtimeHealth()` | Whether the service that runs your commands is healthy. |
+| `capabilities()` | What this sandbox's image supports. |
 
-## Read the sandbox's trace
+In Python these are `box.network.resource_usage()` and `box.network.ports()`.
 
-`box.trace()` returns the sandbox's lifecycle, runtime and usage trace. `box.exportTrace(sink)` sends it to your own trace store, and `box.exportConversations()` exports the coding agent's conversations. To keep the agent's own session files after the sandbox is deleted, `session.exportRawEvidence(destination, options)` writes them to a new local directory and verifies them.
+<span id="get-a-report-of-what-an-agent-did" />
 
-In the CLI, `tangle traces` reads traces across your runs:
+## Get a report on the sandbox
+
+A report tells you how long the sandbox ran, the CPU, memory and disk it was given, and how much data it sent out, compared with your plan. It doesn't cover the agent's steps: read those [from the conversation](#read-the-conversation-and-its-tool-calls).
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle traces list --from 2026-11-01T00:00:00Z --limit 20
-tangle traces get "$TRACE_ID"
-tangle traces get "$TRACE_ID" --ndjson > spans.ndjson
-tangle traces runs list
+tangle intelligence sandbox PASTE_THE_ID_HERE --mode deterministic
 ```
 
-## Usage and spend
+In code it is [`client.intelligence.createReport()`](/sandbox/sdk-typescript/resources) or, in Python, `box.create_intelligence_report()`. `mode: "agentic"` has a model read the same figures. Set `budget: { billTo: "customer", maxUsd }` for it; a report that would cost more is refused with `402` before any charge.
 
-`client.usage()` reports today's compute minutes, GPU seconds and cost, and your active and total sandboxes. `box.egress.usage({ month })` reports one sandbox's network egress for a month. `tangle usage` prints the account totals. [See what you have spent](/sandbox/cost#see-what-you-have-spent) has a program for both.
+<span id="read-the-sandboxs-trace" />
 
-## Python and REST
+## Send the trace to your own tools
 
-Python provides `box.trace()`, `box.intelligence()`, `box.export_trace(...)` and report methods on the client. Read resource use with `box.network.resource_usage()` and ports with `box.network.ports()`. To fetch raw evidence or session messages directly, use `client.fetch` and check the response status.
+`box.trace()` returns the sandbox's lifetime, size and use as events. To send it to an OpenTelemetry collector, give its address:
 
-{/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
+{/* sandbox-proof: skip Needs a sandbox and your own collector */}
 
-```python
-client.fetch("GET", f"/v1/sandboxes/{box.id}/runtime/health/detailed").json()
-client.fetch("GET", f"/v1/sandboxes/{box.id}/runtime/messages", params={"sessionId": session_id, "limit": 50}).json()
+```ts
+await box.exportTrace({
+  url: "https://collector.example.com/v1/traces",
+  format: "otel-json",
+  headers: { authorization: `Bearer ${process.env.COLLECTOR_TOKEN}` },
+});
 ```
+
+To keep the agent's own session files, `session.exportRawEvidence(folder, { maxBytes })` writes them into a new folder on your computer, and fails rather than write more than `maxBytes`.
+
+<span id="usage-and-spend" />
+
+<span id="python-and-rest" />
 
 ## Next
 
+- [See what you have spent](/sandbox/cost#see-what-you-have-spent)
 - [Evaluate agents with agent-eval](/sandbox/evaluation)
 - [Keep conversations across turns and processes](/sandbox/sessions)
-- [Pricing and spend controls](/sandbox/cost)
+- [`tangle traces`](/sandbox/cli/intelligence#tangle-traces-list): traces your agents send to Tangle Intelligence
