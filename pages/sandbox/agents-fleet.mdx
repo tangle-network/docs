@@ -11,11 +11,20 @@ A fleet is a named set of sandboxes for one job. Give it agents, each with its
 own task, and it creates the sandboxes, runs every agent at once, and reports
 each result. Give it a budget, and the platform refuses any charge past it.
 
+On this page three agents each fix one failing test of the same project, at the
+same time. You end with three patches on your computer, for $3 at most.
+
+## Before you start
+
+- **Access:** a [Tangle key with credit](/sandbox/quickstart#get-an-api-key) in `TANGLE_API_KEY`, and the [SDK or CLI](/sandbox/quickstart#install).
+- **Cost:** each agent has its own sandbox, and you pay for all of them. The budget covers machines and model calls together.
+- **What it touches:** copies of a public demo repository. Nothing is pushed, and the sandboxes are deleted at the end.
+
 ## Choose how to run several agents
 
 | You have | Use | You get |
 |---|---|---|
-| A different task for each agent, and one budget for all | A fleet, on this page | Each agent's answer, and what all of them spent |
+| A different task for each agent, and one budget for all | A fleet, on this page | Each agent's answer and changes, and what all of them spent |
 | One task, and you want several tries to choose from | [`tangle lane run`](#try-one-task-several-times) | A patch and a report for each try |
 | One task, and you want to know which coding agent is better at it | [The race program](/sandbox/examples/race-two-agents) | Test result, time, cost and a patch for each agent |
 | Many short questions, and no files to keep | [A batch](/sandbox/runs-and-batch) | One answer per question, with no sandbox to manage |
@@ -26,84 +35,105 @@ Agents that should work in the same files share [one sandbox](/sandbox/agents-mu
 
 ## Run agents under a budget
 
-Five reviewers, each with one package of the same repository and its own sandbox. All five together can spend $3.
-
 <Tabs items={["TypeScript", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
+
+Save as `fix-three.mts` and run `npx tsx fix-three.mts`.
+
 {/* sandbox-proof: skip The release runner's key cannot create fleets */}
 
-```ts filename="review.mts"
+```ts filename="fix-three.mts"
+import { writeFile } from "node:fs/promises";
 import { Sandbox } from "@tangle-network/sandbox";
 
-const packages = ["api", "web", "worker", "cli", "shared"];
+const tests = ["cli", "dates", "format"]; // one agent for each
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
 const fleet = await client.fleets.create({
-  agents: packages.map((name) => ({
+  agents: tests.map((name) => ({
     agentId: name,
     task:
-      `Review packages/${name} for unhandled promise rejections. ` +
-      "Answer with file:line for each finding, or none.",
+      `node --test test/${name}.test.js fails. Fix the cause. ` +
+      "Do not change the test. Answer in one sentence.",
   })),
-  placement: "dedicated",
+  placement: "dedicated", // a sandbox for each agent
   defaults: {
     git: { url: "https://github.com/tangle-network/sandbox-demo" },
-    backend: { type: "codex" },
+    backend: { type: "claude-code" },
   },
-  budgetUsd: 3,
+  budgetUsd: 3, // for all three together
 });
 try {
   for await (const event of fleet.run()) {
-    if (event.type === "agent.finished") {
-      const { agentId, status, result } = event.result;
-      console.log(`${agentId}: ${status}\n${result?.response ?? ""}\n`);
-    }
+    if (event.type !== "agent.finished") continue;
+    const { agentId, machineId, status, result, error } = event.result;
+    console.log(`${agentId}: ${status}. ${result?.response ?? error ?? ""}`);
+
+    const box = await fleet.sandbox(machineId);
+    const change = await box.git.diff("HEAD");
+    await writeFile(`${agentId}.patch`, change.raw);
   }
-  const { spentUsd } = await fleet.spend();
-  console.log(`$${spentUsd} spent`);
+  console.log(`$${(await fleet.spend()).spentUsd} spent`);
 } finally {
   await fleet.delete();
 }
 ```
 
-You see each package's findings as soon as its reviewer is done, then what all of them spent. One agent that fails doesn't stop the others; its status says so.
+Each agent's line appears as soon as it is done, something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+dates: completed. dayKey now uses the UTC date parts.
+format: completed. displayName returns "anonymous" when there is no name.
+cli: completed. parseFlags turns numeric values into numbers.
+$<cost> spent
+```
+
+`cli.patch`, `dates.patch` and `format.patch` are in your folder. Put one into your checkout with `git apply dates.patch`, and run the tests there. These patches hold changes to files the project already had. If your task creates files, use the CLI, which adds them.
 
 </Tabs.Tab>
 <Tabs.Tab>
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
-```bash
-tangle fleet run "Write a prime checker in Python with tests, run the tests and report the result." \
-  --agents 3 --placement dedicated --max-spend-usd 1
-```
-</Tabs.Tab>
-</Tabs>
-
-`tangle fleet run` creates the fleet, runs one turn on every agent, prints one
-line per agent (id, coding agent and model, status, duration, cost and
-response), then deletes the fleet unless you pass `--keep`. `--agents` takes a
-count or a JSON file of agent specs with their own tasks. `--model` sets one
-model for every agent and runs them all on OpenCode; to keep Claude Code or
-Codex, set `harness` and `model` per agent in the file. The CLI sets no
-repository; give agents a repository from the SDK with `defaults.git`.
-
-In `agents.json`, each agent has its own task:
+Save the three tasks as `agents.json`:
 
 {/* sandbox-proof: skip Configuration or response data; consumed by the adjacent client program */}
 
 ```json filename="agents.json"
 [
-  { "agentId": "go", "harness": "opencode", "task": "Write a prime checker in Go with tests and run them." },
-  { "agentId": "py", "harness": "claude-code", "task": "Write a prime checker in Python with tests and run them." },
-  { "agentId": "js", "harness": "codex", "task": "Write a prime checker in Node with node:test and run it." }
+  { "agentId": "cli", "task": "node --test test/cli.test.js fails. Fix it." },
+  { "agentId": "dates", "task": "node --test test/dates.test.js fails. Fix it." },
+  { "agentId": "format", "task": "node --test test/format.test.js fails. Fix it." }
 ]
 ```
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-tangle fleet run --agents agents.json --placement dedicated --max-spend-usd 1
+tangle fleet run --agents agents.json --harness claude-code \
+  --repo https://github.com/tangle-network/sandbox-demo@main \
+  --placement dedicated --max-spend-usd 3 --out ./patches
 ```
+
+You see one line for each agent as it finishes, then one for each patch, then the totals:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+[dates] claude-code/default completed <ms>ms $<cost> dayKey now uses the UTC date parts.
+...
+[dates] <sandbox id> patch 1 files +3 -3 → patches/m-1.patch
+...
+```
+
+There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. Then the command deletes the fleet, unless you pass `--keep`. It exits with 1 when an agent didn't finish.
+
+To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
+
+</Tabs.Tab>
+</Tabs>
+
+One agent that fails doesn't stop the others; its status says so. A finished agent can still be wrong, so run the tests on each patch. If you want Tangle to run them and send the agent back to work, use [a loop](/sandbox/loop).
 
 <span id="each-agents-own-profile" />
 
@@ -145,17 +175,9 @@ profiles match.
 ## Run and watch
 
 `fleet.run()` starts one turn on each agent at once and yields events as they
-happen. `fleet.runAll()` waits and returns every result.
-
-{/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
-
-```ts
-for await (const event of fleet.run()) {
-  if (event.type === "agent.started") console.log("started", event.agentId);
-  if (event.type === "agent.finished") console.log(event.result.agentId, event.result.status);
-  if (event.type === "fleet.finished") console.log(event.durationMs, event.spend);
-}
-```
+happen: `agent.started`, `agent.finished` with that agent's result, and at the
+end `fleet.finished` with all results, `durationMs` and `spend`.
+`fleet.runAll()` waits and returns every result.
 
 Pass a message to send the same prompt to every agent, or a function of the
 agent to build one per agent. `{ agents: [...] }` limits the run to some
@@ -175,29 +197,17 @@ charge made through the fleet counts against the budget, from any process, and
 a charge past it is refused. A turn that hits the budget ends
 `budget_exhausted`; turns already running are refused at their next charge.
 
-{/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
-
-```ts
-const spend = await fleet.spend();
-// { capUsd, spentUsd, inFlightUsd, reservedForChildrenUsd, remainingUsd }
-```
+`fleet.spend()` returns `capUsd`, `spentUsd`, `inFlightUsd`,
+`reservedForChildrenUsd` and `remainingUsd`.
 
 Only the client that created the fleet holds its key. Other processes can read,
 cancel and delete the fleet, but not run its agents. A turn you drive on a fleet
 sandbox with another key is billed to that key, outside the budget.
 
-To stop everyone before the budget runs out, watch `spend()` and call
-`cancel()`:
-
-{/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
-
-```ts
-const { interrupted, children, failures } = await fleet.cancel();
-```
-
-`cancel()` aborts the runs this handle started, interrupts every agent's
-session, and cancels child fleets. The sandboxes keep running until
-`delete()`.
+To stop everyone before the budget runs out, call `fleet.cancel()`. It aborts
+the runs this handle started, interrupts every agent's session, and cancels
+child fleets. It returns how many agents it `interrupted` and what it couldn't
+reach, in `failures`. The sandboxes keep running until `delete()`.
 
 **Make the budget much larger than one call for each agent.** Before each model
 call, the most it could cost is set aside. Many agents at once set aside much
@@ -212,40 +222,93 @@ fewer sandboxes.
 ## Keep a fleet going without your program
 
 `fleet.run()` ends its turns when your program stops. For work that must go on,
-call `fleet.driveTurns()` from a scheduled job until every turn is done. Each
-call starts the turns that haven't started, looks at the others, and returns:
+create the fleet once and call `fleet.driveTurns()` from a scheduled job until
+every turn is done. Each call starts the turns that haven't started, looks at
+the others, and returns.
 
-{/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
+Create the fleet under a name you choose:
 
-```ts
-const turns = await fleet.driveTurns(
-  fleet.agents.map((agent) => ({
-    agentId: agent.agentId,
-    message: agent.agentId === "cli" ? "Review packages/cli." : "Review packages/api.",
-    options: { turnId: "review-1" }, // the same id on every call
-  })),
-);
+{/* sandbox-proof: skip The release runner's key cannot create fleets */}
+
+```ts filename="start.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+await client.fleets.create({
+  fleetId: "fix-demo",
+  agents: ["cli", "dates", "format"].map((agentId) => ({ agentId })),
+  placement: "dedicated",
+  defaults: {
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    backend: { type: "claude-code" },
+    maxLifetimeSeconds: 2 * 60 * 60, // one hour if you leave it out
+  },
+});
 ```
 
-This is for fleets without `budgetUsd`. Only the program that created a budgeted
-fleet can run its agents.
+Then run this once a minute, from cron or any scheduler:
 
-Save the results of finished agents yourself if the work takes hours.
+{/* sandbox-proof: skip The release runner's key cannot create fleets */}
+
+```ts filename="check.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const fleet = await client.fleets.list({ fleetId: "fix-demo" });
+
+const turns = await fleet.driveTurns(
+  fleet.agents.map(({ agentId }) => ({
+    agentId,
+    message: `node --test test/${agentId}.test.js fails. Fix the cause.`,
+    options: { turnId: "fix-1" }, // the same id on every call
+  })),
+);
+
+const states = turns.map((turn) =>
+  turn.outcome === "driven" ? turn.result.state : turn.error,
+);
+console.log(states.join(", "));
+
+if (states.every((state) => state === "completed")) {
+  for (const { agentId, machineId } of fleet.agents) {
+    const box = await fleet.sandbox(machineId);
+    await writeFile(`${agentId}.patch`, (await box.git.diff("HEAD")).raw);
+  }
+  await fleet.delete();
+}
+```
+
+The first call prints `running, running, running`. The last prints
+`completed, completed, completed`, saves the three patches and deletes the
+fleet. Stop the schedule then. If an agent reports `failed`, the reason is in
+`turn.result.error`, and the fleet stays until you delete it.
+
+This is for fleets without `budgetUsd`. Only the program that created a budgeted
+fleet can run its agents. To limit the spend here, run both programs with a
+[key that has a budget](/sandbox/authentication#limit-what-a-key-can-do).
 
 ## Collect files from the agents
+
+For changes to a repository, take the patch as above. For a file the agent
+wrote, `fleet.collectArtifacts()` reads one from each sandbox. Put it before
+`fleet.delete()`:
 
 {/* sandbox-proof: skip SDK type, configuration, or error-handling fragment; requires the surrounding example */}
 
 ```ts
 const files = await fleet.collectArtifacts(
-  fleet.agents.map((a) => ({
-    machineId: a.machineId,
-    path: `/home/agent/sandbox-demo/README.${a.agentId}.md`,
-    label: a.agentId,
+  fleet.agents.map(({ agentId, machineId }) => ({
+    machineId,
+    path: "/home/agent/sandbox-demo/report.md", // the file your task asks for
+    label: agentId,
   })),
 );
-for (const file of files) console.log(file.label, file.content.length);
+for (const file of files) console.log(file.label, file.content);
 ```
+
+The path must be a full one under `/home/agent`. The call fails when a file is
+missing.
 
 ## Try one task several times
 
@@ -277,25 +340,10 @@ must be public.
 
 ## Run commands across machines
 
-Without agents, a fleet is a set of machines you run commands on:
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const files = ["cli", "dates", "format"];
-const fleet = await client.fleets.create({
-  machines: files.map((name) => ({ machineId: name })),
-  defaults: { git: { url: "https://github.com/tangle-network/sandbox-demo" } },
-});
-try {
-  const results = await Promise.all(
-    files.map((name) => fleet.exec(name, `node --test test/${name}.test.js`)),
-  );
-  results.forEach((r, i) => console.log(files[i], r.exitCode === 0 ? "pass" : "fail"));
-} finally {
-  await fleet.delete();
-}
-```
+Without agents, a fleet is a set of machines you run commands on. Name them in
+`machines` instead of `agents`, and call `fleet.exec(machineId, command)`.
+[Split a test suite across machines](/sandbox/examples/shard-a-test-suite) is a
+whole program.
 
 `fleet.dispatchExec(command, { machines })` runs one command on many machines
 and returns a result per machine. A command can run for 10 minutes at most, and six
@@ -332,7 +380,7 @@ An agent can spawn its own fleet, with its own share of the money:
 const child = await client.fleets.create({
   agents: 3,
   budgetUsd: 0.5,
-  parent: { fleetId: fleet.fleetId, agentId: "api" },
+  parent: { fleetId: fleet.fleetId, agentId: "cli" },
 });
 console.log((await fleet.children()).length);
 ```
@@ -348,7 +396,7 @@ console.log((await fleet.children()).length);
 {/* sandbox-proof: skip Uses the client initialized in the preceding example */}
 
 ```ts
-const fleet = await client.fleets.list({ fleetId: "release-review" });
+const fleet = await client.fleets.list({ fleetId: "fix-demo" });
 await fleet.delete();
 ```
 
@@ -375,17 +423,23 @@ client = Sandbox()  # reads TANGLE_API_KEY
 fleet = client.fleets.create_with_coordinator(
     CreateSandboxFleetWithCoordinatorOptions(
         defaults=CreateSandboxOptions(max_lifetime_seconds=30 * 60),
-        workers=[SandboxFleetMachineSpec(machine_id="worker-1"), SandboxFleetMachineSpec(machine_id="worker-2")],
+        workers=[
+            SandboxFleetMachineSpec(machine_id="worker-1"),
+            SandboxFleetMachineSpec(machine_id="worker-2"),
+        ],
     )
 )
 try:
-    for result in fleet.dispatch_exec("hostname", FleetExecDispatchOptions(machines=fleet.ids)):
-        print(result["machineId"], result.get("result", {}).get("stdout") or result.get("error"))
+    everywhere = FleetExecDispatchOptions(machines=fleet.ids)
+    for result in fleet.dispatch_exec("nproc", everywhere):
+        output = result.get("result", {}).get("stdout") or result.get("error")
+        print(result["machineId"], output)
 finally:
     fleet.delete()
 ```
 
-The Python SDK refuses shared fleet workspaces.
+It prints each machine's name with its number of processors, for `coordinator`,
+`worker-1` and `worker-2`. The Python SDK refuses shared fleet workspaces.
 
 Agents can manage fleets themselves through the fleet tool packs; see
 [Integrations](/sandbox/integrations).
