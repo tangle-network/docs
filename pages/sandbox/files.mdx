@@ -6,6 +6,8 @@ Put files into a sandbox, read results back, move whole directories in and out, 
 
 ## Write a file and read it back
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -42,8 +44,11 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+tangle sandbox create --name my-project --max-spend-usd 0.10
+echo '- ship the docs' > todo.md
 tangle fs upload my-project ./todo.md /home/agent/notes/todo.md
 tangle fs cat my-project /home/agent/notes/todo.md
+tangle sandbox delete my-project --force
 ```
 </Tabs.Tab>
 </Tabs>
@@ -298,6 +303,8 @@ Options: `glob`, `cwd`, `maxResults`, `ignoreCase` and `context` (lines before a
 
 ## From the CLI
 
+These work on a sandbox you have, here one named `my-project`. Put your own paths in:
+
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
@@ -311,7 +318,7 @@ tangle search my-project TODO --glob '**/*.js'
 tangle search my-project TODO --json   # one match per line
 ```
 
-`upload` and `download` move one file each. `tangle fs exists` exits `1` for a missing path; with `--json` it prints `{ "exists": false }` and exits `0`. The `fs` commands resume a stopped sandbox first; `tangle search` does not.
+`upload` and `download` move one file each; `tangle fs upload -r` sends a folder. `tangle fs exists` exits `1` for a missing path; with `--json` it prints `{ "exists": false }` and exits `0`. The `fs` commands resume a stopped sandbox first; `tangle search` does not.
 
 ## Python
 
@@ -349,6 +356,8 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 To send a local file, pass its bytes: `box.fs.upload_data("data.csv", Path("data.csv").read_bytes())`.
 
 ## REST
+
+`SANDBOX_ID` is the `id` that the [create call](/sandbox/api-reference#a-first-request) answered with.
 
 {/* sandbox-proof: skip REST mutation requires the resource IDs and request data from the surrounding steps */}
 

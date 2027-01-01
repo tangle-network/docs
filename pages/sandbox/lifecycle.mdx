@@ -6,6 +6,8 @@ A sandbox is a Linux machine you create, pause, wake and delete from code or the
 
 ## Create a sandbox and delete it
 
+First time here? [Set your key and install](/sandbox/quickstart#get-an-api-key); that page also shows how to run an example.
+
 <Tabs items={["TypeScript", "Python", "CLI"]} storageKey="sandbox-lang">
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -299,8 +301,12 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
+tangle sandbox create --name my-project --max-spend-usd 0.10
+tangle exec my-project -- "echo 'first draft' > notes.md"
 tangle sandbox stop my-project
 tangle sandbox resume my-project
+tangle exec my-project -- cat notes.md
+tangle sandbox delete my-project --force
 ```
 </Tabs.Tab>
 </Tabs>
@@ -311,19 +317,7 @@ The SDK does not resume for you: a command on a stopped sandbox throws `INVALID_
 
 ### After a resume
 
-A coding agent's credential does not survive a stop. Pass `backend` again on the first prompt after `resume()`:
-
-{/* sandbox-proof: skip Uses the client initialized in the preceding example */}
-
-```ts
-const again = await client.get(boxId);
-if (!again) throw new Error("sandbox not found");
-await again.resume();
-const run = await again.prompt("Implement step 1 of your plan.", {
-  sessionId: "oauth",
-  backend,
-});
-```
+A coding agent's model credential does not survive a stop. Send `backend` again with the first prompt after `resume()`. [Continue after a stop](/sandbox/sessions#continue-after-a-stop) has the whole program.
 
 A resume can also be refused because the platform did not keep some environment values. Branch on the error code and pass the values back:
 
