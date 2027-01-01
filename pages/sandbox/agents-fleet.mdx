@@ -360,10 +360,43 @@ Put the one you like into your checkout with `git apply lanes/lane-1/patch.diff`
 | What the agent made | What you get |
 |---|---|
 | Changed, new and deleted files, images too, whether it committed them or not | In the patch |
+| Skills, commands and rules in folders such as `.claude/skills` and `.cursor/rules`, and everything in `.github` | In the patch |
 | Commits on another branch, a stash, or unpushed work in a second repository | Not in the patch. The sandbox stays, and the command prints how to get each piece. |
-| Files git ignores | Not in the patch. They go with the sandbox, unless you add `--keep`. |
+| A new file in one of those folders with a name like a credential's, such as `server.key` | The same |
+| Files git ignores, and an agent's own sessions and settings, such as `.claude/settings.json` | Not in the patch. The command prints their names, and they go with the sandbox. |
 
-Without `--out`, `tangle lane run` writes to `./lane-runs` and `tangle fleet run` to `./fleet-runs`. With `--json` and no `--out`, `fleet run` writes no files: the patches are in its output.
+To get a file from the last row, keep the sandbox. This agent measures the test coverage, and git is told to ignore the report:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle lane run --profile ./profile.json \
+  --repo https://github.com/tangle-network/sandbox-demo@main \
+  --brief 'Write the test coverage to coverage/lcov.info with node --test. Add coverage/ to .gitignore. Then add a test for the file with the lowest coverage.' \
+  --out ./coverage-run --keep
+```
+
+It ends with something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+[lane 1] patch 2 files +14 -0 → <your folder>/coverage-run/lane-1/patch.diff
+[lane 1] ✓ <time>, <n> tool calls, <tokens>, <cost>
+[lane 1] Not in the patch: coverage/. Git ignores these, or they are an agent's own files. To get one: tangle exec ... <sandbox id> ...
+```
+
+The new test and the changed `.gitignore` are in the patch. Save the report with the sandbox's ID from the last line, then delete the sandbox:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+box=PASTE_THE_ID_HERE
+tangle exec "$box" -- cat coverage/lcov.info > lcov.info
+tangle sandbox delete "$box" --force
+```
+
+Without `--out`, `tangle lane run` writes to `./lane-runs` and `tangle fleet run` to `./fleet-runs`. With `--json` and no `--out`, `fleet run` writes no files: the patches are in its output. Git ignores both folders, so a run isn't committed by accident.
 
 <span id="shell-commands-across-machines" />
 
