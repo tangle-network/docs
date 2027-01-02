@@ -382,6 +382,114 @@ process 4211 answers <h1>Hello from a sandbox</h1>
 
 `box.process.list()` lists processes, and `box.process.get(pid)` returns a handle or `null` when the pid is unknown.
 
+### Restart a server with another setting
+
+A running program keeps the variables it was started with. To change one, stop the program and start it again with the new value in `env`:
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```ts filename="restart-server.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({ agent: false, maxSpendUsd: 0.1, maxLifetimeSeconds: 300 });
+
+// Starts the server and waits until it is ready.
+async function start(greeting: string) {
+  const server = await box.process.spawnExact("python3", ["server.py"], {
+    env: { GREETING: greeting },
+  });
+  for await (const text of server.stdout()) {
+    if (text.includes("ready")) return server;
+  }
+  throw new Error("The server ended before it was ready.");
+}
+
+try {
+  await box.write("server.py", `
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Greeter(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(os.environ["GREETING"].encode())
+
+server = HTTPServer(("", 8000), Greeter)
+print("ready", flush=True)
+server.serve_forever()
+`);
+  const server = await start("Hello");
+  console.log((await box.exec("curl -fsS http://localhost:8000/")).stdout);
+
+  await server.kill("SIGTERM");
+  await server.wait(); // now the port is free again
+  await start("Good morning");
+  console.log((await box.exec("curl -fsS http://localhost:8000/")).stdout);
+} finally {
+  await box.delete();
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+{/* sandbox-proof: run */}
+
+```python filename="restart-server.py"
+from tangle_sandbox import Sandbox
+
+SERVER = """
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Greeter(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(os.environ["GREETING"].encode())
+
+server = HTTPServer(("", 8000), Greeter)
+print("ready", flush=True)
+server.serve_forever()
+"""
+
+
+def start(box, greeting):
+    """Start the server and wait until it is ready."""
+    server = box.process.spawn_exact("python3", ["server.py"], env={"GREETING": greeting})
+    for text in server.stdout():
+        if "ready" in text:
+            return server
+    raise RuntimeError("The server ended before it was ready.")
+
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(agent=False, max_spend_usd=0.1, max_lifetime_seconds=300)
+    try:
+        box.write("server.py", SERVER)
+        server = start(box, "Hello")
+        print(box.exec("curl -fsS http://localhost:8000/").stdout)
+
+        server.kill("SIGTERM")
+        server.wait()  # now the port is free again
+        start(box, "Good morning")
+        print(box.exec("curl -fsS http://localhost:8000/").stdout)
+    finally:
+        box.delete()
+```
+
+</Tabs.Tab>
+</Tabs>
+
+It prints `Hello`, then `Good morning`. Pass every variable the program needs in `env`, not only the one that changes. Each `env` adds to the sandbox's own variables.
+
+To stop it from another program, keep `server.pid` and the sandbox's id, and get the process with `box.process.get(pid)`. Over HTTP you can also [read which variables it was started with](/sandbox/api-reference/runtime#see-how-a-process-was-started).
+
 ### Exact arguments and stdin
 
 `spawnExact(executable, args, options)` runs a program without a shell, so arguments are passed exactly. Its `stdin` option writes those bytes and then closes stdin. For a program you need to type into, open a [terminal](/sandbox/terminals).

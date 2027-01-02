@@ -124,6 +124,7 @@ For every 401, the CLI prints `Authentication failed` and the reason after it.
 | 403 | `This key serves a different product…; it serves router` | It was made for one product. Make one for `sandbox`, or for all. |
 | 403 | `Add and confirm your email to go on.` | [Confirm your email](https://id.tangle.tools/app/account/sign-in). The key then works as it is. |
 | 403 | `A paid seat or positive funded balance is required` | [Add credit](https://id.tangle.tools/app/billing). |
+| 403 | `This needs a key you made yourself…`, code `PERSONAL_KEY_REQUIRED` | A service made this key. Sign in with `tangle auth login`, or use a key from the [keys page](https://id.tangle.tools/app/keys). |
 | 403 | `API key … created this sandbox: wake it with that key…` | The key is fine, but it can't resume this sandbox. Use the key that created it, or press **Resume** in the [dashboard](https://sandbox.tangle.tools/dashboard). |
 
 Some messages end with the key's id, `(evaluated key …)`. Compare it with the ids on the [keys page](https://id.tangle.tools/app/keys): a program often uses an older key from another variable.
@@ -149,6 +150,56 @@ tangle keys create ci-agents --product sandbox --budget-usd 25 --rpm-limit 20 --
 `tangle keys list` shows each key's id, prefix, product, last use and expiry. `tangle keys revoke <keyId>` revokes a key after a confirmation; pass `--yes` to skip it.
 
 `tangle keys create` and `tangle keys revoke` refuse a browser-login session. Sign in with an API key first (`tangle auth login --api-key`) or set `TANGLE_API_KEY`. Use a key you made yourself: one that a coding agent asked you to approve can't manage keys.
+
+### Check a key before an agent uses it
+
+An agent works without you, so its key should have a limit. This check reads what the key may do, and fails when it has no budget or no end date. Run it in CI before the step that starts the agent. It starts no machine and costs nothing. Save as `check-key.mts` and run `npx tsx check-key.mts`:
+
+{/* sandbox-proof: skip Needs a key with a budget and an end date */}
+
+```ts filename="check-key.mts"
+type Key = {
+  name: string;
+  product: string | null; // null: every product
+  budgetUsd: number | null;
+  budgetSpent: number;
+  monthlyBudgetUsd: number | null;
+  expiresAt: string | null;
+};
+
+async function read<T>(path: string): Promise<T> {
+  const answer = await fetch(`https://id.tangle.tools/v1/keys/${path}`, {
+    headers: { authorization: `Bearer ${process.env.TANGLE_API_KEY}` },
+  });
+  if (!answer.ok) throw new Error(`${answer.status}: ${await answer.text()}`);
+  return ((await answer.json()) as { data: T }).data;
+}
+
+const { id } = await read<{ id: string }>("self"); // the key that asks
+const key = await read<Key>(id);
+
+console.log("key    ", key.name);
+console.log("works  ", key.product ? `only for ${key.product}` : "for every product");
+if (key.budgetUsd) console.log("budget ", `$${key.budgetUsd}, $${key.budgetSpent.toFixed(2)} spent`);
+if (key.monthlyBudgetUsd) console.log("monthly", `$${key.monthlyBudgetUsd}`);
+console.log("ends   ", key.expiresAt ?? "never");
+
+if (!key.budgetUsd && !key.monthlyBudgetUsd) throw new Error("Give this key a budget first.");
+if (!key.expiresAt) throw new Error("Give this key an end date first.");
+```
+
+For the key from the command above it prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+key     ci-agents
+works   only for sandbox
+budget  $25, $3.10 spent
+ends    2027-02-01T09:30:00.000Z
+```
+
+`GET /v1/keys/self` answers with the key's `id`, `ownerType`, `product`, `scopes`, `budgetUsd` and `expiresAt`. What it has spent and its monthly budget are in `GET /v1/keys/{id}`. Use a key you made yourself, on the keys page or with `tangle keys create`.
 
 ### Create a key from your own code
 
