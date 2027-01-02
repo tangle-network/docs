@@ -24,6 +24,7 @@ try {
   await box.delete();
 }
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -39,6 +40,7 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
     finally:
         box.delete()
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
@@ -49,20 +51,23 @@ tangle exec my-project -- python3 -c 'print(sum(range(1_000_000)))'
 echo $?   # the remote exit code
 tangle sandbox delete my-project --force
 ```
+
 </Tabs.Tab>
 </Tabs>
 
 The SDK programs print `0 499999500000`: the exit code, then the output.
 
-`exec` returns `{ exitCode, stdout, stderr }`. A non-zero exit code is a result, not an error, so check `exitCode` yourself. The command runs under `/bin/sh -c` in the workspace.
+`exec` returns `{ exitCode, stdout, stderr }`. A non-zero exit code is a result, not an error, so check `exitCode` yourself. The command runs under `/bin/sh -c` in `/home/agent`, or in the cloned repository when the sandbox was created with `git`.
 
-| Option | Effect |
-|---|---|
-| `cwd` | Working directory. |
-| `env` | Extra environment variables for this command. |
+Python SDK `tangle-sandbox` 0.2.1 `box.exec` waits at most 600 seconds. For a longer command, use `box.process.spawn`.
+
+| Option      | Effect                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `cwd`       | Working directory.                                                                              |
+| `env`       | Extra environment variables for this command.                                                   |
 | `timeoutMs` | Ends the command after this long. The default and the ceiling are on [Limits](/sandbox/limits). |
-| `sessionId` | Resolves `cwd` inside that task session's isolated workspace. |
-| `signal` | An `AbortSignal` that cancels the call. |
+| `sessionId` | Resolves `cwd` inside that task session's isolated workspace.                                   |
+| `signal`    | An `AbortSignal` that cancels the call.                                                         |
 
 This program runs a project's tests in its own folder, with a time limit, and prints the totals:
 
@@ -130,13 +135,13 @@ It prints something like:
 PROCESS_TIMEOUT - the last line was: serving
 ```
 
-| The last line | Why it waits | What to do |
-|---|---|---|
-| A server's address, or `watching for changes` | It is meant to run forever. | Start it with [`box.process.spawn()`](#run-a-long-running-process). For tests, turn watch mode off, for example with `CI=true`. |
-| A question such as `Continue? [y/N]` | `exec` has no keyboard, so nobody answers. | Pass the command's own flag, such as `--yes`, or use a [terminal](/sandbox/terminals). |
-| A download or an install that stands still | It is large, or the host can't be reached. | Look for refused hosts with [`box.egress.denials()`](/sandbox/egress). If there are none, raise `timeoutMs`. |
-| It goes on printing | It only needs more time. | Raise `timeoutMs` up to [the limit](/sandbox/limits#commands-and-code), or run it in the background. |
-| Nothing at all | Many programs keep their output back until they end. | Run Python with `-u`, and read the output [while it runs](/sandbox/streaming#stream-a-processs-output). |
+| The last line                                 | Why it waits                                         | What to do                                                                                                                      |
+| --------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| A server's address, or `watching for changes` | It is meant to run forever.                          | Start it with [`box.process.spawn()`](#run-a-long-running-process). For tests, turn watch mode off, for example with `CI=true`. |
+| A question such as `Continue? [y/N]`          | `exec` has no keyboard, so nobody answers.           | Pass the command's own flag, such as `--yes`, or use a [terminal](/sandbox/terminals).                                          |
+| A download or an install that stands still    | It is large, or the host can't be reached.           | Look for refused hosts with [`box.egress.denials()`](/sandbox/egress). If there are none, raise `timeoutMs`.                    |
+| It goes on printing                           | It only needs more time.                             | Raise `timeoutMs` up to [the limit](/sandbox/limits#commands-and-code), or run it in the background.                            |
+| Nothing at all                                | Many programs keep their output back until they end. | Run Python with `-u`, and read the output [while it runs](/sandbox/streaming#stream-a-processs-output).                         |
 
 In the CLI, `tangle exec --timeout 300000` sets the time in milliseconds.
 Python's error has the same code, but not the output. Send it to a file to read it afterwards: `box.exec("npm test > /tmp/test.log 2>&1", timeout_ms=300_000)`.
@@ -203,7 +208,7 @@ To start many sandboxes with the same packages, [build an image](/sandbox/templa
 
 You can also keep a build's packages out of the sandbox: run it in a private Debian container inside a Firecracker sandbox. This needs no `privilege`. Inside the container, root maps to your unprivileged sandbox user.
 
-This example installs `jq` and adds up some orders with it. `--workspace` mounts the sandbox’s `project` directory at `/workspace` in the container, so you can read the result after the container exits.
+This example installs `jq` and adds up some orders with it. `--workspace` mounts the sandbox’s `project` directory at `/workspace` inside that container only. The sandbox workspace itself is `/home/agent`.
 
 {/* sandbox-proof: run */}
 
@@ -371,14 +376,14 @@ It prints something like:
 process 4211 answers <h1>Hello from a sandbox</h1>
 ```
 
-| Handle member | Returns |
-|---|---|
-| `pid`, `command` | The process id and command line. |
-| `status()` | The process record: state, start time and, once it ends, exit time and code. |
-| `wait()` | The exit code, when the process ends. |
-| `logs()` | Async iterable of `stdout`, `stderr` and `gap` entries; a gap reports `missedBytes` that were dropped. |
-| `stdout()`, `stderr()` | Async iterables of one stream's text. |
-| `kill(signal, { tree })` | Sends a signal; `tree: true` signals the whole process tree. |
+| Handle member            | Returns                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `pid`, `command`         | The process id and command line.                                                                       |
+| `status()`               | The process record: state, start time and, once it ends, exit time and code.                           |
+| `wait()`                 | The exit code, when the process ends.                                                                  |
+| `logs()`                 | Async iterable of `stdout`, `stderr` and `gap` entries; a gap reports `missedBytes` that were dropped. |
+| `stdout()`, `stderr()`   | Async iterables of one stream's text.                                                                  |
+| `kill(signal, { tree })` | Sends a signal; `tree: true` signals the whole process tree.                                           |
 
 `box.process.list()` lists processes, and `box.process.get(pid)` returns a handle or `null` when the pid is unknown.
 

@@ -11,32 +11,32 @@ Match an existing call to its TypeScript or Python equivalent, then run a small 
 
 ## What maps to what
 
-| E2B | Tangle Sandbox (TypeScript) | Python |
-|---|---|---|
-| `E2B_API_KEY` | An `sk-tan-` key from [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys), passed as `apiKey` | `api_key` |
-| `Sandbox.create()` | `client.create()` | `client.create()` |
-| `Sandbox.connect(id)` | `client.get(id)` | `client.get(id)` |
-| `sandbox.runCode(code)` | `box.runCode("python", code)`; see [Code interpreter](#code-interpreter) | `box.run_code("python", code)` |
-| `sandbox.commands.run(cmd)` | `box.exec(cmd)` | `box.exec(cmd)` |
-| `commands.run(cmd, { background: true })` | `box.process.spawn(cmd)` | `box.process.spawn(cmd)` |
-| `onStdout` and `onStderr` callbacks | `proc.stdout()` and `proc.stderr()` on a spawned process | Iterate over `proc.stdout()` and `proc.stderr()` |
-| `sandbox.files.write(path, data)` | `box.write(path, data)` or `box.fs.write` | `box.write(path, data)` |
-| `sandbox.files.read(path)` | `box.read(path)` | `box.read(path)` |
-| `sandbox.files.list(path)` | `box.fs.list(path)` | `box.fs.list(path)` |
-| `sandbox.getHost(port)` | `box.previewLinks.create(port)` | `box.preview_links.create(port)` |
-| `sandbox.setTimeout(ms)` | No call extends a running sandbox. Set `idleTimeoutSeconds` on create, which activity renews, and `maxLifetimeSeconds` as the ceiling. | `idle_timeout_seconds`, `max_lifetime_seconds` |
-| Pause and resume | `box.stop()` and `box.resume()`. Files are kept, memory is not; see [What behaves differently](#what-behaves-differently). | `box.stop()`, `box.resume()` |
-| `sandbox.kill()` | `box.delete()` | `box.delete()` |
-| `Template()` and `Template.build` | Install in a sandbox, then `box.snapshot()` and `client.createTemplate()`, or build a Dockerfile; see [Custom templates](#custom-templates) | `environment=`, `template_id=`, `from_snapshot=` with `from_sandbox_id=` |
-| Volumes | `client.volumes.create()`, then `volumes: [{ volumeId, mountPath }]` on create. One sandbox at a time; see [Volumes](/sandbox/volumes) | `client.volumes.create()`, then `volumes=[SandboxVolumeMount(...)]` |
-| PTY | `box.terminals`; see [Shells and terminals](/sandbox/terminals) | `box.terminals` |
+| E2B                                       | Tangle Sandbox (TypeScript)                                                                                                                 | Python                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `E2B_API_KEY`                             | An `sk-tan-` key from [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys), passed as `apiKey`                                      | `api_key`                                                                |
+| `Sandbox.create()`                        | `client.create()`                                                                                                                           | `client.create()`                                                        |
+| `Sandbox.connect(id)`                     | `client.get(id)`                                                                                                                            | `client.get(id)`                                                         |
+| `sandbox.runCode(code)`                   | `box.runCode("python", code)`; see [Code interpreter](#code-interpreter)                                                                    | `box.run_code("python", code)`                                           |
+| `sandbox.commands.run(cmd)`               | `box.exec(cmd)`                                                                                                                             | `box.exec(cmd)`                                                          |
+| `commands.run(cmd, { background: true })` | `box.process.spawn(cmd)`                                                                                                                    | `box.process.spawn(cmd)`                                                 |
+| `onStdout` and `onStderr` callbacks       | `proc.stdout()` and `proc.stderr()` on a spawned process                                                                                    | Iterate over `proc.stdout()` and `proc.stderr()`                         |
+| `sandbox.files.write(path, data)`         | `box.write(path, data)` or `box.fs.write`                                                                                                   | `box.write(path, data)`                                                  |
+| `sandbox.files.read(path)`                | `box.read(path)`                                                                                                                            | `box.read(path)`                                                         |
+| `sandbox.files.list(path)`                | `box.fs.list(path)`                                                                                                                         | `box.fs.list(path)`                                                      |
+| `sandbox.getHost(port)`                   | `box.previewLinks.create(port)`                                                                                                             | `box.preview_links.create(port)`                                         |
+| `sandbox.setTimeout(ms)`                  | No call extends a running sandbox. Set `idleTimeoutSeconds` on create, which activity renews, and `maxLifetimeSeconds` as the ceiling.      | `idle_timeout_seconds`, `max_lifetime_seconds`                           |
+| Pause and resume                          | `box.stop()` and `box.resume()`. Files are kept, memory is not; see [What behaves differently](#what-behaves-differently).                  | `box.stop()`, `box.resume()`                                             |
+| `sandbox.kill()`                          | `box.delete()`                                                                                                                              | `box.delete()`                                                           |
+| `Template()` and `Template.build`         | Install in a sandbox, then `box.snapshot()` and `client.createTemplate()`, or build a Dockerfile; see [Custom templates](#custom-templates) | `environment=`, `template_id=`, `from_snapshot=` with `from_sandbox_id=` |
+| Volumes                                   | `client.volumes.create()`, then `volumes: [{ volumeId, mountPath }]` on create. One sandbox at a time; see [Volumes](/sandbox/volumes)      | `client.volumes.create()`, then `volumes=[SandboxVolumeMount(...)]`      |
+| PTY                                       | `box.terminals`; see [Shells and terminals](/sandbox/terminals)                                                                             | `box.terminals`                                                          |
 
 ## What behaves differently
 
 - **A timeout stops the sandbox; it does not delete it.** The sandbox keeps its files for at least 30 days while your account has credit, or for the [time you set](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). Delete it in `finally` for a one-off job.
 - **A stop does not save memory.** Files in the workspace come back on resume. Do not count on running processes, `/tmp`, kernel variables or packages installed with `apt`: start servers again and reload data after `resume()`, and [put `apt` packages in an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 - **A call to a stopped sandbox fails** with `INVALID_STATE`. `client.get(id)` finds the sandbox but does not wake it, so call `resume()` first.
-- **The home directory is `/home/agent`.** Change hard-coded `/home/user` paths. File calls take paths in the workspace; list `/` with `box.exec("ls /")`.
+- **The home directory is `/home/agent`.** Change hard-coded `/home/user` paths. File calls only reach `/home/agent`. That is also the only folder kept across a stop. List `/` with `box.exec("ls /")`.
 - **Do not rely on `sudo`.** `pip install` and `npm install -g` work without root. For `apt` packages, [run commands as root](/sandbox/commands#run-commands-as-root) or [build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile).
 - **Kernels run Python, JavaScript, TypeScript and Bash.** R and Java have no kernel; run them with `box.exec()` in an image that has them.
 
@@ -129,13 +129,13 @@ For a failed command, check `exitCode` in TypeScript or `exit_code` in Python. I
 
 `runCode` keeps variables between calls, like E2B's default context. Pass a `sessionId` where you used `createCodeContext()`.
 
-| E2B execution | Tangle result |
-|---|---|
-| `execution.logs.stdout`, `execution.logs.stderr` (arrays) | `run.stdout`, `run.stderr` (strings) |
-| `execution.text` | The last expression, as an entry in `run.results` |
-| `execution.results[0].png` | The entry in `run.results` with `type: "image"`; its `data` is base64 PNG |
-| `execution.error` | `run.error` with `name`, `message` and `traceback`, and `run.exitCode` 1 |
-| `onStdout`, `onStderr` | Not available on `runCode`. Stream a spawned process instead; see [Stream output](/sandbox/streaming). |
+| E2B execution                                             | Tangle result                                                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `execution.logs.stdout`, `execution.logs.stderr` (arrays) | `run.stdout`, `run.stderr` (strings)                                                                   |
+| `execution.text`                                          | The last expression, as an entry in `run.results`                                                      |
+| `execution.results[0].png`                                | The entry in `run.results` with `type: "image"`; its `data` is base64 PNG                              |
+| `execution.error`                                         | `run.error` with `name`, `message` and `traceback`, and `run.exitCode` 1                               |
+| `onStdout`, `onStderr`                                    | Not available on `runCode`. Stream a spawned process instead; see [Stream output](/sandbox/streaming). |
 
 This example keeps a list in the kernel, sums it, and saves a chart as `chart.png`.
 
@@ -214,11 +214,11 @@ finally:
 
 ## Custom templates
 
-| E2B template step | Tangle Sandbox |
-|---|---|
+| E2B template step                                         | Tangle Sandbox                                                                                                                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pipInstall`, `npmInstall`, `copy`, `runCmd` without root | Run them once with `box.exec()` and `box.write()`, then [save a personal template](/sandbox/templates-gallery#install-packages-and-save-a-personal-template). No registry needed. |
-| `aptInstall`, `fromImage`, `fromDockerfile` | [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile) and push it to a registry you own. |
-| `setStartCmd` | Not captured. Start the server after create with `box.process.spawn()`, or use a [startup script](/sandbox/startup-scripts). |
+| `aptInstall`, `fromImage`, `fromDockerfile`               | [Build an image](/sandbox/templates-gallery#build-an-image-from-a-dockerfile) and push it to a registry you own.                                                                  |
+| `setStartCmd`                                             | Not captured. Start the server after create with `box.process.spawn()`, or use a [startup script](/sandbox/startup-scripts).                                                      |
 
 ## Call the E2B-compatible REST routes
 
@@ -236,16 +236,16 @@ curl -s -X POST https://sandbox.tangle.tools/e2b/sandboxes \
   -d '{"templateID": "<templateID from /e2b/templates>", "timeout": 600}'
 ```
 
-| Route | Does |
-|---|---|
-| `GET /e2b/templates` | Lists one template per coding agent. Pass its `templateID` to create. |
-| `POST /e2b/sandboxes` | Creates a sandbox and answers once it runs. `timeout` is the lifetime in seconds. |
-| `GET /e2b/sandboxes`, `GET /e2b/sandboxes/{sandboxID}` | Lists sandboxes, or reads one. |
-| `DELETE /e2b/sandboxes/{sandboxID}` | Kills the sandbox and answers after it is removed. |
-| `GET`, `POST`, `DELETE /e2b/sandboxes/{sandboxID}/files`, `GET .../files/list` | Reads, writes, deletes and lists files. |
-| `POST /e2b/sandboxes/{sandboxID}/processes` | Runs a command to completion and answers with its exit code and output. |
-| `GET`, `DELETE /e2b/sandboxes/{sandboxID}/processes/{pid}` | Reads or kills a process. |
-| `POST /e2b/sandboxes/{sandboxID}/timeout` | Answers 501. Set lifetimes on create instead. |
+| Route                                                                          | Does                                                                              |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `GET /e2b/templates`                                                           | Lists one template per coding agent. Pass its `templateID` to create.             |
+| `POST /e2b/sandboxes`                                                          | Creates a sandbox and answers once it runs. `timeout` is the lifetime in seconds. |
+| `GET /e2b/sandboxes`, `GET /e2b/sandboxes/{sandboxID}`                         | Lists sandboxes, or reads one.                                                    |
+| `DELETE /e2b/sandboxes/{sandboxID}`                                            | Kills the sandbox and answers after it is removed.                                |
+| `GET`, `POST`, `DELETE /e2b/sandboxes/{sandboxID}/files`, `GET .../files/list` | Reads, writes, deletes and lists files.                                           |
+| `POST /e2b/sandboxes/{sandboxID}/processes`                                    | Runs a command to completion and answers with its exit code and output.           |
+| `GET`, `DELETE /e2b/sandboxes/{sandboxID}/processes/{pid}`                     | Reads or kills a process.                                                         |
+| `POST /e2b/sandboxes/{sandboxID}/timeout`                                      | Answers 501. Set lifetimes on create instead.                                     |
 
 <Callout type="warning">
 These routes serve plain HTTP callers. The E2B SDK's `commands` and `files` calls connect to the sandbox directly, not to these routes, so port SDK code to the Tangle SDK as shown above.

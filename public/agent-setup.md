@@ -12,6 +12,7 @@ Use [Tangle Docs](https://docs.tangle.tools/) to run code in Sandbox, call a mod
 - Fetch https://docs.tangle.tools/llms.txt first. It is the index of the docs' most useful pages for an agent.
 - Fetch https://docs.tangle.tools/llms-full.txt when you need the full text of every page in one file; it is rebuilt from the docs source on every deploy.
 - Fetch https://docs.tangle.tools/.well-known/tangle-agent.json for the machine-readable manifest: recommended first reads and the scoped packages (`@tangle-network/sandbox` and `@tangle-network/tcloud` on npm, `tangle-sandbox` on PyPI).
+- Fetch https://docs.tangle.tools/.well-known/ai-catalog.json for the MCP servers: the local `tangle mcp serve` stdio server and the hosted computer-use endpoint.
 - The cross-product manifest at https://tangle.tools/.well-known/tangle-agent.json lists every Tangle product.
 
 ## 2. Navigate the docs

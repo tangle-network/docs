@@ -11,7 +11,7 @@ Start sandboxes with your tools already installed: pick an environment, save you
 
 ![The Templates page at sandbox.tangle.tools, Public tab, with the Universal starter environment and its Create sandbox button](/images/docs/templates-public.png)
 
-The default image already carries Python with numpy, pandas, matplotlib and scikit-learn, and Node.js with pnpm and TypeScript. Reach for a template or an image when your coding agent needs more than that.
+The default `universal` image carries Python 3.12 with numpy, pandas, matplotlib and scikit-learn, and Node.js 22 with pnpm and TypeScript. It also includes `curl`, `tar` and `rg`. Coding-agent CLIs such as Claude Code, Codex and OpenCode are installed. Reach for a template or an image when your coding agent needs more than that.
 
 ## Pick an environment
 
@@ -27,6 +27,7 @@ for (const env of await client.environments.list()) {
   console.log(env.id, env.runtimes, env.description);
 }
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -38,6 +39,7 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
     for env in client.environments.list():
         print(env.id, env.description)
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
@@ -45,6 +47,7 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 ```bash
 tangle environments list
 ```
+
 </Tabs.Tab>
 </Tabs>
 
@@ -54,11 +57,11 @@ The list holds `universal`, the default, [three that start with something runnin
 
 Three environments are the default image with something already in it:
 
-| `environment` | What you get |
-|---|---|
-| `web-app` | A new React project in `~/workspace`, and its page at a public preview link |
-| `data-app` | A Python page with a chart and a table (Streamlit), at a public preview link |
-| `desktop` | A screen and a browser that you and the agent share |
+| `environment` | What you get                                                                          |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `web-app`     | A new React project in `/home/agent/workspace`, and its page at a public preview link |
+| `data-app`    | A Python page with a chart and a table (Streamlit), at a public preview link          |
+| `desktop`     | A screen and a browser that you and the agent share                                   |
 
 {/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
 
@@ -224,14 +227,14 @@ const box = await client.create({ environment: image.id, runtime: "docker", maxS
 
 `Image.fromDockerfile(text)` takes a Dockerfile you already have.
 
-| Rule | Detail |
-|---|---|
-| `tag` | A full address in a registry you own. A build without it is refused. |
-| Key | Your account's key. The key inside a sandbox is refused with `SANDBOX_KEY_RESOURCE_FORBIDDEN`. |
-| Machine | 2 CPUs, 4 GB of memory, 20 GB of disk |
-| Time | 15 minutes at most. Set less with `timeout`, in milliseconds. |
+| Rule               | Detail                                                                                                                                                                                                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tag`              | A full address in a registry you own. A build without it is refused.                                                                                                                                                                                                                      |
+| Key                | Your account's key. The key inside a sandbox is refused with `SANDBOX_KEY_RESOURCE_FORBIDDEN`.                                                                                                                                                                                            |
+| Machine            | 2 CPUs, 4 GB of memory, 20 GB of disk                                                                                                                                                                                                                                                     |
+| Time               | 15 minutes at most. Set less with `timeout`, in milliseconds.                                                                                                                                                                                                                             |
 | Sites it can reach | Docker Hub, GHCR and the registries your Dockerfile names; the package sites of Debian, Ubuntu, Alpine, Fedora, CentOS Stream and NodeSource; PyPI, conda, npm, Go, crates.io, RubyGems, Maven, Gradle, NuGet and Packagist; Hugging Face; GitHub. Add up to 32 more with `allowDomains`. |
-| Secrets | A build can't use any. Don't pass one as a build argument: a step can leave it in the image. |
+| Secrets            | A build can't use any. Don't pass one as a build argument: a step can leave it in the image.                                                                                                                                                                                              |
 
 The build runs on a machine of its own that is deleted when it ends. It can't reach your other sandboxes.
 

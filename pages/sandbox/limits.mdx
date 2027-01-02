@@ -10,12 +10,12 @@ import { SandboxLimit, sandboxLimitsSource } from "../../components/SandboxLimit
 
 ## Limits by plan
 
-| | Pay as you go | Pro | Team |
-|---|---|---|---|
-| A month | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_MONTHLY" /> | <SandboxLimit name="PLAN_PRO_MONTHLY" /> | <SandboxLimit name="PLAN_TEAM_MONTHLY" /> |
-| Sandboxes running at once | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_RUNNING" /> | <SandboxLimit name="PLAN_PRO_RUNNING" /> | <SandboxLimit name="PLAN_TEAM_RUNNING" /> |
-| Largest sandbox | 16 vCPU, 32 GiB memory, 512 GiB disk | The same | The same |
-| [API requests per minute](#api-rate-limit) | 60 | 300 | 1,000 |
+|                                            | Pay as you go                                      | Pro                                      | Team                                      |
+| ------------------------------------------ | -------------------------------------------------- | ---------------------------------------- | ----------------------------------------- |
+| A month                                    | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_MONTHLY" /> | <SandboxLimit name="PLAN_PRO_MONTHLY" /> | <SandboxLimit name="PLAN_TEAM_MONTHLY" /> |
+| Sandboxes running at once                  | <SandboxLimit name="PLAN_PAY_AS_YOU_GO_RUNNING" /> | <SandboxLimit name="PLAN_PRO_RUNNING" /> | <SandboxLimit name="PLAN_TEAM_RUNNING" /> |
+| Largest sandbox                            | 16 vCPU, 32 GiB memory, 512 GiB disk               | The same                                 | The same                                  |
+| [API requests per minute](#api-rate-limit) | 60                                                 | 300                                      | 1,000                                     |
 
 Stopped sandboxes don't count toward the 1,000 GiB of disk. A create or resume that would go over it fails with a `429` and the reason `IN_FLIGHT_LIMIT`. [Every reason and its fix](/sandbox/errors#quota-reasons).
 
@@ -26,10 +26,10 @@ A request over a fixed size limit fails with `PAYLOAD_TOO_LARGE` (413); see [Err
 
 From the create request to a running sandbox, measured in production on Firecracker microVMs from 15 to 17 December 2026:
 
-| Test | Median | 95% were faster than | Sandboxes |
-|---|---|---|---|
-| Tests that make one sandbox each | 540 ms | 2.6 seconds | 34 |
-| Eight tests running at once on shared hosts, each starting with a new sandbox | 1.8 seconds | 4.5 seconds | 383 |
+| Test                                                                          | Median      | 95% were faster than | Sandboxes |
+| ----------------------------------------------------------------------------- | ----------- | -------------------- | --------- |
+| Tests that make one sandbox each                                              | 540 ms      | 2.6 seconds          | 34        |
+| Eight tests running at once on shared hosts, each starting with a new sandbox | 1.8 seconds | 4.5 seconds          | 383       |
 
 The [benchmarks page](https://tangle.tools/benchmarks/) has the newest numbers, how they are measured, and the time to a first command and a first agent reply.
 
@@ -76,11 +76,11 @@ tangle sandbox shapes
 </Tabs.Tab>
 </Tabs>
 
-| Field | Meaning |
-|---|---|
-| `maxConcurrentSandboxes` | Sandboxes that can run at once. `0` means no limit. Over it, a create fails with `QUOTA_EXCEEDED` (429) and the reason `CONCURRENT_LIMIT`. |
-| `limits.maxCpuCores`, `limits.maxRamGB`, `limits.maxStorageGB` | The largest size of one sandbox. |
-| `ceiling` from shapes | The largest `cpuCores`, `memoryMB` and `diskGB` a create can ask for. Over it, a create fails with `RESOURCES_EXCEED_LIMIT` (400). |
+| Field                                                          | Meaning                                                                                                                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `maxConcurrentSandboxes`                                       | Sandboxes that can run at once. `0` means no limit. Over it, a create fails with `QUOTA_EXCEEDED` (429) and the reason `CONCURRENT_LIMIT`. |
+| `limits.maxCpuCores`, `limits.maxRamGB`, `limits.maxStorageGB` | The largest size of one sandbox.                                                                                                           |
+| `ceiling` from shapes                                          | The largest `cpuCores`, `memoryMB` and `diskGB` a create can ask for. Over it, a create fails with `RESOURCES_EXCEED_LIMIT` (400).         |
 
 A create that sends no `resources` gets 2 GiB of disk. Set `resources.diskGB` to get more, up to your ceiling.
 
@@ -88,22 +88,22 @@ A create that sends no `resources` gets 2 GiB of disk. Set `resources.diskGB` to
 
 Your account can make 60 requests a minute on Pay as you go, 300 on Pro and 1,000 on Team. The limit applies to authenticated `/v1/` requests, and each kind of request is counted on its own:
 
-| Bucket | Requests | Pay as you go | Pro | Team |
-|---|---|---|---|---|
-| `runtime` | Commands, files, coding-agent turns and other work inside a sandbox | 60 | 300 | 1,000 |
-| `read` | Other `GET` and `HEAD` requests, such as status polls | 60 | 300 | 1,000 |
-| `management` | Other requests, such as create, stop and delete | 60 | 300 | 1,000 |
-| `usage` | The usage breakdown, `GET /v1/usage/breakdown` | 30 | 30 | 30 |
+| Bucket       | Requests                                                            | Pay as you go | Pro | Team  |
+| ------------ | ------------------------------------------------------------------- | ------------- | --- | ----- |
+| `runtime`    | Commands, files, coding-agent turns and other work inside a sandbox | 60            | 300 | 1,000 |
+| `read`       | Other `GET` and `HEAD` requests, such as status polls               | 60            | 300 | 1,000 |
+| `management` | Other requests, such as create, stop and delete                     | 60            | 300 | 1,000 |
+| `usage`      | The usage breakdown, `GET /v1/usage/breakdown`                      | 30            | 30  | 30    |
 
 So a busy sandbox cannot use up the budget you need to create or delete sandboxes.
 Every response carries these headers:
 
-| Header | Value |
-|---|---|
-| `X-RateLimit-Limit` | Requests per minute in this bucket |
-| `X-RateLimit-Remaining` | Requests left in the current window |
-| `X-RateLimit-Reset` | When the window resets, in Unix seconds |
-| `X-RateLimit-Bucket` | `runtime`, `read`, `management` or `usage` |
+| Header                  | Value                                      |
+| ----------------------- | ------------------------------------------ |
+| `X-RateLimit-Limit`     | Requests per minute in this bucket         |
+| `X-RateLimit-Remaining` | Requests left in the current window        |
+| `X-RateLimit-Reset`     | When the window resets, in Unix seconds    |
+| `X-RateLimit-Bucket`    | `runtime`, `read`, `management` or `usage` |
 
 Over the limit, the API answers 429 with a `Retry-After` header and this body:
 
@@ -133,34 +133,35 @@ A key created with `--rpm-limit` also has its own requests-per-minute cap; see [
 
 ## Sandbox lifetimes
 
-| Setting | Limit |
-|---|---|
-| `deleteAfterStoppedSeconds` | At least 300. Without it, a stopped sandbox keeps its files for at least 30 days while your account has credit. [When the credit runs out](/sandbox/cost#stopped-sandboxes-and-snapshots), for 7 days. |
-| `coldTimeoutSeconds` | At least 1. |
-| `name` | Up to 256 characters. |
-| Stored [secrets](/sandbox/secrets) | 1,024 for each person, 50 for each team. |
-| Branches per `box.branch()` call | 1 to 16. |
-| `resources.pids`, the processes and threads of a Docker sandbox | 3,584 unless you set it. At most 7 for each MiB of memory: 28,672 with 4096 MiB. Over it, a create fails with `RESOURCES_EXCEED_LIMIT`. A Firecracker sandbox ignores it. |
+| Setting                                                         | Limit                                                                                                                                                                                                  |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `deleteAfterStoppedSeconds`                                     | At least 300. Without it, a stopped sandbox keeps its files for at least 30 days while your account has credit. [When the credit runs out](/sandbox/cost#stopped-sandboxes-and-snapshots), for 7 days. |
+| `coldTimeoutSeconds`                                            | At least 1.                                                                                                                                                                                            |
+| `name`                                                          | Up to 256 characters.                                                                                                                                                                                  |
+| Stored [secrets](/sandbox/secrets)                              | 1,024 for each person, 50 for each team.                                                                                                                                                               |
+| Branches per `box.branch()` call                                | 1 to 16.                                                                                                                                                                                               |
+| `resources.pids`, the processes and threads of a Docker sandbox | 3,584 unless you set it. At most 7 for each MiB of memory: 28,672 with 4096 MiB. Over it, a create fails with `RESOURCES_EXCEED_LIMIT`. A Firecracker sandbox ignores it.                              |
 
 ## Commands and code
 
-| Limit | Value |
-|---|---|
-| `box.exec()` `timeoutMs` in TypeScript | Default 30,000 ms. Allowed 100 to 3,600,000 ms (1 hour). |
-| `box.exec()` `timeout_ms` in Python, and a blocking command over HTTP | Default 30,000 ms in Python, 60,000 ms over HTTP. Stay within 600,000 ms (10 minutes): the connection doesn't wait longer. |
-| `tangle exec --timeout` | Default 60,000 ms. |
-| `box.runCode()` request timeout | 60,000 ms by default. |
+| Limit                                                          | Value                                                                                                 |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `box.exec()` `timeoutMs` in TypeScript                         | Default 30,000 ms. Allowed 100 to 3,600,000 ms (1 hour).                                              |
+| `box.exec()` `timeout_ms` in Python SDK `tangle-sandbox` 0.2.1 | Default 30,000 ms. The call waits at most 600 seconds. For a longer command, use `box.process.spawn`. |
+| A blocking command over HTTP                                   | Default 60,000 ms. Stay within 600,000 ms (10 minutes): the connection does not wait longer.          |
+| `tangle exec --timeout`                                        | Default 60,000 ms.                                                                                    |
+| `box.runCode()` request timeout                                | 60,000 ms by default.                                                                                 |
 
 Over its time, a command is stopped and the call fails with `PROCESS_TIMEOUT` (408). [Find out why it hangs](/sandbox/commands#when-a-command-hangs). Work that takes longer belongs in a [background process](/sandbox/commands#run-a-long-running-process).
 
 ## Coding-agent runs
 
-| Limit | Value |
-|---|---|
+| Limit                              | Value                                                                                                                                                                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ttlMs`, how long one run can live | Default 1 hour. No upper limit: a run ends when it finishes, when its `ttlMs` passes, or when spend stops it — the sandbox's `maxSpendUsd`, the key's budget, or your balance. Set `maxSpendUsd` on any sandbox you leave running. |
-| A blocking `prompt()` call | Waits at most 1 hour. For longer runs, stream the turn or send it as a session message. |
-| One text part in a prompt | 2,000,000 bytes, base64-encoded. |
-| `tangle agent prompt --timeout` | Default 300,000 ms. |
+| A blocking `prompt()` call         | Waits at most 1 hour. For longer runs, stream the turn or send it as a session message.                                                                                                                                            |
+| One text part in a prompt          | 2,000,000 bytes, base64-encoded.                                                                                                                                                                                                   |
+| `tangle agent prompt --timeout`    | Default 300,000 ms.                                                                                                                                                                                                                |
 
 See [Sessions](/sandbox/sessions) and [Stream output](/sandbox/streaming).
 
@@ -168,76 +169,76 @@ See [Sessions](/sandbox/sessions) and [Stream output](/sandbox/streaming).
 
 Where the published TypeScript SDK states a limit, the value here is read from it (<code>{sandboxLimitsSource}</code>) each time this site is built. The service enforces the same values.
 
-| Limit | Value |
-|---|---|
-| Body of a request sent through the API to a sandbox | <SandboxLimit name="SANDBOX_PROXY_REQUEST_MAX_BYTES" /> |
-| Body of a file request sent straight to the sandbox | 32 MiB |
-| Content of one file write | <SandboxLimit name="FILE_DECODED_WRITE_MAX_BYTES" /> |
-| One multipart upload | <SandboxLimit name="FILE_MULTIPART_UPLOAD_MAX_BYTES" /> |
-| One archive upload | 10 MiB |
-| One JSON file read | 10 MiB |
-| One chunked upload, such as `box.fs.upload(localPath)` | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent in parts of <SandboxLimit name="FILE_UPLOAD_PART_MAX_BYTES" />. |
-| All chunked uploads open in one sandbox at once | 4 GiB. Over it, a new upload fails with 429; retry when one finishes. |
-| A whole directory, with `box.uploadDirectory()` or `box.fs.uploadDir()` | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent as one chunked upload. |
-| Inline file content in a create request | 256 KiB. Write larger files after the sandbox starts. |
-| File write through the E2B-compatible routes | 5 MiB |
+| Limit                                                                   | Value                                                                                                                       |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Body of a request sent through the API to a sandbox                     | <SandboxLimit name="SANDBOX_PROXY_REQUEST_MAX_BYTES" />                                                                     |
+| Body of a file request sent straight to the sandbox                     | 32 MiB                                                                                                                      |
+| Content of one file write                                               | <SandboxLimit name="FILE_DECODED_WRITE_MAX_BYTES" />                                                                        |
+| One multipart upload                                                    | <SandboxLimit name="FILE_MULTIPART_UPLOAD_MAX_BYTES" />                                                                     |
+| One archive upload                                                      | 10 MiB                                                                                                                      |
+| One JSON file read                                                      | 10 MiB                                                                                                                      |
+| One chunked upload, such as `box.fs.upload(localPath)`                  | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent in parts of <SandboxLimit name="FILE_UPLOAD_PART_MAX_BYTES" />. |
+| All chunked uploads open in one sandbox at once                         | 4 GiB. Over it, a new upload fails with 429; retry when one finishes.                                                       |
+| A whole directory, with `box.uploadDirectory()` or `box.fs.uploadDir()` | <SandboxLimit name="FILE_UPLOAD_SESSION_MAX_BYTES" />, sent as one chunked upload.                                          |
+| Inline file content in a create request                                 | 256 KiB. Write larger files after the sandbox starts.                                                                       |
+| File write through the E2B-compatible routes                            | 5 MiB                                                                                                                       |
 
 ## Batches
 
-| Limit | Value |
-|---|---|
-| Tasks per batch | <SandboxLimit name="BATCH_MAX_TASKS" /> |
-| Coding agents per batch | 20 |
-| One task message | <SandboxLimit name="BATCH_MAX_MESSAGE_LENGTH" /> characters |
-| Whole batch request | <SandboxLimit name="BATCH_MAX_REQUEST_BYTES" /> |
-| Shared context | <SandboxLimit name="BATCH_MAX_CONTEXT_BYTES" /> |
-| AgentProfile | <SandboxLimit name="BATCH_MAX_PROFILE_BYTES" /> |
-| JSON nesting | 16 levels |
-| Batch or task `timeoutMs` | <SandboxLimit name="BATCH_MAX_TIMEOUT_MS" /> (24 hours) |
+| Limit                     | Value                                                       |
+| ------------------------- | ----------------------------------------------------------- |
+| Tasks per batch           | <SandboxLimit name="BATCH_MAX_TASKS" />                     |
+| Coding agents per batch   | 20                                                          |
+| One task message          | <SandboxLimit name="BATCH_MAX_MESSAGE_LENGTH" /> characters |
+| Whole batch request       | <SandboxLimit name="BATCH_MAX_REQUEST_BYTES" />             |
+| Shared context            | <SandboxLimit name="BATCH_MAX_CONTEXT_BYTES" />             |
+| AgentProfile              | <SandboxLimit name="BATCH_MAX_PROFILE_BYTES" />             |
+| JSON nesting              | 16 levels                                                   |
+| Batch or task `timeoutMs` | <SandboxLimit name="BATCH_MAX_TIMEOUT_MS" /> (24 hours)     |
 
 ## Network
 
-| Limit | Value |
-|---|---|
-| `box.egress.denials()` `limit` | Up to 50 per call |
-| `box.egress.activity()` `limit` | Up to 500 per call |
-| `allowDomains` in an egress policy | 100 entries |
+| Limit                              | Value              |
+| ---------------------------------- | ------------------ |
+| `box.egress.denials()` `limit`     | Up to 50 per call  |
+| `box.egress.activity()` `limit`    | Up to 500 per call |
+| `allowDomains` in an egress policy | 100 entries        |
 
 ## Preview links
 
 Preview links (`https://<sandbox>-<port>.tangle.sh`) have limits of their own. SDK and CLI traffic does not go through them.
 
-| Limit | Value |
-|---|---|
-| Time between reads on one request | 125 seconds |
-| Request body | 100 MB |
-| WebSocket connections | Can drop during edge network updates. Reconnect, as a dev server's hot reload does. |
+| Limit                             | Value                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------- |
+| Time between reads on one request | 125 seconds                                                                         |
+| Request body                      | 100 MB                                                                              |
+| WebSocket connections             | Can drop during edge network updates. Reconnect, as a dev server's hot reload does. |
 
 ## SDK request timeouts
 
 Each SDK call has a request deadline. Pass `timeoutMs` on the call, or on the client, to change it.
 
-| TypeScript call | Default deadline |
-|---|---|
-| Any call without its own deadline | 30,000 ms |
-| `client.create()`, from request to running | 120,000 ms |
-| `client.create()` with a GPU | 900,000 ms |
-| `box.runCode()` | 60,000 ms |
-| `box.snapshot()` | 600,000 ms |
-| Waiting for a background operation | 600,000 ms |
-| `client.deleteMatching()` | 120,000 ms, or 300,000 ms when waiting until removed |
-| Fleet dispatch | 600,000 ms |
-| Preview link ready | 120,000 ms |
-| Terminal connect | 15,000 ms |
+| TypeScript call                            | Default deadline                                     |
+| ------------------------------------------ | ---------------------------------------------------- |
+| Any call without its own deadline          | 30,000 ms                                            |
+| `client.create()`, from request to running | 120,000 ms                                           |
+| `client.create()` with a GPU               | 900,000 ms                                           |
+| `box.runCode()`                            | 60,000 ms                                            |
+| `box.snapshot()`                           | 600,000 ms                                           |
+| Waiting for a background operation         | 600,000 ms                                           |
+| `client.deleteMatching()`                  | 120,000 ms, or 300,000 ms when waiting until removed |
+| Fleet dispatch                             | 600,000 ms                                           |
+| Preview link ready                         | 120,000 ms                                           |
+| Terminal connect                           | 15,000 ms                                            |
 
 `box.exec()` waits for its `timeoutMs` plus 15,000 ms.
 
-| Python | Default |
-|---|---|
-| `Sandbox(timeout_ms=...)`, any call | 30,000 ms |
-| Streaming calls | 300 seconds |
-| Fleet dispatch | 600 seconds |
-| `box.wait_for()` | 120,000 ms, polling every 2,000 ms |
+| Python                              | Default                            |
+| ----------------------------------- | ---------------------------------- |
+| `Sandbox(timeout_ms=...)`, any call | 30,000 ms                          |
+| Streaming calls                     | 300 seconds                        |
+| Fleet dispatch                      | 600 seconds                        |
+| `box.wait_for()`                    | 120,000 ms, polling every 2,000 ms |
 
 ## Next steps
 

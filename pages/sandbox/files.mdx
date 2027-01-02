@@ -24,6 +24,7 @@ try {
   await box.delete();
 }
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: run */}
@@ -39,6 +40,7 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
     finally:
         box.delete()
 ```
+
 </Tabs.Tab>
 <Tabs.Tab>
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
@@ -50,10 +52,11 @@ tangle fs upload my-project ./todo.md /home/agent/notes/todo.md
 tangle fs cat my-project /home/agent/notes/todo.md
 tangle sandbox delete my-project --force
 ```
+
 </Tabs.Tab>
 </Tabs>
 
-`write` creates missing parent directories. `read` and `write` are for UTF-8 text; use `upload`, `uploadData` and `download` for binary files. A relative path resolves from the workspace root. To make a script executable, pass `mode: 0o755` as an option of `write`.
+`write` creates missing parent directories. `read` and `write` are for UTF-8 text; use `upload`, `uploadData` and `download` for binary files. The workspace root is `/home/agent`. A relative path resolves from `/home/agent`. File calls only reach `/home/agent`. To make a script executable, pass `mode: 0o755` as an option of `write`.
 
 ### Write only when nothing changed underneath you
 
@@ -185,15 +188,15 @@ It prints something like:
 [ 'data.tar.gz', 'lines.txt' ]
 ```
 
-| Method | Use it for |
-|---|---|
-| `upload(local, remote, options)` | One local file, checksum-verified, in chunks. `overwrite`, `permissions` and `onProgress` are options. To continue a large upload after a failure, pass `keepSessionOnFailure: true`, save the `uploadId` that `onSession` gives you, and pass it as `resumeUploadId` next time. |
-| `uploadData(remote, data, options)` | A `Blob`, `ArrayBuffer`, typed array or string, from a browser or a Worker with no local disk. |
-| `uploadDir(localDir, remoteDir)` | A local directory as a tar, keeping structure and permissions. |
-| `download(remote, local, options)` | One file, binary-safe. `maxBytes`, `expectedSize` and `expectedSha256` bound and verify it. |
-| `downloadDir(remoteDir, localDir)` | A directory, extracted locally. |
-| `downloadArchive(remoteDir, localPath)` | A directory as `tar.gz`, including hidden files, with a SHA-256 receipt. |
-| `openArchive(remoteDir)` | The same archive as a `ReadableStream`, to pipe to object storage from a Worker. |
+| Method                                  | Use it for                                                                                                                                                                                                                                                                       |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `upload(local, remote, options)`        | One local file, checksum-verified, in chunks. `overwrite`, `permissions` and `onProgress` are options. To continue a large upload after a failure, pass `keepSessionOnFailure: true`, save the `uploadId` that `onSession` gives you, and pass it as `resumeUploadId` next time. |
+| `uploadData(remote, data, options)`     | A `Blob`, `ArrayBuffer`, typed array or string, from a browser or a Worker with no local disk.                                                                                                                                                                                   |
+| `uploadDir(localDir, remoteDir)`        | A local directory as a tar, keeping structure and permissions.                                                                                                                                                                                                                   |
+| `download(remote, local, options)`      | One file, binary-safe. `maxBytes`, `expectedSize` and `expectedSha256` bound and verify it.                                                                                                                                                                                      |
+| `downloadDir(remoteDir, localDir)`      | A directory, extracted locally.                                                                                                                                                                                                                                                  |
+| `downloadArchive(remoteDir, localPath)` | A directory as `tar.gz`, including hidden files, with a SHA-256 receipt.                                                                                                                                                                                                         |
+| `openArchive(remoteDir)`                | The same archive as a `ReadableStream`, to pipe to object storage from a Worker.                                                                                                                                                                                                 |
 
 ### Let a user download a folder
 
@@ -267,14 +270,14 @@ after
 
 `list`, `stat`, `delete` and `rename` throw `NOT_FOUND` for a missing path. `delete` needs `recursive: true` for a non-empty directory. `rename` replaces a regular file atomically and fails across filesystems.
 
-| Method | Returns |
-|---|---|
-| `stat(path)` | Size, times, owner and permissions of one path. |
-| `exists(path)` | `true` or `false`. |
-| `mkdir(path, { recursive })` | Nothing. `recursive: true` makes the parents too. |
-| `readBatch(paths)` | Several files at once, with per-file errors. |
-| `tree(path)` | File metadata for a whole directory tree. |
-| `usage(path)` | [How much space a folder takes](#see-how-much-space-a-folder-takes). |
+| Method                       | Returns                                                              |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `stat(path)`                 | Size, times, owner and permissions of one path.                      |
+| `exists(path)`               | `true` or `false`.                                                   |
+| `mkdir(path, { recursive })` | Nothing. `recursive: true` makes the parents too.                    |
+| `readBatch(paths)`           | Several files at once, with per-file errors.                         |
+| `tree(path)`                 | File metadata for a whole directory tree.                            |
+| `usage(path)`                | [How much space a folder takes](#see-how-much-space-a-folder-takes). |
 
 ## React when files change
 

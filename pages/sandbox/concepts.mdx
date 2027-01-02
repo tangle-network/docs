@@ -14,9 +14,9 @@ This page explains the states a sandbox moves through, what it keeps when it sto
 
 Every sandbox runs on one of two runtimes. Choose with `runtime` on create, or leave it out for the platform default.
 
-| `runtime` | Isolation |
-|---|---|
-| `docker` | A container on the host's kernel. |
+| `runtime`     | Isolation                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `docker`      | A container on the host's kernel.                                                                                                                                                          |
 | `firecracker` | A microVM with its own kernel. Commands can [run as root](/sandbox/commands#run-commands-as-root) in it. Name a [container image](/sandbox/templates-gallery#custom-images) by its digest. |
 
 Run `tangle environments list` to see each image's runtimes.
@@ -96,15 +96,15 @@ A create that sends no `resources` gets a smaller disk than the default preset n
 
 `box.status` is one of these values.
 
-| Status | Meaning |
-|---|---|
-| `pending` | The create was accepted. |
-| `provisioning` | The sandbox is starting. |
-| `running` | Commands, files and coding agents work. |
-| `stopped` | Compute is off and the disk is kept. Resume to run again. |
-| `failed` | The sandbox could not start or broke. `box.error` holds the reason. |
-| `expired` | The sandbox can no longer run. Treat it like `deleted`. |
-| `deleted` | The sandbox is gone. |
+| Status         | Meaning                                                             |
+| -------------- | ------------------------------------------------------------------- |
+| `pending`      | The create was accepted.                                            |
+| `provisioning` | The sandbox is starting.                                            |
+| `running`      | Commands, files and coding agents work.                             |
+| `stopped`      | Compute is off and the disk is kept. Resume to run again.           |
+| `failed`       | The sandbox could not start or broke. `box.error` holds the reason. |
+| `expired`      | The sandbox can no longer run. Treat it like `deleted`.             |
+| `deleted`      | The sandbox is gone.                                                |
 
 {/* sandbox-proof: skip Architecture diagram source */}
 
@@ -125,10 +125,10 @@ In Python, `resume()` can return earlier, so call `wait_for(SandboxStatus.RUNNIN
 
 ## Timers stop a sandbox; only delete removes it
 
-| Option | What happens |
-|---|---|
-| `idleTimeoutSeconds` | The sandbox stops after this long with no activity. |
-| `maxLifetimeSeconds` | The sandbox stops this long after create or resume. A running agent turn can [get more time](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). Each resume starts a new interval. |
+| Option                      | What happens                                                                                                                                                                                                                                                      |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `idleTimeoutSeconds`        | The sandbox stops after this long with no activity.                                                                                                                                                                                                               |
+| `maxLifetimeSeconds`        | The sandbox stops this long after create or resume. A running agent turn can [get more time](/sandbox/lifecycle#timers-that-stop-or-delete-a-sandbox). Each resume starts a new interval.                                                                         |
 | `deleteAfterStoppedSeconds` | A stopped sandbox is deleted after this long. Resume restarts the clock. Without it, a stopped sandbox keeps its files for at least 30 days while your account has credit. [When the credit runs out](/sandbox/cost#stopped-sandboxes-and-snapshots), for 7 days. |
 
 ### What counts as activity
@@ -149,13 +149,13 @@ See [Create, stop and delete](/sandbox/lifecycle) and [Pricing and spend](/sandb
 
 ## What survives a stop
 
-| Kept | Lost |
-|---|---|
-| Files in the workspace | Running processes, including dev servers. Start them again after resume. |
+| Kept                                      | Lost                                                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Files in `/home/agent`                    | Running processes, including dev servers. Start them again after resume.                                                      |
 | Coding-agent conversations, by session id | Your own model key, if you sent it with a message. [Send it with the message](/sandbox/sessions#continue-after-a-stop) again. |
-| Snapshots | |
+| Snapshots                                 |                                                                                                                               |
 
-A long stop can release the sandbox's compute. Resume then starts it again from its saved workspace under the same id, which takes longer.
+A long stop can release the sandbox's compute. Resume then starts it again from the saved files in `/home/agent` under the same id, which takes longer. Only `/home/agent` is kept across a stop.
 
 ## The coding agent inside a sandbox
 
@@ -184,29 +184,29 @@ Use separate sandboxes for separate customers or for code that must not see each
 
 ## Terms used in these docs
 
-| Term | Meaning | Read more |
-|---|---|---|
-| Sandbox | An isolated Linux workspace with a lifetime and a network policy. | [Create, stop and delete](/sandbox/lifecycle) |
-| Coding agent | The agent installed in a sandbox, such as Claude Code, Codex or OpenCode. | [Run a coding agent](/sandbox/cloud-agents) |
-| Session | One conversation with a coding agent. Reuse its id to continue it. | [Sessions](/sandbox/sessions) |
-| Turn | One prompt and the agent's work on it. | [Sessions](/sandbox/sessions) |
-| AgentProfile | The model, instructions, tools, MCP servers and permissions a coding agent runs with. | [AgentProfiles](/sandbox/cloud-agents-profiles) |
-| Template | A saved starting point that new sandboxes are created from. | [Templates and images](/sandbox/templates-gallery) |
-| Environment | A named image a sandbox starts from. | [Templates and images](/sandbox/templates-gallery) |
-| Snapshot | A saved copy of a sandbox's files that you can restore or create from. | [Snapshots and forks](/sandbox/snapshots) |
-| Branch | A copy of a running sandbox, made in one call. | [Snapshots and forks](/sandbox/snapshots) |
-| Preview link | A public URL that reaches a port inside the sandbox. | [Ports and preview links](/sandbox/ports-previews) |
-| Fleet | Several sandboxes under one budget and lifecycle. | [Fleets](/sandbox/agents-fleet) |
-| Instance | One named sandbox per key, such as one per end user. | [One sandbox per user](/sandbox/instances) |
-| Line | An email, iMessage or voice number that reaches a coding agent. | [Email, iMessage and voice lines](/sandbox/lines) |
-| Scoped token | A short-lived token that lets a browser reach one sandbox. | [API keys and tokens](/sandbox/authentication) |
-| Supervisor, worker | A supervisor is an agent that hands out work. Each worker is a coding agent it started, in its own sandbox, under one shared budget. | [Supervise agents](/sandbox/agent-runtime) |
-| Connection | An account such as Gmail, GitHub or Slack that an agent may use. | [Connections](/sandbox/connections) |
-| Network policy (egress) | The rule for which hosts a sandbox can reach: `open`, `strict` or `blocked`. | [Network access](/sandbox/egress) |
-| Egress proxy | The program beside each sandbox that carries its outgoing traffic and applies the network policy. The agent cannot change it. | [Network access](/sandbox/egress) |
-| Box custody | A secret the sandbox holds as an environment variable. Code in the sandbox can read it. | [Secrets](/sandbox/secrets#choose-who-holds-the-value) |
-| Proxy custody | A secret the egress proxy holds. The sandbox gets a **placeholder**, and the proxy adds the real value only to the requests you allowed. | [Secrets](/sandbox/secrets#choose-who-holds-the-value) |
-| Provider | In the Router docs, a company that runs a model. In the runtime docs, a package that runs an agent on one sandbox cloud, such as E2B or Daytona. | [Routing](/gateway/how-routing-works), [other clouds](/sandbox/other-providers) |
+| Term                    | Meaning                                                                                                                                          | Read more                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Sandbox                 | An isolated Linux workspace with a lifetime and a network policy.                                                                                | [Create, stop and delete](/sandbox/lifecycle)                                   |
+| Coding agent            | The agent installed in a sandbox, such as Claude Code, Codex or OpenCode.                                                                        | [Run a coding agent](/sandbox/cloud-agents)                                     |
+| Session                 | One conversation with a coding agent. Reuse its id to continue it.                                                                               | [Sessions](/sandbox/sessions)                                                   |
+| Turn                    | One prompt and the agent's work on it.                                                                                                           | [Sessions](/sandbox/sessions)                                                   |
+| AgentProfile            | The model, instructions, tools, MCP servers and permissions a coding agent runs with.                                                            | [AgentProfiles](/sandbox/cloud-agents-profiles)                                 |
+| Template                | A saved starting point that new sandboxes are created from.                                                                                      | [Templates and images](/sandbox/templates-gallery)                              |
+| Environment             | A named image a sandbox starts from.                                                                                                             | [Templates and images](/sandbox/templates-gallery)                              |
+| Snapshot                | A saved copy of a sandbox's files that you can restore or create from.                                                                           | [Snapshots and forks](/sandbox/snapshots)                                       |
+| Branch                  | A copy of a running sandbox, made in one call.                                                                                                   | [Snapshots and forks](/sandbox/snapshots)                                       |
+| Preview link            | A public URL that reaches a port inside the sandbox.                                                                                             | [Ports and preview links](/sandbox/ports-previews)                              |
+| Fleet                   | Several sandboxes under one budget and lifecycle.                                                                                                | [Fleets](/sandbox/agents-fleet)                                                 |
+| Instance                | One named sandbox per key, such as one per end user.                                                                                             | [One sandbox per user](/sandbox/instances)                                      |
+| Line                    | An email, iMessage or voice number that reaches a coding agent.                                                                                  | [Email, iMessage and voice lines](/sandbox/lines)                               |
+| Scoped token            | A short-lived token that lets a browser reach one sandbox.                                                                                       | [API keys and tokens](/sandbox/authentication)                                  |
+| Supervisor, worker      | A supervisor is an agent that hands out work. Each worker is a coding agent it started, in its own sandbox, under one shared budget.             | [Supervise agents](/sandbox/agent-runtime)                                      |
+| Connection              | An account such as Gmail, GitHub or Slack that an agent may use.                                                                                 | [Connections](/sandbox/connections)                                             |
+| Network policy (egress) | The rule for which hosts a sandbox can reach: `open`, `strict` or `blocked`.                                                                     | [Network access](/sandbox/egress)                                               |
+| Egress proxy            | The program beside each sandbox that carries its outgoing traffic and applies the network policy. The agent cannot change it.                    | [Network access](/sandbox/egress)                                               |
+| Box custody             | A secret the sandbox holds as an environment variable. Code in the sandbox can read it.                                                          | [Secrets](/sandbox/secrets#choose-who-holds-the-value)                          |
+| Proxy custody           | A secret the egress proxy holds. The sandbox gets a **placeholder**, and the proxy adds the real value only to the requests you allowed.         | [Secrets](/sandbox/secrets#choose-who-holds-the-value)                          |
+| Provider                | In the Router docs, a company that runs a model. In the runtime docs, a package that runs an agent on one sandbox cloud, such as E2B or Daytona. | [Routing](/gateway/how-routing-works), [other clouds](/sandbox/other-providers) |
 
 ## Next steps
 

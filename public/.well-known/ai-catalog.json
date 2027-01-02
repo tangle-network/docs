@@ -1,0 +1,100 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Tangle",
+    "identifier": "https://docs.tangle.tools"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:tangle.tools:mcp:sandbox",
+      "displayName": "Tangle Sandbox",
+      "type": "application/mcp-server+json",
+      "data": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "tools.tangle/sandbox",
+        "title": "Tangle Sandbox",
+        "description": "Run code and edit files in a Tangle sandbox over stdio.",
+        "version": "0.23.559",
+        "websiteUrl": "https://docs.tangle.tools/sandbox/agents-mcp",
+        "packages": [
+          {
+            "registryType": "npm",
+            "registryBaseUrl": "https://registry.npmjs.org",
+            "identifier": "@tangle-network/sandbox-cli",
+            "version": "0.23.559",
+            "runtimeHint": "npx",
+            "transport": {
+              "type": "stdio"
+            },
+            "packageArguments": [
+              {
+                "type": "positional",
+                "value": "mcp"
+              },
+              {
+                "type": "positional",
+                "value": "serve"
+              },
+              {
+                "type": "positional",
+                "valueHint": "sandbox",
+                "description": "Sandbox id or name. Create one first with tangle sandbox create.",
+                "isRequired": true
+              }
+            ],
+            "environmentVariables": [
+              {
+                "name": "TANGLE_API_KEY",
+                "description": "API key for a funded Tangle account.",
+                "isRequired": true,
+                "isSecret": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "identifier": "urn:air:tangle.tools:mcp:sandbox-computer-use",
+      "displayName": "Tangle Sandbox computer use",
+      "type": "application/mcp-server-card+json",
+      "data": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+        "name": "tools.tangle/sandbox-computer-use",
+        "title": "Tangle Sandbox computer use",
+        "description": "Control one sandbox desktop over Streamable HTTP.",
+        "version": "1.0.0",
+        "websiteUrl": "https://docs.tangle.tools/sandbox/agents-mcp",
+        "remotes": [
+          {
+            "type": "streamable-http",
+            "url": "https://{sandbox_host}/mcp",
+            "variables": {
+              "sandbox_host": {
+                "description": "Host from getMcpEndpoint().url, without https:// or /mcp.",
+                "isRequired": true
+              }
+            },
+            "headers": [
+              {
+                "name": "Authorization",
+                "description": "Bearer token from getMcpEndpoint(). The token is short-lived and limited to computer use.",
+                "isRequired": true,
+                "isSecret": true
+              }
+            ]
+          }
+        ],
+        "_meta": {
+          "com.pulsemcp/remotes": [
+            {
+              "url": "https://{sandbox_host}/mcp",
+              "authentication": "api_key",
+              "cost": "paid"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
