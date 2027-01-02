@@ -28,7 +28,10 @@ try {
 
 | Member | Returns | Route |
 |---|---|---|
-| `exec(command, { cwd?, env?, timeoutMs?, sessionId?, signal? })` | `{ exitCode, stdout, stderr }`. A non-zero exit returns normally. | `POST /runtime/process/spawn` |
+| `exec(command, { cwd?, env?, timeoutMs?, sessionId?, signal? })` | `{ exitCode, stdout, stderr }`. A non-zero exit returns normally. Aborting `signal` kills the process tree. | `POST /runtime/process/spawn` |
+| `execStart(command, options?)` | An `ExecHandle` with `wait()` and `cancel()`. | `POST /runtime/process/spawn` |
+| `execWait(handle)` | `{ exitCode, stdout, stderr }` for a command started with `execStart`. | `GET /runtime/process/{pid}` |
+| `execCancel(handle)` | Stops the command. Sends `SIGKILL` to the process tree. | `DELETE /runtime/process/{pid}` |
 | `runCode(language, source, { timeoutMs?, env?, cwd?, sessionId? })` | `{ exitCode, stdout, stderr, durationMs, results }`. `language` is `python`, `node`, `typescript` or `bash`. | `POST /runtime/code/exec` |
 | `setRuntimeEnv(env, { ttlMs? })` | `void`. New processes see the variables; running ones do not. Repeat it after a resume. | `POST /runtime/config/config/app-env` |
 
@@ -38,8 +41,8 @@ See [Run commands and code](/sandbox/commands).
 
 | Member | Returns |
 |---|---|
-| `spawn(command, options?)` | A `Process` handle. Runs under a shell. |
-| `spawnExact(executable, args, { stdin?, idempotencyKey?, retentionMs?, cwd?, env? })` | A `Process` handle. No shell. |
+| `spawn(command, options?)` | A `Process` handle. Runs under a shell. `keepStdinOpen` leaves stdin open for later `writeStdin` / `closeStdin`. |
+| `spawnExact(executable, args, { stdin?, keepStdinOpen?, idempotencyKey?, retentionMs?, cwd?, env? })` | A `Process` handle. No shell. `keepStdinOpen` leaves stdin open for later `writeStdin` / `closeStdin`. |
 | `list(options?)`, `get(pid)` | Process records. |
 | `jobs.submit(spec, options?)` | Admits a durable job the platform runs and restarts by its policy. |
 | `jobs.get(id)` | The job, or `null`. |
@@ -47,7 +50,7 @@ See [Run commands and code](/sandbox/commands).
 | `jobs.cancel(id)` | `stopping` until termination is confirmed. |
 | `ensureDevServer({ cwd?, sessionId? })` | The running dev server, started if needed. |
 
-`Process` handle: `pid`, `status()`, `wait()`, `kill(signal, { tree })`, `logs()`, `stdout()`, `stderr()`. Routes: `POST /runtime/process/spawn`, `POST /runtime/process/jobs`, `POST /runtime/process/ensure-dev-server`.
+`Process` handle: `pid`, `status()`, `wait()`, `kill(signal, { tree })`, `writeStdin(data)`, `closeStdin()`, `logs()`, `stdout()`, `stderr()`. Routes: `POST /runtime/process/spawn`, `POST /runtime/process/{pid}/stdin`, `POST /runtime/process/jobs`, `POST /runtime/process/ensure-dev-server`.
 
 ## Files
 
