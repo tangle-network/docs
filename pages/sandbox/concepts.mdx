@@ -17,7 +17,7 @@ Every sandbox runs on one of two runtimes. Choose with `runtime` on create, or l
 | `runtime` | Isolation |
 |---|---|
 | `docker` | A container on the host's kernel. |
-| `firecracker` | A microVM with its own kernel. Commands can [run as root](/sandbox/commands#run-commands-as-root) in it. It runs only images pinned by `repository@sha256` that list `firecracker` among their runtimes. |
+| `firecracker` | A microVM with its own kernel. Commands can [run as root](/sandbox/commands#run-commands-as-root) in it. Name [an image of your own](/sandbox/templates-gallery#custom-images) by its digest. |
 
 Run `tangle environments list` to see each image's runtimes.
 
@@ -35,7 +35,7 @@ tangle sandbox delete builder --force
 
 The sandbox's [network rules](/sandbox/egress) also apply in your containers and builds. HTTPS passes through a proxy with its own certificate, and containers and `docker build` steps trust it without a change to your Dockerfile. The images you build don't contain it.
 
-- **Java** doesn't read the settings that name this certificate. Import `/dev/tangle/ca-certificates.crt` into its trust store in a Maven or Gradle step.
+- **Java:** in a Maven or Gradle step, import `/dev/tangle/ca-certificates.crt` into the trust store.
 - **`docker buildx create`** and Docker inside a container don't get the certificate.
 - To run a container without it, use `docker run --label tangle.ca-trust=off`.
 
@@ -152,7 +152,7 @@ See [Create, stop and delete](/sandbox/lifecycle) and [Pricing and spend](/sandb
 | Kept | Lost |
 |---|---|
 | Files in the workspace | Running processes, including dev servers. Start them again after resume. |
-| Coding-agent conversations, by session id | Model credentials the agent was started with. Send `backend` again with the first prompt after resume. |
+| Coding-agent conversations, by session id | Your own model key, if you passed it as `apiKey`. [Send it again](/sandbox/sessions#continue-after-a-stop) after resume. |
 | Snapshots | |
 
 A long stop can release the sandbox's compute. Resume then starts it again from its saved workspace under the same id, which takes longer.
