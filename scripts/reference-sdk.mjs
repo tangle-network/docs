@@ -2,6 +2,7 @@
 // publish. The other SDK pages explain and show the members people use most; they are written by hand.
 //
 // data/sdk-help.json describes the members the packages say nothing about, or say in words a reader can't use, by `Class.member` in the TypeScript spelling.
+// A member with null there is left out of the lists.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, allPages, cell, writeRegion } from './published.mjs';
@@ -27,7 +28,7 @@ function reachable(types) {
   while (queue.length) {
     const entry = queue.shift();
     if (seen.has(entry.type)) continue;
-    const members = types.members(entry.type).filter(isPublic);
+    const members = types.members(entry.type).filter((m) => isPublic(m) && help[`${entry.type.replace(/^Async/, '')}.${camel(m.name)}`] !== null);
     seen.set(entry.type, { ...entry, members });
     for (const m of members) {
       for (const [type] of m.type.matchAll(/\b[A-Z]\w+/g)) {

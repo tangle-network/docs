@@ -22,11 +22,14 @@ const PAGES = [
 // A request body and the SDK type with the same fields.
 const SDK_TYPES = { 'POST /v1/sandboxes': 'CreateSandboxOptions' };
 // What Tangle promises on privacy, HIPAA, retention and prices stands on one page; these fields point there.
+// The snapshot pages say what is kept and how long, so `storage` only says what it is.
 const OWNED = {
   compliance: 'See [Security](/sandbox/security).',
   privacy: 'See [Security](/sandbox/security).',
   deleteAfterStoppedSeconds: 'See [Lifecycle](/sandbox/lifecycle).',
+  storage: 'Your own S3, GCS or R2 bucket.',
 };
+const LEFT_OUT = / Snapshots written to your own storage stay in your bucket\./g;
 // First path segments that belong to other Tangle services: Platform, Router and Intelligence.
 const OTHER_SERVICES = new Set(['hub', 'keys', 'workflows', 'hooks', 'runs', 'models', 'traces', 'collaboration']);
 const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete'];
@@ -117,7 +120,7 @@ function authLine(op, api) {
 function render(op, model) {
   const { deref, api } = model;
   const out = [`### ${words(op.summary ?? op.key)}`, '', `\`${op.key}\``];
-  if (op.description) out.push('', words(op.description));
+  if (op.description) out.push('', words(op.description.replace(LEFT_OUT, '')));
   const auth = authLine(op, api);
   if (auth) out.push('', auth);
   const params = op.parameters.map(deref);

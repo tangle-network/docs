@@ -177,57 +177,7 @@ tangle snapshot delete demo "$SNAPSHOT_ID"
 
 `box.snapshot({ wait: false })` returns a `SandboxOperation` once the snapshot is accepted. `await op.wait()` resolves when it finishes. Pass `idempotencyKey` so a retried request answers with the same snapshot. In the CLI, `tangle snapshot create --no-wait` prints the operation id and status URL.
 
-## Keep data after delete or share it between sandboxes
-
-Write snapshots to your own S3, GCS or R2 bucket, and they stay there until you delete them, whatever happens to the sandbox. Put your bucket in, and set its two keys in your terminal:
-
-{/* sandbox-proof: skip Needs a storage bucket of the reader and its keys */}
-
-```ts filename="own-bucket.mts"
-import { Sandbox } from "@tangle-network/sandbox";
-
-const storage = {
-  type: "s3" as const,
-  bucket: "acme-sandbox-snapshots",
-  region: "us-east-1",
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-  },
-  prefix: "checkout-service/",
-};
-
-const client = new Sandbox(); // reads TANGLE_API_KEY
-try {
-  const box = await client.create({
-    storage,
-    git: { url: "https://github.com/tangle-network/sandbox-demo" },
-    maxSpendUsd: 0.25,
-  });
-  await box.exec("npm ci", { timeoutMs: 300_000 });
-  await box.snapshot({ storage, tags: ["deps-installed"] });
-  await box.delete();
-
-  // Later, in a new sandbox:
-  const next = await client.create({ storage, maxSpendUsd: 0.25 });
-  const restored = await next.restoreFromStorage(storage); // the latest snapshot in the bucket, or null
-  if (!restored) throw new Error("The bucket has no snapshot");
-  console.log((await next.exec("ls /home/agent/sandbox-demo")).stdout);
-} finally {
-  await client.deleteCreated();
-}
-```
-
-| `storage` field | Meaning |
-|---|---|
-| `type` | `"s3"`, `"gcs"` or `"r2"`. |
-| `bucket` | Bucket name. |
-| `endpoint` | Required for R2, optional for S3 and GCS. |
-| `region` | Bucket region. |
-| `credentials` | `{ accessKeyId, secretAccessKey }`. Required. |
-| `prefix` | Path inside the bucket. |
-
-`listSnapshots(storage)` lists what is in your bucket. A snapshot to your own storage refuses `idempotencyKey` and `wait: false`. The CLI takes the same settings as `--storage-type`, `--storage-bucket`, `--storage-region`, `--storage-endpoint`, `--storage-prefix`, `--storage-access-key-id` and `--storage-secret-access-key-env` on `tangle sandbox create`.
+<span id="keep-data-after-delete-or-share-it-between-sandboxes" />
 
 ## What a delete keeps
 
@@ -251,8 +201,6 @@ To remove a deleted sandbox's snapshots sooner, delete each one. `--include-plat
 tangle snapshot list "$OLD_SANDBOX_ID" --include-platform
 tangle snapshot delete "$OLD_SANDBOX_ID" "$SNAPSHOT_ID"
 ```
-
-Snapshots you wrote to your own storage are separate: they stay in your bucket until you delete them, whatever happens to the sandbox.
 
 ## Leave a folder out of the automatic backups
 
