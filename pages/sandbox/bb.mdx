@@ -23,6 +23,8 @@ Choose **Tangle** in **New thread → Environment** to check out a project on a 
 
 The plugin asks the CLI to start the sandbox and enrolls it with bb. The worker gets its own bb machine credential. The Tangle account credential stays with the CLI. Any Git or model access you grant in bb follows your bb settings.
 
+The latest preview lets bb run its own agent in a [runtime-only sandbox](/sandbox/lifecycle#choose-the-image-isolation-and-size). Tangle supplies no model credentials. An account startup script that applies to this launch prevents it from starting. Check that your team’s [network policy](https://sandbox.tangle.tools/docs/egress) allows the worker to reach your bb server and repository. Without a team default, the worker can reach public hosts.
+
 ## Reopen the thread and remove the machine
 
 Reopen the thread before the machine expires. Open a fresh terminal and rerun your tests. Push or export changes you want to keep. Closing the tab leaves the machine running.
@@ -33,4 +35,6 @@ Archive the thread to remove its temporary machine. Confirm removal in **Setting
 
 We added a small Python exercise to a [sample checkout](https://github.com/pypa/sampleproject/tree/621e4974ca25ce531773def586ba3ed8e736b3fc). Two tests caught duplicate and out-of-order updates. We supplied the fix through the bb CLI. All four tests passed, then passed again in a new terminal after reopening the thread. We checked the file hash from Tangle and confirmed deletion after recording.
 
-We used [bb’s offline Echo provider](https://github.com/get-bb/bb/tree/8b6398322aae9072ed6bb0588a75f37e46856880/examples/plugins/echo-provider) and a private test relay. This run used no model and did not exercise bb connect or a public HTTPS route.
+We used [bb’s offline Echo provider](https://github.com/get-bb/bb/tree/8b6398322aae9072ed6bb0588a75f37e46856880/examples/plugins/echo-provider) and a private test relay. The recording used no model.
+
+In a separate run, a worker enrolled through a custom HTTPS address on a server that required sign-in. We interrupted the connection, reopened the thread and ran all four tests again. The file hash matched an independent read from Tangle. Archiving twice left no running worker. We have not tested bb connect.
