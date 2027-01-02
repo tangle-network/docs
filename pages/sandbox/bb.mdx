@@ -1,0 +1,36 @@
+---
+title: bb on Tangle
+description: Watch bb open a project on a Tangle sandbox, run a failing test, then reopen the thread and verify the fix. Learn how to set up the preview plugin and remove the machine.
+---
+
+# Run a bb thread on Tangle
+
+Choose **Tangle** in **New thread → Environment** to check out a project on a fresh Linux machine. You can close the tab and come back to the same files while the machine is running. The Tangle CLI signs in on the computer running the bb server. You never paste a Tangle key into the editor.
+
+**Preview.** We tested a Tangle CLI build that includes an optional plugin for [bb 0.52.1](https://github.com/get-bb/bb/tree/8b6398322aae9072ed6bb0588a75f37e46856880). First run `tangle sandbox --help` on the server. If the list has no `bb` command, your [CLI build](https://www.npmjs.com/package/@tangle-network/sandbox-cli) cannot run this preview.
+
+<video controls playsInline preload="metadata" width="100%" aria-label="Pick Tangle in bb, see two tests fail, apply a fix and run all four tests again after reopening the thread">
+  <source src="/images/docs/bb-tangle.mp4" type="video/mp4" />
+  <a href="/images/docs/bb-tangle.mp4">Download the bb recording</a>
+</video>
+
+## Connect your server
+
+1. Use a trusted bb server that stays online. Enable **Require sign-in** before making it reachable. In **Settings → Machines**, set up **bb connect** or an HTTPS address the worker can reach. A server that listens only on your laptop’s loopback address needs a relay.
+2. Make sure the server can run both `bb` and `tangle`. Run `tangle auth login --profile bb` as the user who runs bb. Approve the sign-in in your browser.
+3. Run the preview’s `sandbox bb` command with `--plugin-dir` to print the plugin directory. If it is read-only, copy it to a writable folder. Build and install that folder with `bb plugin build <directory>` and `bb plugin install <directory>`. Keep the folder in place.
+4. Check that `bb machine providers` lists **Tangle**. Open a project, select **New thread → Environment → Tangle** and check the time and spending limits before starting. This starts [billable compute](https://sandbox.tangle.tools/pricing). You can use the terminal without connecting a model.
+
+The plugin asks the CLI to start the sandbox and enrolls it with bb. The worker gets its own bb machine credential. The Tangle account credential stays with the CLI. Any Git or model access you grant in bb follows your bb settings.
+
+## Reopen the thread and remove the machine
+
+Reopen the thread before the machine expires. Open a fresh terminal and rerun your tests. Push or export changes you want to keep. Closing the tab leaves the machine running.
+
+Archive the thread to remove its temporary machine. Confirm removal in **Settings → Machines** and in your Tangle account. If cleanup fails, keep the plugin installed, restore the same Tangle sign-in and run `bb machine retry-cleanup <machine-id>` on the server.
+
+## What the recording shows
+
+We added a small Python exercise to a [sample checkout](https://github.com/pypa/sampleproject/tree/621e4974ca25ce531773def586ba3ed8e736b3fc). Two tests caught duplicate and out-of-order updates. We supplied the fix through the bb CLI. All four tests passed, then passed again in a new terminal after reopening the thread. We checked the file hash from Tangle and confirmed deletion after recording.
+
+We used [bb’s offline Echo provider](https://github.com/get-bb/bb/tree/8b6398322aae9072ed6bb0588a75f37e46856880/examples/plugins/echo-provider) and a private test relay. This run used no model and did not exercise bb connect or a public HTTPS route.
