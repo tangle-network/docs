@@ -26,9 +26,9 @@ tangle sandbox create --name claude --backend claude-code \
 tangle agent prompt claude 'The command npm test fails. Find the cause and fix it.' --stream
 
 # 3. Save the change on your computer, then delete the sandbox
-tangle exec claude -- git add --intent-to-add --all
-tangle exec claude -- git diff --binary > fix.patch
-tangle sandbox delete claude --force
+tangle exec claude -- git add --intent-to-add --all &&
+  tangle exec claude -- git diff --binary > fix.patch &&
+  tangle sandbox delete claude --force
 ```
 </Tabs.Tab>
 <Tabs.Tab>
@@ -175,16 +175,22 @@ for await (const event of run) {
 console.log("Claude Code is at work. You can close the laptop.");
 ```
 
-Later, read the report. Once it is there, save the change and delete the sandbox:
+Later, read the report:
 
 {/* sandbox-proof: skip Calls the reader's own Anthropic key */}
 
 ```bash
 tangle exec overnight -- cat UPGRADE.md
+```
 
-tangle exec overnight -- git add --intent-to-add --all
-tangle exec overnight -- git diff --binary > upgrade.patch
-tangle sandbox delete overnight --force
+Once it is there, save the change and delete the sandbox. The report is in the patch too:
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```bash
+tangle exec overnight -- git add --intent-to-add --all &&
+  tangle exec overnight -- git diff --binary > upgrade.patch &&
+  tangle sandbox delete overnight --force
 ```
 
 ## Continue the conversation
