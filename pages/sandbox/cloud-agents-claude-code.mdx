@@ -1,11 +1,266 @@
 ---
-title: Run Claude Code on your Claude plan
-description: Run Claude Code in a sandbox on your Claude Pro or Max subscription, so model usage counts against your Claude plan and Tangle bills only compute.
+title: Run Claude Code in a cloud sandbox
+description: Give Claude Code its own computer in the cloud. Create a sandbox, run a task on your repository and get the change back, from the CLI, TypeScript or Python.
 ---
 
 import { Tabs } from 'nextra/components'
 
-# Run Claude Code on your Claude plan
+# Run Claude Code in a cloud sandbox
+
+Give Claude Code a computer of its own in the cloud, with a shell, git and a copy of your repository. It works there, your laptop stays free, and you get the change back as a patch.
+
+You need a [Tangle key with credit](/sandbox/quickstart#get-an-api-key) in `TANGLE_API_KEY`, the [CLI or SDK](/sandbox/quickstart#install), and your Anthropic API key in `ANTHROPIC_API_KEY`.
+
+<Tabs items={["CLI", "TypeScript", "Python"]}>
+<Tabs.Tab>
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```bash
+# 1. Create a sandbox with Claude Code and your repository in it
+tangle sandbox create --name claude --backend claude-code \
+  --backend-model anthropic/claude-opus-5-6 \
+  --backend-api-key-env ANTHROPIC_API_KEY \
+  --git-url https://github.com/tangle-network/sandbox-demo --max-spend-usd 1
+
+# 2. Give it a task and watch it work
+tangle agent prompt claude 'The command npm test fails. Find the cause and fix it.' --stream
+
+# 3. Save the change on your computer, then delete the sandbox
+tangle exec claude -- git diff --binary > fix.patch
+tangle sandbox delete claude --force
+```
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `claude.mts` and run `npx tsx claude.mts`.
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```ts filename="claude.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: {
+    type: "claude-code",
+    model: {
+      provider: "anthropic",
+      model: "claude-opus-5-6",
+      apiKey: process.env.ANTHROPIC_API_KEY!,
+    },
+  },
+  maxSpendUsd: 1,
+});
+try {
+  const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
+  console.log(run.success ? run.response : run.error);
+
+  const change = await box.exec("git diff --binary");
+  await writeFile("fix.patch", change.stdout);
+} finally {
+  await box.delete();
+}
+```
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `claude.py` and run `python3 claude.py`.
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```python filename="claude.py"
+import os
+from pathlib import Path
+
+from tangle_sandbox import BackendConfig, GitConfig, Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(
+            type="claude-code",
+            model={
+                "provider": "anthropic",
+                "model": "claude-opus-5-6",
+                "apiKey": os.environ["ANTHROPIC_API_KEY"],
+            },
+        ),
+        max_spend_usd=1,
+    )
+    try:
+        run = box.prompt("`npm test` fails. Find the cause and fix it.")
+        print(run.response if run.success else run.error)
+        Path("fix.patch").write_text(box.exec("git diff --binary").stdout)
+    finally:
+        box.delete()
+```
+</Tabs.Tab>
+</Tabs>
+
+The demo repository has tests that fail on purpose. Claude Code looks for the cause, edits the code and tells you what it did, and `fix.patch` holds the change. For your own work, put your repository's address in place of the example's. A private one needs [access](/sandbox/git#clone-a-private-repository).
+
+Anthropic bills the model calls to your key. Tangle bills [the machine by the second](/sandbox/cost).
+
+## Keep it running when you close your laptop
+
+Claude Code runs in the sandbox, so a long task doesn't need your computer. Start the task, close the laptop, and collect the result with a second command:
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```ts filename="overnight.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const [sandboxId, executionId] = process.argv.slice(2);
+
+if (!sandboxId) {
+  const box = await client.create({
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    backend: {
+      type: "claude-code",
+      model: {
+        provider: "anthropic",
+        model: "claude-opus-5-6",
+        apiKey: process.env.ANTHROPIC_API_KEY!,
+      },
+    },
+    maxSpendUsd: 5,
+    maxLifetimeSeconds: 8 * 3600,
+  });
+  const run = await box.dispatchPrompt(
+    "Upgrade each dependency one at a time. Run the tests after each. " +
+      "Undo any upgrade that breaks them.",
+    { sessionId: "upgrade", ttlMs: 8 * 3_600_000 }, // without ttlMs, a turn ends after 1 hour
+  );
+  console.log(`Later, run: npx tsx overnight.mts ${box.id} ${run.executionId}`);
+} else {
+  const box = await client.get(sandboxId);
+  if (!box) throw new Error("The sandbox was deleted.");
+  const result = await box.session("upgrade").result({ executionId });
+  console.log(result.success ? result.response : result.error);
+}
+```
+
+`dispatchPrompt()` returns as soon as the sandbox has taken the task. The second command waits for the answer if Claude Code is still working. The sandbox stays, so save its files, then delete it with `tangle sandbox delete`.
+
+## Resume the conversation
+
+Send the next message with the same session name, and Claude Code remembers what you both said:
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```bash
+tangle agent prompt claude 'Run npm test. Name one failing test. Change nothing.' --session first-fix
+tangle agent prompt claude 'Fix the test you picked.' --session first-fix
+```
+
+This also works from another computer, and [after a stop](/sandbox/sessions#continue-after-a-stop): `tangle agent prompt` starts a stopped sandbox again before it sends the message.
+
+## Get the files out and open a pull request
+
+Plain `git diff` leaves out new files. These two lines save the whole change, new files included:
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```bash
+tangle exec claude -- git add --intent-to-add --all
+tangle exec claude -- git diff --binary > fix.patch
+```
+
+Then open the pull request from your own checkout, with your own GitHub login:
+
+{/* sandbox-proof: skip Runs on the reader's computer and pushes to the reader's repository */}
+
+```bash
+git switch -c fix-failing-test
+git apply --index fix.patch
+git commit -m "Fix the failing test"
+git push -u origin fix-failing-test
+gh pr create --fill
+```
+
+If Claude Code made commits of its own, or your checkout has moved on, use the steps in [Turn an agent's change into a pull request](/sandbox/pull-requests). A [workflow](/sandbox/workflows-yaml#propose-the-files-an-agent-edits) can open a draft for you.
+
+## Set a spending cap
+
+`--max-spend-usd 1`, or `maxSpendUsd` in code, is one spending cap on the sandbox's machine and its model calls through Tangle Router. If the machine's cost would exceed it, the sandbox stops and [keeps its files](/sandbox/cost#raise-the-limit-of-a-stopped-sandbox).
+
+Model calls on your own Anthropic key don't count toward this cap. Set a limit for those in the [Claude Console](https://platform.claude.com/docs/en/manage-claude/workspaces#setting-workspace-limits).
+
+## Run several Claude Codes at once
+
+Give each task a sandbox of its own. This program fixes three failing tests side by side and saves three patches:
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```ts filename="three.mts"
+import { writeFile } from "node:fs/promises";
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+
+async function fix(test: string) {
+  const box = await client.create({
+    name: `fix-${test}`,
+    git: { url: "https://github.com/tangle-network/sandbox-demo" },
+    backend: {
+      type: "claude-code",
+      model: {
+        provider: "anthropic",
+        model: "claude-opus-5-6",
+        apiKey: process.env.ANTHROPIC_API_KEY!,
+      },
+    },
+    maxSpendUsd: 1, // for each sandbox
+  });
+  try {
+    const run = await box.prompt(
+      `node --test test/${test}.test.js fails. Fix the cause. Don't change the test.`,
+    );
+    const change = await box.exec("git diff --binary");
+    await writeFile(`${test}.patch`, change.stdout);
+    console.log(test, run.success ? run.response : run.error);
+  } finally {
+    await box.delete();
+  }
+}
+
+await Promise.all(["cli", "dates", "format"].map(fix));
+```
+
+For one budget over all of them, use a [fleet](/sandbox/agents-fleet).
+
+## Store the key once
+
+To keep the key out of your programs' environment, save it as a [secret](/sandbox/secrets) and name it in each create:
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```bash
+tangle secret create ANTHROPIC_KEY --value-stdin <<< "$ANTHROPIC_API_KEY"
+```
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```ts
+const box = await client.create({
+  backend: {
+    type: "claude-code",
+    model: { provider: "anthropic", model: "claude-opus-5-6", apiKeyEnv: "ANTHROPIC_KEY" },
+  },
+  secrets: ["ANTHROPIC_KEY"],
+});
+```
+
+Treat the key as [readable in the sandbox](/sandbox/secrets#what-the-agent-can-and-cannot-see), and use one you can revoke.
+
+## How this differs from Claude Code's own sandbox setting
+
+Claude Code has a [sandbox setting](https://code.claude.com/docs/en/sandboxing) of its own. It limits the shell commands Claude runs on the computer you are using. The sandbox on this page is a separate computer: Claude Code, its commands and its copy of your code all run there, and your files stay where they are.
+
+## Use your Claude plan
 
 Claude Code in a sandbox can sign in with your Claude Pro or Max subscription.
 Model usage then counts against your Claude plan, and Tangle bills only the
@@ -14,9 +269,9 @@ sandbox's compute. For Codex on a ChatGPT plan, see
 
 For a code review, [save a reviewer profile](/sandbox/cloud-agents-profiles) and [share a watch-only link](/sandbox/interactive) after you store your token.
 
-Use this page when a program or script starts the sandboxes: you store the sign-in once and name it on each create. To work in the terminal yourself, [sign in inside the sandbox](/sandbox/own-plan) instead.
+Use this section when a program or script starts the sandboxes: you store the sign-in once and name it on each create. To work in the terminal yourself, [sign in inside the sandbox](/sandbox/own-plan) instead.
 
-## 1. Create a token
+### 1. Create a token
 
 On your machine, with Claude Code installed:
 
@@ -29,7 +284,7 @@ claude setup-token
 It signs you in to your Claude account in a browser and prints a long-lived
 token. Anyone holding the token can use your plan.
 
-## 2. Store it as a secret
+### 2. Store it as a secret
 
 <Tabs items={["TypeScript", "Python", "CLI"]}>
 <Tabs.Tab>
@@ -59,7 +314,7 @@ tangle secret create CLAUDE_TOKEN --value-stdin <<< "$CLAUDE_CODE_OAUTH_TOKEN"
 
 <span id="3-start-the-agent" />
 
-## 3. Start Claude Code
+### 3. Start Claude Code
 
 <Tabs items={["TypeScript", "Python", "CLI"]}>
 <Tabs.Tab>
@@ -145,7 +400,7 @@ The create request is refused when `cliAuth` names a secret that is not in
 `cliAuth` is the whole credential. It cannot be combined with `apiKey`,
 `apiKeyEnv`, `baseUrl` or `authFiles` on the same backend.
 
-## Grant the token to a running sandbox
+### Grant the token to a running sandbox
 
 `box.grantNativeCredential()` installs a stored token in a sandbox that is
 already running. The call names the secret; the value never crosses it.
@@ -165,7 +420,7 @@ create a new sandbox for the other account. From Python, call
 
 <span id="rotate-or-revoke" />
 
-## Rotate the token
+### Rotate the token
 
 After `claude setup-token` prints a new token, replace the stored value.
 `client.secrets.update()` replaces it and re-keys running sandboxes that use
@@ -201,7 +456,7 @@ An update that answers 503 stored the new value, but not every running sandbox
 confirmed the re-key. To cut access everywhere at once, revoke the token in
 your Claude account settings.
 
-## In a workflow
+### In a workflow
 
 A workflow's `agent.run` step uses the same token when its profile declares the
 source. Store the token as `CLAUDE_TOKEN`, then set
@@ -225,7 +480,7 @@ An account with no `CLAUDE_TOKEN` fails with `No stored secret named
 CLAUDE_TOKEN`. A subscription profile runs only in a sandbox, never as a
 worker or inference step. See [Workflows](/sandbox/workflows).
 
-## From HTTP
+### From HTTP
 
 Credential fields sit under `backend.model`. The body names the secret; the
 token never appears in it.
