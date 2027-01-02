@@ -159,8 +159,23 @@ Change `name` to any model your key can use.
 
 ### Factory Droid
 
-By default, Droid copies your sessions to Factory's web app, where you can read the conversations in a browser.
-To turn that off, add `"cloudSessionSync": false` to `~/.factory/settings.json` in the sandbox, or switch it off in Droid's `/settings`.
+Droid can copy your sessions to Factory's web app, where you can read the conversations in a browser.
+In a sandbox the copy is off until you turn it on. Run this in the sandbox's terminal:
+
+{/* sandbox-proof: skip Changes the privacy setting of the agent in your own sandbox */}
+
+```bash
+sed -i 's/"cloudSessionSync": *false/"cloudSessionSync": true/' ~/.factory/settings.json
+grep cloudSessionSync ~/.factory/settings.json
+```
+
+The second line shows the setting, now `true`. If it still says `false` or shows nothing, change it by hand in `~/.factory/settings.json`, or in `settings.local.json` beside it if you have one.
+
+- **Turned on**, it reaches new agent terminals, and chats with a new setup. A chat with the same agent settings, folder, key and model as an earlier one can stay off.
+- **Turned off again**, every chat gets the setting before its next message. A Droid that is still running from the message before can go on copying until it ends, about ten minutes after its last message.
+- **In an older sandbox**, the copy is set to off once, even if you had turned it on. Turn it on again if you want it.
+- **If your home folder is a Git repository** with its own `.factory/settings.json`, that file is left alone. Add `"cloudSessionSync": false` there yourself if you start `droid` by hand and want no copy.
+
 If your organization has set **Session Contents Sync** at Factory, its choice applies. [Droid settings](https://docs.factory.com/droid-cli/settings#cloud-session-sync)
 
 ### GitHub Copilot
@@ -170,9 +185,9 @@ to enter on GitHub. Then start `copilot`.
 
 GitHub says that, by default, Copilot CLI uploads a session's conversation history to your GitHub account.
 [Session data](https://docs.github.com/en/copilot/concepts/security-governance-and-network-settings/session-data#session-syncing)
-You can choose:
+In a sandbox the upload is off until you turn it on. You can choose:
 
-- **For every session:** set `remoteExport` to `true` or `false` in `~/.copilot/settings.json` in the sandbox. [Copilot settings](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
+- **For new agent terminals:** set `remoteExport` to `true` in `~/.copilot/settings.json` in the sandbox, or to `false` to turn it off again. [Copilot settings](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
 - **For one session:** start it with `copilot --sync-session=on` or `copilot --sync-session=off`. [Copilot commands](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)
 
 With `remoteSessions` set to `true`, Copilot uploads the history whatever `remoteExport` says.
@@ -219,18 +234,16 @@ It uses none of your Tangle credit for models. The sandbox's compute is billed a
 
 This agent runs on a DeepSeek API key, not a plan. [Start it from code](/sandbox/cloud-agents-coding-plans#deepseeks-own-agent).
 
-DeepSeek Harness has a setting that adds the session's log to its requests to `deepseek.com`, and its own default is on.
-For a `dsh` you start in the sandbox's terminal, `~/.dsh/cordis.patch.yml` decides. With this in the file, no log is added:
+DeepSeek Harness can add the session's log to its requests to `deepseek.com`. Its own default is on. In a sandbox it is off until you turn it on.
+To do that for every chat and terminal, set `DSH_SESSION_LOG_UPLOAD` to `1` when you create the sandbox:
 
-{/* sandbox-proof: skip A settings file, not a program */}
+{/* sandbox-proof: skip CLI mutation requires an account and a key of your own at DeepSeek */}
 
-```yaml
-- id: session-log-deepseek
-  config:
-    enabled: false
+```bash
+tangle sandbox create --name deepseek-box --env DSH_SESSION_LOG_UPLOAD=1
 ```
 
-With `enabled: true`, DeepSeek gets the log. [Session log upload](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/session/session-log-deepseek#configuration)
+For a `dsh` you start by hand, `export DSH_SESSION_LOG_UPLOAD=1` in that terminal is enough. If you have a `~/.dsh/cordis.patch.yml` of your own, that file decides there. [Session log upload](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/session/session-log-deepseek#configuration)
 
 ### Use an API key instead of signing in
 

@@ -191,6 +191,33 @@ This creates a sandbox that stays until you delete it with `tangle sandbox delet
 A script with `injectSecrets` reads those secrets even when the create did not select them. A secret stored with proxy custody still reaches the script as a placeholder. Treat any other secret it gets as [its real value](/sandbox/secrets#what-the-agent-can-and-cannot-see).
 </Callout>
 
+### Check that its secrets are saved
+
+You can save a script before the secrets it names. Until they are there, it runs without them. The answer tells you which are missing when you save, change or read the script:
+
+{/* sandbox-proof: skip Saves a script that would run in the account's later sandboxes */}
+
+```bash
+curl -sS "https://sandbox.tangle.tools/v1/startup-scripts" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "npm-login", "content": "npm config set //registry.npmjs.org/:_authToken \"$NPM_TOKEN\"", "injectSecrets": ["NPM_TOKEN"]}' \
+  | jq '{id: .script.id, missingSecrets}'
+```
+
+If you have no secret called `NPM_TOKEN`, it prints something like:
+
+{/* sandbox-proof: skip Example output */}
+
+```json
+{
+  "id": "<id>",
+  "missingSecrets": ["NPM_TOKEN"]
+}
+```
+
+[Save the secret](/sandbox/secrets) under that name, and the next sandbox's script gets it. When nothing is missing, the answer has no `missingSecrets`, and this command prints `null` for it. Creating a sandbox doesn't warn you, so look here first. This script also runs in every new sandbox until you [delete it](#turn-it-off-or-delete-it).
+
 ## Next
 
 - [Save a template](/sandbox/templates-gallery#install-packages-and-save-a-personal-template) when the setup is slow
