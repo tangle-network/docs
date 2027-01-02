@@ -65,6 +65,7 @@ const meta: Meta = {
     title: "Your own agent",
   },
   integrations: "Give your agent a sandbox",
+  openhands: "OpenHands on Tangle",
   "agents-mcp": "MCP clients",
   "-- runtime": {
     type: "separator",
