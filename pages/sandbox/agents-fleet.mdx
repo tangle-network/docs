@@ -116,36 +116,25 @@ Save the three tasks as `agents.json`:
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-start=22e8cadb5533d9567e051b3abaf866170c646dd2
 tangle fleet run --agents agents.json --harness claude-code \
-  --repo "https://github.com/tangle-network/sandbox-demo@$start" \
-  --placement dedicated --max-spend-usd 3 --fleet-id fix-three --keep
+  --repo https://github.com/tangle-network/sandbox-demo@main \
+  --placement dedicated --max-spend-usd 3 --out ./patches
 ```
 
-You see one line for each agent as it finishes, then one for each sandbox:
+You see one line for each agent as it finishes, then one for each patch, then the totals:
 
 {/* sandbox-proof: skip Example terminal output or API field reference */}
 
 ```text
 [dates] claude-code/default completed <ms>ms $<cost> dayKey now uses the UTC date parts.
 ...
-[dates] <sandbox id> patch 1 files +3 -3
+[dates] <sandbox id> patch 1 files +3 -3 → patches/m-1.patch
 ...
 ```
 
-Save each change, with the ID from its line. Then delete the fleet:
+There is one patch for each sandbox, in the order of `agents.json`: `m-0.patch` is the first agent's. It holds everything since the start: what the agent committed, what it didn't, and new files. Put one into your checkout with `git apply patches/m-1.patch`. Then the command deletes the fleet, unless you pass `--keep`.
 
-{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
-
-```bash
-box=PASTE_THE_ID_HERE
-tangle exec "$box" -- git add --intent-to-add --all
-tangle exec "$box" -- git diff --binary "$start" > dates.patch
-
-tangle fleet delete fix-three
-```
-
-Save the changes this way rather than with `--out`, so that commits an agent made are in them too. `--keep` holds the fleet until you have them; without it, the command deletes the fleet at the end.
+If an agent left work that belongs in no patch, such as commits on another branch, the fleet stays and the command prints how to save each piece. You pay for its sandboxes until you delete them.
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -421,20 +410,56 @@ tangle lane run --profile ./profile.json \
 ```
 
 You pay for all three. Each one writes `patch.diff`, `report.json` and `events.ndjson`
-under `./lanes`, then its sandbox is deleted. For a different task each, replace
+in a folder of its own, `./lanes/lane-1` and so on, then its sandbox is deleted. For a different task each, replace
 `--brief` and `--lanes` with `--briefs briefs.json`, a list of tasks. The repository
 must be public.
 
-Read `patch.diff` to compare the changes. To use one, add `--keep`, save it from its sandbox with
-`tangle exec` [as above](#run-agents-under-a-budget), and delete the sandbox.
+Put the one you like into your checkout with `git apply lanes/lane-1/patch.diff`.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Every agent finished. This doesn't say the tests pass, so check each patch. |
 | 1 | At least one agent's turn failed. |
 | 2 | A sandbox wasn't created. |
-| 3 | The outcome is unknown. |
-| 4 | A patch couldn't be read. |
+| 3 | The connection was lost. The agent may still be working, so its sandbox stays. |
+| 4 | There is work to save by hand, so its sandbox stays. The command prints how. |
+
+## What a patch holds
+
+A patch has every changed, new and deleted file, images too, whether the agent committed it or not. Skills, commands and rules in folders such as `.claude/skills`, and workflows in `.github`, are in it as well.
+
+Files that git ignores, and an agent's own sessions and settings, are deleted with the sandbox. To save one, add `--keep`. This agent measures the test coverage, and git is told to ignore the report:
+
+{/* sandbox-proof: skip CLI mutation requires the account and resource setup described on this page */}
+
+```bash
+tangle lane run --profile ./profile.json \
+  --repo https://github.com/tangle-network/sandbox-demo@main \
+  --brief 'Write the test coverage to coverage/lcov.info with node --test. Add coverage/ to .gitignore. Then add a test for the file with the lowest coverage.' \
+  --out ./coverage-run --keep
+```
+
+It ends with something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+[lane 1] patch 2 files +14 -0 → <your folder>/coverage-run/lane-1/patch.diff
+[lane 1] ✓ <time>, <n> tool calls, <tokens>, <cost>
+[lane 1] Not in the patch: coverage/. Git ignores these, or they are an agent's own files. To get one: tangle exec ... <sandbox id> ...
+```
+
+The new test and the changed `.gitignore` are in the patch. Save the report with the sandbox's ID from the last line, then delete the sandbox:
+
+{/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
+
+```bash
+box=PASTE_THE_ID_HERE
+tangle exec "$box" -- cat coverage/lcov.info > lcov.info
+tangle sandbox delete "$box" --force
+```
+
+Without `--out`, `tangle lane run` writes to `./lane-runs` and `tangle fleet run` to `./fleet-runs`. With `--json` and no `--out`, `fleet run` writes no files: the patches are in its output. Git ignores both folders, so a run isn't committed by accident.
 
 <span id="shell-commands-across-machines" />
 
