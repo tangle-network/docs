@@ -22,7 +22,7 @@ https://sandbox.tangle.tools/v1/sandboxes/{id}/runtime{path}
 
 Send your account API key as `Authorization: Bearer <key>`, or a scoped sandbox token from `POST /v1/sandboxes/{id}/scoped-token`; see [Authentication](/sandbox/authentication).
 Reads need read access to the sandbox, and every other method needs write access.
-A request that starts paid work, such as a command or an agent run, resumes a stopped sandbox first.
+A request that starts paid work, such as a command or an agent run, resumes a stopped sandbox first. Steering or compacting a conversation needs a sandbox that is running.
 Errors use the shape in [Error codes](/sandbox/errors).
 
 ## Run a command
@@ -93,7 +93,7 @@ A non-zero exit is still a 201; read `exitCode`. A command that runs past `timeo
 |---|---|
 | `POST /process/spawn` | Starts a process. With `blocking: true` it answers when the process exits, with `exitCode`, `stdout` and `stderr`. Otherwise it answers at once with the `pid` and a `logsUrl`. |
 | `GET /process` | Lists the processes the sandbox tracks, with their status. |
-| `GET /process/{pid}` | Reads one process. |
+| `GET /process/{pid}` | Reads one process: its command, folder, state, exit code and the names of the variables it was started with. |
 | `GET /process/{pid}/logs` | Streams the process's stdout and stderr as server-sent events, starting with what it has already printed. |
 | `DELETE /process/{pid}` | Sends a signal to the process. The body may name `signal`, such as `SIGTERM` or `SIGKILL`. |
 | `POST /process/ensure-dev-server` | Starts the workspace's dev server, installing dependencies first if they are missing, or returns the one already running. It detects Node, Rust, Go and Python projects. |
@@ -115,6 +115,30 @@ A non-zero exit is still a 201; read `exitCode`. A command that runs past `timeo
 | `retentionMs` | integer | No | How long the result of a keyed process is kept. Needs `idempotencyKey`. |
 
 Range limits for these fields are on [Limits and timeouts](/sandbox/limits).
+
+### See how a process was started
+
+When a server behaves as if a setting were missing, its record shows whether it got the variable:
+
+{/* sandbox-proof: skip REST usage requires the resource IDs from the surrounding steps */}
+
+```bash
+curl -sS "https://sandbox.tangle.tools/v1/sandboxes/$SANDBOX_ID/runtime/process/$PID" \
+  -H "Authorization: Bearer $TANGLE_API_KEY" |
+  jq -r '.data | .commandLine, (if .running then "running" else "ended with \(.exitCode)" end), (.env // {} | keys[])'
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+python3 server.py
+running
+GREETING
+```
+
+`env` names each variable that was passed at the start, with `[REDACTED]` in place of its value. To change one, [start the program again](/sandbox/commands#restart-a-server-with-another-setting) with all of them.
 
 ### Managed jobs
 

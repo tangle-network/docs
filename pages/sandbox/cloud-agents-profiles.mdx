@@ -173,6 +173,112 @@ link sees the prompt and output. Press **Ctrl-]** and send **Watch only (share)*
 You can reuse the profile with [Codex](/sandbox/cloud-agents-codex)
 or a [coding plan](/sandbox/cloud-agents-coding-plans) through OpenCode.
 
+## Give the agent more tools
+
+An MCP server gives the agent tools it doesn't have itself, such as a search in current documentation. Name the server in the profile's `mcp` field, and let the sandbox reach its address.
+
+Here Claude Code has to set a time limit for the tests of a Node.js project. It looks the option up with [Context7](https://context7.com), a public documentation server, and doesn't have to guess it:
+
+<Tabs items={["TypeScript", "Python"]} storageKey="sandbox-lang">
+<Tabs.Tab>
+
+Save as `look-up.mts` and run `npx tsx look-up.mts`.
+
+{/* sandbox-proof: owed model The agent must look something up and change a file; the synthetic echo model cannot */}
+
+```ts filename="look-up.mts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+const box = await client.create({
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: {
+    type: "claude-code",
+    profile: {
+      name: "docs-reader",
+      mcp: { docs: { transport: "http", url: "https://mcp.context7.com/mcp" } },
+    },
+  },
+  egressPolicy: {
+    mode: "strict",
+    allowDomains: ["mcp.context7.com"],
+    includeImplicitDomains: true, // keep npm, GitHub and the other usual hosts
+  },
+  maxSpendUsd: 1,
+});
+try {
+  const run = await box.prompt(
+    "In package.json, make the test script stop any test that runs longer than 5 seconds. " +
+      "Look the option up in the Node.js docs with your docs tools first. Change nothing else.",
+  );
+  if (!run.success) throw new Error(run.error);
+
+  const change = await box.exec("git add -A && git diff --cached -U0");
+  console.log(change.stdout);
+} finally {
+  await box.delete();
+}
+```
+
+</Tabs.Tab>
+<Tabs.Tab>
+
+Save as `look-up.py` and run `python3 look-up.py`.
+
+{/* sandbox-proof: owed model The agent must look something up and change a file; the synthetic echo model cannot */}
+
+```python filename="look-up.py"
+from tangle_sandbox import BackendConfig, EgressPolicy, GitConfig, Sandbox
+
+with Sandbox() as client:  # reads TANGLE_API_KEY
+    box = client.create(
+        git=GitConfig(url="https://github.com/tangle-network/sandbox-demo"),
+        backend=BackendConfig(
+            type="claude-code",
+            profile={
+                "name": "docs-reader",
+                "mcp": {"docs": {"transport": "http", "url": "https://mcp.context7.com/mcp"}},
+            },
+        ),
+        egress_policy=EgressPolicy(
+            mode="strict",
+            allow_domains=["mcp.context7.com"],
+            include_implicit_domains=True,  # keep npm, GitHub and the other usual hosts
+        ),
+        max_spend_usd=1,
+    )
+    try:
+        run = box.prompt(
+            "In package.json, make the test script stop any test that runs longer than 5 seconds. "
+            "Look the option up in the Node.js docs with your docs tools first. Change nothing else."
+        )
+        if not run.success:
+            raise RuntimeError(run.error)
+
+        print(box.exec("git add -A && git diff --cached -U0").stdout)
+    finally:
+        box.delete()
+```
+
+</Tabs.Tab>
+</Tabs>
+
+It prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+diff --git a/package.json b/package.json
+@@ -8 +8 @@
+-    "test": "node --test",
++    "test": "node --test --test-timeout=5000",
+```
+
+The diff has the agent's change and nothing about the docs server: git in the sandbox leaves the server's settings out, so `git add -A` takes only the work.
+
+- **A server of your own:** give a `command` and its `args` in place of the `url`, and the agent starts the program in the sandbox.
+- **A project that has its own settings:** OpenCode reads the repository's `opencode.json` together with your profile, and the file stays as it is in the repository.
+
 <span id="from-the-cli" />
 
 <span id="from-the-platform-profile-catalog" />
