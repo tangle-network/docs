@@ -119,7 +119,7 @@ Save the three tasks as `agents.json`:
 start=22e8cadb5533d9567e051b3abaf866170c646dd2
 tangle fleet run --agents agents.json --harness claude-code \
   --repo "https://github.com/tangle-network/sandbox-demo@$start" \
-  --placement dedicated --max-spend-usd 3 --fleet-id fix-three --keep
+  --placement dedicated --max-spend-usd 3 --fleet-id fix-three --out patches
 ```
 
 You see one line for each agent as it finishes, then one for each sandbox:
@@ -129,23 +129,24 @@ You see one line for each agent as it finishes, then one for each sandbox:
 ```text
 [dates] claude-code/default completed <ms>ms $<cost> dayKey now uses the UTC date parts.
 ...
-[dates] <sandbox id> patch 1 files +3 -3
+[dates] <sandbox id> patch 1 files +3 -3 → patches/<machine>.patch
 ...
 ```
 
-Save each change, with the ID from its line. Then delete the fleet:
+Each patch has everything its agents changed since the start: commits, open changes and new files. Once the patches are saved, the command deletes the fleet. Add `--keep` if you want to look around in the sandboxes first.
+
+### When the fleet is kept
+
+The command doesn't delete work it couldn't save. If a sandbox holds something that is in no patch, such as a stash, the fleet stays, the command ends with exit code 1 and prints how to get the work. A fleet that was there before the command stays too.
+
+Its sandboxes cost money while they run. See what is left, take what you need, then delete the fleet:
 
 {/* sandbox-proof: skip CLI usage requires an installed authenticated tangle client and page resource setup */}
 
 ```bash
-box=PASTE_THE_ID_HERE
-tangle exec "$box" -- git add --intent-to-add --all
-tangle exec "$box" -- git diff --binary "$start" > dates.patch
-
+tangle fleet list fix-three
 tangle fleet delete fix-three
 ```
-
-Save the changes this way rather than with `--out`, so that commits an agent made are in them too. `--keep` holds the fleet until you have them; without it, the command deletes the fleet at the end.
 
 To give every agent the same task, write the task after `run` and a number after `--agents`. `--repo` needs the branch, tag or commit after the `@`.
 
@@ -499,6 +500,8 @@ console.log((await fleet.children()).length);
 const fleet = await client.fleets.list({ fleetId: "fix-demo" });
 await fleet.delete();
 ```
+
+`fleet.delete()` waits until every sandbox is gone. If that takes longer than the client's `timeoutMs`, 30 seconds by default, it throws `TimeoutError`, and the delete finishes without your program. Calling it again is safe. To wait longer, set a higher limit: `new Sandbox({ timeoutMs: 120_000 })`.
 
 `list({ fleetId })` returns that one fleet. Set `fleetId` at create to choose
 the id.

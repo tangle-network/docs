@@ -1,0 +1,89 @@
+---
+title: Run bb in a cloud sandbox on Tangle
+description: Add Tangle to bb, the agent IDE, and each new thread can work in a cloud sandbox of its own. Install the plugin, start a machine, run code in it and remove it.
+---
+
+# Run bb in a cloud sandbox
+
+[bb](https://github.com/get-bb/bb) is an IDE for coding agents: each piece of work is a thread you can follow and steer. With the Tangle plugin, a thread can work in a cloud sandbox of its own instead of on your computer. Pick **Tangle** under **New thread → Environment**, and bb starts the sandbox, connects to it and checks out your project there.
+
+Each sandbox runs for up to 30 minutes with a spending cap of $0.25 for the machine. bb needs no change for this. The plugin uses bb's interfaces for machines and environments, which bb still calls experimental, so an update of bb can require an update of the plugin.
+
+## Before you start
+
+- **bb** 0.52.1 or newer, with its `bb` command installed.
+- **The [Tangle CLI](/sandbox/cli#install)**, version 0.24.0 or newer, on the same computer, and a [Tangle account with credit](https://id.tangle.tools/app/billing).
+- **A way back to your bb server.** The sandbox has to reach it over the internet. In bb, open **Settings → Machines** and set up **bb connect** or an HTTPS address of your own. An address on localhost isn't enough.
+
+Use only a bb server you trust, because it supplies the program that the sandbox installs. Turn on sign-in before you open it to the internet.
+
+## Install the plugin
+
+Run this on the computer with the bb server. The sign-in opens your browser and is saved under the name `bb`:
+
+{/* sandbox-proof: skip Needs a bb server and an interactive sign-in */}
+
+```bash
+tangle login --profile bb
+
+plugin="$(tangle sandbox bb --plugin-dir)"
+bb plugin build "$plugin"
+bb plugin install "$plugin"
+bb machine providers
+```
+
+The last command lists the places bb can start a machine. Tangle is now one of them. On a computer without a browser, sign in with `tangle login --profile bb --no-browser`.
+
+Leave the plugin's folder where it is while bb uses it. If you can't write to that folder, copy it elsewhere first and install the copy.
+
+## Start a machine and run code in it
+
+In bb, open **New thread → Environment** and pick **Tangle**. To try the connection first without an agent, run this on the bb server. It starts a machine, writes a small program in one terminal, runs it in another and removes the machine:
+
+{/* sandbox-proof: skip Needs a bb server with the plugin installed */}
+
+```bash
+set -eu
+key="bb-$(node -p 'crypto.randomUUID()')"
+machine="$(bb machine create --provider tangle --key "$key" --json |
+  node -p 'JSON.parse(require("fs").readFileSync(0)).id')"
+trap 'bb machine remove "$machine" --yes' EXIT
+
+bb terminal run --machine "$machine" -- sh -c 'printf "print(6 * 7)\n" > answer.py'
+bb terminal run --machine "$machine" -- python3 answer.py
+```
+
+It prints `42`. If the connection breaks while the machine starts, run the create again with the same key: you get the same machine, not a second one.
+
+The plugin doesn't bring a model. Your agent uses the model access you give it in bb, and that provider bills you for it.
+
+## Save your work and remove the machine
+
+The machine is deleted with its files, so push or copy what you want to keep before the 30 minutes are up. Remove a machine you started by hand under **Settings → Machines**, or with `bb machine remove`.
+
+If bb can't confirm the removal, keep the plugin installed and stay signed in with the same account. Then run:
+
+{/* sandbox-proof: skip Needs a bb machine whose removal failed */}
+
+```bash
+bb machine retry-cleanup PASTE_THE_MACHINE_ID_HERE
+```
+
+## Where your sign-in stays
+
+Your Tangle sign-in stays on the computer with the bb server. The sandbox gets none of your Tangle keys or SSH keys, and it has no public address. bb's own program in the sandbox has a credential for that one machine. Access to git or to a model that you grant in bb follows bb's settings.
+
+## When it doesn't work
+
+| What you see | What to do |
+|---|---|
+| Tangle asks for setup | Sign in on the bb server: `tangle login --profile bb`. |
+| `Check the Tangle CLI and network on the bb server.` | Check that `tangle` is on the server's `PATH` and that the server is online. |
+| `Could not provision the sandbox. Check the Tangle sign-in and balance.` | [Add credit](https://id.tangle.tools/app/billing), or sign in again. |
+| `The sandbox could not connect to bb. Check the server route.` | Set up bb connect or an HTTPS address under **Settings → Machines**. |
+
+## Next
+
+- [OpenHands on Tangle](/sandbox/openhands)
+- [Run Claude Code in a cloud sandbox](/sandbox/cloud-agents-claude-code)
+- [Pricing and spend controls](/sandbox/cost)
