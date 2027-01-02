@@ -26,6 +26,7 @@ tangle sandbox create --name claude --backend claude-code \
 tangle agent prompt claude 'The command npm test fails. Find the cause and fix it.' --stream
 
 # 3. Save the change on your computer, then delete the sandbox
+tangle exec claude -- git add --intent-to-add --all
 tangle exec claude -- git diff --binary > fix.patch
 tangle sandbox delete claude --force
 ```
@@ -57,7 +58,8 @@ try {
   const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
   console.log(run.success ? run.response : run.error);
 
-  const change = await box.exec("git diff --binary");
+  const change = await box.exec("git add --intent-to-add --all && git diff --binary");
+  if (change.exitCode !== 0) throw new Error(change.stderr);
   await writeFile("fix.patch", change.stdout);
 } finally {
   await box.delete();
@@ -92,20 +94,23 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
     try:
         run = box.prompt("`npm test` fails. Find the cause and fix it.")
         print(run.response if run.success else run.error)
-        Path("fix.patch").write_text(box.exec("git diff --binary").stdout)
+        change = box.exec("git add --intent-to-add --all && git diff --binary")
+        if change.exit_code != 0:
+            raise RuntimeError(change.stderr)
+        Path("fix.patch").write_text(change.stdout)
     finally:
         box.delete()
 ```
 </Tabs.Tab>
 </Tabs>
 
-The demo repository has tests that fail on purpose. Claude Code looks for the cause, edits the code and tells you what it did, and `fix.patch` holds the change. For your own work, put your repository's address in place of the example's. A private one needs [access](/sandbox/git#clone-a-private-repository).
+The demo repository has tests that fail on purpose. Claude Code looks for the cause, edits the code and tells you what it did, and `fix.patch` holds the change, new files included. For your own work, put your repository's address in place of the example's. A private one needs [access](/sandbox/git#clone-a-private-repository).
 
 Anthropic bills the model calls to your key. Tangle bills [the machine by the second](/sandbox/cost).
 
 ## Keep it running when you close your laptop
 
-Claude Code runs in the sandbox, so a long task doesn't need your computer. Start the task, close the laptop, and collect the result with a second command:
+Claude Code runs in the sandbox, so a long task doesn't need your computer. This program starts one and ends, and Claude Code works on:
 
 {/* sandbox-proof: skip Calls the reader's own Anthropic key */}
 
@@ -113,41 +118,51 @@ Claude Code runs in the sandbox, so a long task doesn't need your computer. Star
 import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
-const [sandboxId, executionId] = process.argv.slice(2);
-
-if (!sandboxId) {
-  const box = await client.create({
-    git: { url: "https://github.com/tangle-network/sandbox-demo" },
-    backend: {
-      type: "claude-code",
-      model: {
-        provider: "anthropic",
-        model: "claude-opus-5-6",
-        apiKey: process.env.ANTHROPIC_API_KEY!,
-      },
+const box = await client.create({
+  name: "overnight",
+  git: { url: "https://github.com/tangle-network/sandbox-demo" },
+  backend: {
+    type: "claude-code",
+    model: {
+      provider: "anthropic",
+      model: "claude-opus-5-6",
+      apiKey: process.env.ANTHROPIC_API_KEY!,
     },
-    maxSpendUsd: 5,
-    maxLifetimeSeconds: 8 * 3600,
-  });
-  const run = await box.dispatchPrompt(
-    "Upgrade each dependency one at a time. Run the tests after each. " +
-      "Undo any upgrade that breaks them.",
-    { sessionId: "upgrade", ttlMs: 8 * 3_600_000 }, // without ttlMs, a turn ends after 1 hour
-  );
-  console.log(`Later, run: npx tsx overnight.mts ${box.id} ${run.executionId}`);
-} else {
-  const box = await client.get(sandboxId);
-  if (!box) throw new Error("The sandbox was deleted.");
-  const result = await box.session("upgrade").result({ executionId });
-  console.log(result.success ? result.response : result.error);
+  },
+  maxSpendUsd: 5,
+  maxLifetimeSeconds: 8 * 3600,
+});
+
+const run = box.streamPrompt(
+  "Upgrade each dependency one at a time. Run the tests after each. " +
+    "Undo any upgrade that breaks them. When you are done, write what you did to UPGRADE.md.",
+  {
+    detach: true, // keep working when this program ends
+    ttlMs: 8 * 3_600_000, // without it, a run ends after 1 hour
+  },
+);
+for await (const event of run) {
+  if (event.type === "error") throw new Error(JSON.stringify(event.data));
+  if (event.type === "execution.started") break;
 }
+console.log("Claude Code is at work. You can close the laptop.");
 ```
 
-`dispatchPrompt()` returns as soon as the sandbox has taken the task. The second command waits for the answer if Claude Code is still working. The sandbox stays, so save its files, then delete it with `tangle sandbox delete`.
+Later, read the report. Once it is there, save the change and delete the sandbox:
 
-## Resume the conversation
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
 
-Send the next message with the same session name, and Claude Code remembers what you both said:
+```bash
+tangle exec overnight -- cat UPGRADE.md
+
+tangle exec overnight -- git add --intent-to-add --all
+tangle exec overnight -- git diff --binary > upgrade.patch
+tangle sandbox delete overnight --force
+```
+
+## Continue the conversation
+
+Create the sandbox as in step 1 and leave it running. Send each message with the same session name, and Claude Code remembers what you both said:
 
 {/* sandbox-proof: skip Calls the reader's own Anthropic key */}
 
@@ -156,20 +171,11 @@ tangle agent prompt claude 'Run npm test. Name one failing test. Change nothing.
 tangle agent prompt claude 'Fix the test you picked.' --session first-fix
 ```
 
-This also works from another computer, and [after a stop](/sandbox/sessions#continue-after-a-stop): `tangle agent prompt` starts a stopped sandbox again before it sends the message.
+This also works from another computer. Save the change and delete the sandbox, as in step 3, when you are done.
 
 ## Get the files out and open a pull request
 
-Plain `git diff` leaves out new files. These two lines save the whole change, new files included:
-
-{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
-
-```bash
-tangle exec claude -- git add --intent-to-add --all
-tangle exec claude -- git diff --binary > fix.patch
-```
-
-Then open the pull request from your own checkout, with your own GitHub login:
+Step 3 of the first example saved the whole change as `fix.patch`. Open the pull request from your own checkout, with your own GitHub login:
 
 {/* sandbox-proof: skip Runs on the reader's computer and pushes to the reader's repository */}
 
@@ -219,7 +225,8 @@ async function fix(test: string) {
     const run = await box.prompt(
       `node --test test/${test}.test.js fails. Fix the cause. Don't change the test.`,
     );
-    const change = await box.exec("git diff --binary");
+    const change = await box.exec("git add --intent-to-add --all && git diff --binary");
+    if (change.exitCode !== 0) throw new Error(change.stderr);
     await writeFile(`${test}.patch`, change.stdout);
     console.log(test, run.success ? run.response : run.error);
   } finally {
