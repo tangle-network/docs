@@ -323,6 +323,35 @@ A reattach resumes after the last event the client delivered, so a dropped conne
 
 [API keys and tokens](/sandbox/authentication#give-a-browser-a-scoped-token) lists the other scopes and how long a token lasts.
 
+### Send a message from the page
+
+To say something to the agent, the page sends the text to your server, and your server starts the turn with your key. Use the same check as above: the session must belong to the signed-in user.
+
+{/* sandbox-proof: skip Part of a web server; needs its sign-in */}
+
+```ts filename="send-message.ts"
+import { Sandbox } from "@tangle-network/sandbox";
+
+const client = new Sandbox(); // reads TANGLE_API_KEY
+
+export async function sendMessage(
+  sandboxId: string,
+  runtimeSessionId: string,
+  messageId: string, // a new id from the page for each message
+  text: string,
+) {
+  const box = await client.get(sandboxId);
+  if (!box) throw new Error("No such sandbox");
+  const turn = await box.dispatchPrompt(text, {
+    sessionId: runtimeSessionId,
+    turnId: messageId, // sending it twice doesn't run it twice
+  });
+  return Response.json({ executionId: turn.executionId });
+}
+```
+
+It answers as soon as the turn has started. The agent's reply arrives in the page through the stream that `follow` opened.
+
 ## Stream a process's output
 
 <Tabs items={["TypeScript", "Python", "curl"]} storageKey="sandbox-lang">

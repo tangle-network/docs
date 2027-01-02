@@ -177,11 +177,73 @@ A key made this way is a child of the key that made it, and it ends when that ke
 
 ### Rotate a key
 
+To change keys without a gap, have both for a while:
+
 1. Create the new key.
 2. Deploy it to every service and CI secret that uses the old one.
 3. Revoke the old key with `tangle keys revoke <keyId>` or at [id.tangle.tools/app/keys](https://id.tangle.tools/app/keys).
 
 Revoking stops the sandboxes the old key pays for, and ends every key that was made with it. Make the new key on the keys page, not with the old key, and read [what to save first](/platform/authentication#keep-a-key-safe).
+
+### Replace a key in one step
+
+When a key leaked, or when only one place uses it, let a new key take its place. The new key has the same name, product, limits and expiry, so you have nothing to set again.
+
+On the [keys page](https://id.tangle.tools/app/keys), open the key's menu and choose **Replace it with a new one**, then **Replace and copy**. From your own code, call `POST /v1/keys/{id}/rotate`.
+
+This program makes a key for one customer, replaces it and revokes the new one at the end. It starts no machine and costs nothing. Save as `replace-key.mts` and run `npx tsx replace-key.mts`:
+
+{/* sandbox-proof: skip Creates and replaces a key on the account that runs it */}
+
+```ts filename="replace-key.mts"
+type Key = { id: string; key: string; name: string; monthlyBudgetUsd: number | null };
+
+async function keys<T>(method: string, path = "", body?: object): Promise<T> {
+  const answer = await fetch(`https://id.tangle.tools/v1/keys${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${process.env.TANGLE_API_KEY}`,
+      "content-type": "application/json",
+    },
+    body: body && JSON.stringify(body),
+  });
+  const { data, error } = (await answer.json()) as { data: T; error?: { message: string } };
+  if (!answer.ok) throw new Error(`${answer.status}: ${error?.message}`);
+  return data;
+}
+
+const first = await keys<Key>("POST", "", {
+  name: "customer-42",
+  product: "sandbox",
+  monthlyBudgetUsd: 20,
+});
+let current = first.id;
+try {
+  const { newKey, revokedKeyId } = await keys<{ newKey: Key; revokedKeyId: string }>(
+    "POST",
+    `/${first.id}/rotate`,
+  );
+  current = newKey.id;
+  // Hand newKey.key to the customer's service here. It's shown only this once.
+  console.log("replaced", revokedKeyId);
+  console.log("with    ", newKey.id, `${newKey.name}, $${newKey.monthlyBudgetUsd} a month`);
+} finally {
+  await keys("DELETE", `/${current}`);
+}
+```
+
+It prints something like:
+
+{/* sandbox-proof: skip Example terminal output or API field reference */}
+
+```text
+replaced 6f0c2a9e-41d7-4f0e-9a55-2f1f0f3f7c11
+with     c3b8d5d4-0f6a-4c86-8a0d-7b1f5b0f9e20 customer-42, $20 a month
+```
+
+The old key stops within a minute, and with it the sandboxes it pays for and every key that was made with it. Read [what to save first](/platform/authentication#keep-a-key-safe). The new key's spending starts again from zero, with the same budget.
+
+A key can replace itself and the keys it made. If the answer is `KEY_TOO_OLD_TO_REPLACE`, create a new key and revoke this one.
 
 ## Sign in the CLI
 
@@ -259,6 +321,8 @@ In your product, the first half is a route on your server and the second half is
 | `read-only` | Read access to the sandbox, no workspace or terminal changes | `createSandboxRuntimeClient` with `scoped.sidecarProxyUrl` |
 | `session` | Event reads for one browser session mapped to one runtime session | The Sandbox API's `/session` WebSocket |
 | `project` | Event reads for the whole sandbox | The Sandbox API's `/session` WebSocket |
+
+To let somebody write to the agent from your page, send the text to your server, which [starts the turn with your key](/sandbox/streaming#send-a-message-from-the-page).
 
 `ttlMinutes` defaults to 5 and is clamped between 1 and 15. `expiresAt` is a `Date`; convert it before you send it as JSON.
 
