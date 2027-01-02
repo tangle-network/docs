@@ -1,27 +1,80 @@
 ---
-title: OpenHands on Tangle
-description: Watch OpenHands reproduce a failing test, apply the upstream patch and reopen the same workspace on a Tangle sandbox. See how to verify the sandbox and delete it.
+title: Run OpenHands in a cloud sandbox on Tangle
+description: Give OpenHands a cloud sandbox from Python with the published SDK, run its tools there and delete it at the end. Or start one from the OpenHands app.
 ---
 
-# Run OpenHands on Tangle
+# Run OpenHands in a cloud sandbox
 
-In our OpenHands preview, you can start a Tangle sandbox from **Manage backends**, work on a repository, close the app and resume the same conversation. You approve the login in your browser. Canvas connects without asking you to paste a key or a server address.
+Give OpenHands a Tangle sandbox to work in. Its commands, files and tests run there, and your computer stays as it is. It works from Python with the published OpenHands SDK, without a change to OpenHands.
 
-**Availability.** We tested the [proposed Canvas change](https://github.com/OpenHands/OpenHands/issues/21188) with a source build of the Tangle CLI. This preview needs both changes. The standard OpenHands app and the [published CLI](https://www.npmjs.com/package/@tangle-network/sandbox-cli) do not yet include the full flow.
+## Connect from Python
+
+You need the [Tangle CLI](/sandbox/cli#install), version 0.24.0 or newer, a [Tangle account with credit](https://id.tangle.tools/app/billing) and Python 3.12 or newer.
+
+Sign in once. Your browser opens, and the sign-in is saved on your computer under the name `openhands`:
+
+{/* sandbox-proof: skip Interactive authentication prerequisite */}
+
+```bash
+tangle login --profile openhands
+pip install openhands-sdk
+```
+
+The CLI comes with a small Python file that starts the sandbox and hands it to OpenHands. Copy it into your project:
+
+{/* sandbox-proof: skip Needs the installed CLI */}
+
+```bash
+cp "$(dirname "$(tangle sandbox bb --plugin-dir)")/openhands/workspace.py" .
+```
+
+Save this beside it as `first.py` and run `python3 first.py`:
+
+{/* sandbox-proof: skip Needs the signed-in CLI and the OpenHands SDK */}
+
+```python filename="first.py"
+from uuid import uuid4
+
+from workspace import Sandbox
+
+box = Sandbox(("tangle", "sandbox", "openhands"), uuid4())
+print("request", box.request_id)  # with this ID you can connect again
+try:
+    sandbox_id, workspace = box.connect(create=True)
+    print(sandbox_id, workspace.execute_command("hostname").stdout)
+finally:
+    box.stop()
+```
+
+It prints the ID of the sandbox and its host name. `workspace` is a standard OpenHands `RemoteWorkspace`: pass it to your OpenHands conversation, with the model you use there. The agent then runs in the sandbox, so OpenHands sends your model key there. The sandbox's address can be reached from the internet and is protected by a session key. Keep that key private.
+
+Each sandbox runs for up to 30 minutes with a spending cap of $0.25 for the machine. It is a workspace for one task: save your work before the time is up, then call `stop()`, which deletes the sandbox and its files.
+
+To connect again from another program on the same computer, while the sandbox is running and with the same sign-in, make `Sandbox` with the same request ID and call `connect()`.
+
+## Start it from the OpenHands app
+
+The app, Canvas, can start the sandbox itself: you choose Tangle, approve the sign-in in your browser and press **Start sandbox**. This needs a build of Canvas with [our proposed change](https://github.com/OpenHands/OpenHands/issues/21188). OpenHands hasn't accepted it yet, so the standard app doesn't show Tangle.
 
 <video controls playsInline preload="metadata" poster="/images/docs/openhands-start.png" width="100%" aria-label="OpenHands connects to a Tangle sandbox, fixes a failing test, reopens the conversation and deletes the sandbox">
   <source src="/images/docs/openhands-tangle.mp4" type="video/mp4" />
   <a href="/images/docs/openhands-tangle.mp4">Download the Canvas recording</a>
 </video>
 
-## Start a sandbox in the preview
+1. On a computer only you use, follow the [setup of that build](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/REPLAY.md). In its folder, tell it about Tangle and start it:
 
-1. On a trusted, single-user machine, follow the [preview setup](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/REPLAY.md). The host registers the provider. The page can only select a provider the host already knows.
-2. Open **Manage backends → Add backend → Providers → Tangle**. If you see [Open sign-in page](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/evidence/desktop-signed-out.png), select it. Approve the Tangle CLI in your browser.
-3. Check the lifetime and spending limit on the card. Select **Start sandbox**. The CLI requests billable [sandbox compute](https://sandbox.tangle.tools/pricing) and starts the [Agent Server version pinned by Canvas](https://github.com/drewstone/OpenHands/blob/0147b0d8d30972430ed210cd522ddbb52868c208/config/defaults.json).
-4. Check the sandbox ID and expiry in **Manage backends**. Select the Tangle backend, set up your model in OpenHands and start a conversation. Model charges depend on the provider you configure in OpenHands.
+   {/* sandbox-proof: skip Needs the Canvas build and the installed CLI */}
 
-The CLI keeps your Tangle sign-in on the machine running Canvas. The app receives a session key for one Agent Server. Its [HTTPS preview](/sandbox/ports-previews) is publicly reachable. Keep the connection details, your browser profile and the host bridge private.
+   ```bash
+   export OPENHANDS_SANDBOX_PROVIDERS="$(tangle sandbox openhands --print-config)"
+   npm run desktop
+   ```
+
+2. Open **Manage backends → Add backend → Providers → Tangle**. Approve the Tangle CLI in your browser.
+3. Check the lifetime and the spending limit on the card. Select **Start sandbox**.
+4. Select the Tangle backend, set up your model in OpenHands and start a conversation.
+
+The CLI keeps your Tangle sign-in on the computer that runs Canvas. The app receives a session key for one sandbox. The sandbox's [HTTPS address](/sandbox/ports-previews) can be reached from the internet, so keep the session key private.
 
 ## Reconnect or recover a lost reply
 
