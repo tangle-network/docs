@@ -263,7 +263,7 @@ Starts a sandbox and runs an agent on a prompt until it finishes, recording its 
       pr: "${trigger.payload.pull_request.number}"
       # ref: main                    # optional
       # push: true                   # optional: allow pushing to the repository
-    connections: [github]            # providers the sandbox may use
+    connections: [github]            # providers the agent works with
     skills: [house-review-rubric]    # catalog skill ids, written as SKILL.md files
     env: { CI: "true" }              # at most 32 entries
     maxRounds: 3                     # loop budget, 1 to 10
@@ -346,7 +346,7 @@ Runs your TypeScript module in a new sandbox, with Node type stripping and no bu
   script.run:
     input: { limit: 3 }              # any JSON; passed as the script's one argument
     timeoutMs: 120000                # optional, default 120000, at most 600000
-    connections: [gmail]             # optional: providers the script may call
+    connections: [gmail]             # optional: providers the script calls
     egress:                          # optional: extra hosts the script fetches
       allowDomains: [listings.example.com]
     source: |
@@ -359,7 +359,7 @@ Runs your TypeScript module in a new sandbox, with Node type stripping and no bu
 - `source`: required, at most 32 KiB of UTF-8. The module exports a default function, or one named `run`, that takes `input` and returns the result; the JSON return value is the step output. A throw or a nonzero exit fails the step with the end of stderr.
 - `${...}` inside `source` is read as a mapping expression before the script runs. Build strings by concatenation, never with JavaScript template literals that contain `${}`.
 - The script's stdout is kept on the step as `logs`, inline up to 64 KiB and as an artifact past that.
-- **Network.** The sandbox starts with strict network rules. It reaches the default hosts (package registries, git hosts, model APIs) and the endpoints the run gives the script: the Sandbox API (`TANGLE_SANDBOX_API_URL`) for starting more sandboxes, the Platform API for artifacts and state, and Tangle Hub when `connections` are granted.
+- **Network.** The sandbox starts with strict network rules. It reaches the default hosts (package registries, git hosts, model APIs) and the endpoints the run gives the script: the Sandbox API (`TANGLE_SANDBOX_API_URL`) for starting more sandboxes, the Platform API for artifacts and state, and Tangle Hub.
   List any other host in `egress.allowDomains`: exact lowercase public host names, at most 16, with no wildcards, IP addresses, ports or `localhost`. A host that is not listed fails with HTTP 403.
 
 The script lands at `.wf-script/src/index.mts` in the sandbox, and these modules sit read-only one directory above it:
