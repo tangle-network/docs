@@ -115,7 +115,7 @@ side by side.
 
 ## Continue after a stop
 
-The conversation survives a stop. `box.prompt()` does not start a stopped sandbox, so resume it first. Then send the backend again with the prompt, so the agent has its model credential:
+The conversation survives a stop. Resume the sandbox, then send the next prompt in the same session:
 
 {/* sandbox-proof: owed model The agent must remember a word; the synthetic echo model cannot */}
 
@@ -123,8 +123,7 @@ The conversation survives a stop. `box.prompt()` does not start a stopped sandbo
 import { Sandbox } from "@tangle-network/sandbox";
 
 const client = new Sandbox(); // reads TANGLE_API_KEY
-const backend = { type: "claude-code" } as const;
-const box = await client.create({ backend, maxSpendUsd: 1 });
+const box = await client.create({ backend: { type: "claude-code" }, maxSpendUsd: 1 });
 try {
   const session = box.session("memory");
   await session.prompt("Remember the word harbor. Answer with OK.");
@@ -132,7 +131,7 @@ try {
   await box.stop(); // a stopped sandbox costs nothing
   await box.resume();
 
-  const run = await session.prompt("Which word did I give you? Just the word.", { backend });
+  const run = await session.prompt("Which word did I give you? Just the word.");
   console.log(run.success ? run.response : run.error);
 } finally {
   await box.delete();
@@ -140,6 +139,8 @@ try {
 ```
 
 It prints `harbor`. To come back from another program, keep `box.id` and start with `client.get(id)`. `tangle agent prompt` resumes a stopped sandbox for you.
+
+To run a message on your own model key, send the key with the message, as `backend.model.apiKey`.
 
 ## Start a turn and collect it later
 
@@ -420,7 +421,7 @@ Run it with `npx tsx find-session.mts PASTE_THE_SANDBOX_ID_HERE`. It resumes a s
 | `Session not found: …` (`NOT_FOUND`) | The id is wrong, the session was deleted, or it is in another sandbox. | Compare it with the list. |
 | `Session … has no execution result to await` (`SESSION_EXECUTION_MISSING`) | You asked for a result before a turn was sent. | Send a prompt first. |
 | `result.status` is `"unknown"` (`STREAM_INTERRUPTED`) | Your connection broke. The agent may still be working. | Don't send the prompt again. [Collect the result](#start-a-turn-and-collect-it-later) with the execution's id. |
-| `SESSION_CREDENTIAL_NOT_RETAINED` after a resume | The sandbox doesn't keep the model's key. | [Send `backend` again](#continue-after-a-stop) with the prompt. |
+| `SESSION_CREDENTIAL_NOT_RETAINED` after a resume | The conversation ran on your own model key, and this message came without it. | [Send the key with the message](#continue-after-a-stop). |
 | `session_rehydration_failed` | The saved conversation can't be continued. | Start a new session. The files are still there, so tell the agent to read them first. |
 | `The sandbox was deleted`, or `client.get()` returns `null` | You can't continue a conversation without its sandbox. | Create a new sandbox. A [snapshot](/sandbox/snapshots) taken earlier still has the files. |
 
