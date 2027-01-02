@@ -429,6 +429,18 @@ saved report.txt, sandbox destroyed
 
 `delete()` resolves when the sandbox is gone and billing has stopped; `removal` reads `"pending"` until its storage is reclaimed. `until: "removed"` waits for that too.
 
+To go on with other work in the meantime, pass `wait: false`. Call `wait()` before you start another sandbox in its place:
+
+{/* sandbox-proof: skip Continues the preceding client initialization example */}
+
+```ts
+const deletion = await box.delete({ wait: false });
+// Do other work here.
+await deletion.wait();
+```
+
+`fleet.delete({ wait: false })` and `tangle sandbox delete <name> --no-wait` do the same for a [fleet](/sandbox/agents-fleet) and in the CLI.
+
 A sandbox with live [branch children](/sandbox/snapshots#branch-a-running-sandbox) is refused with `409 CHILDREN_EXIST`. Delete the children first, or delete the whole lineage with `cascade`. `box.delete()` and `tangle sandbox delete` have no cascade option; use `deleteMatching` or the REST route:
 
 {/* sandbox-proof: skip Metadata-prefix deletion cannot be atomically restricted to this proof program's owned sandbox IDs */}
