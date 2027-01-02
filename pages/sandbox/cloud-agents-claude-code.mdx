@@ -108,9 +108,35 @@ The demo repository has tests that fail on purpose. Claude Code looks for the ca
 
 Anthropic bills the model calls to your key. Tangle bills [the machine by the second](/sandbox/cost).
 
+## Store the key once
+
+To keep the key out of your programs' environment, save it as a [secret](/sandbox/secrets) and name it in each create:
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```bash
+tangle secret create ANTHROPIC_KEY --value-stdin <<< "$ANTHROPIC_API_KEY"
+```
+
+{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
+
+```ts
+const box = await client.create({
+  backend: {
+    type: "claude-code",
+    model: { provider: "anthropic", model: "claude-opus-5-6", apiKeyEnv: "ANTHROPIC_KEY" },
+  },
+  secrets: ["ANTHROPIC_KEY"],
+});
+```
+
+For a sandbox you stop and come back to, store the key as a secret. A key typed in at creation may have to be given again.
+
+Treat the key as [readable in the sandbox](/sandbox/secrets#what-the-agent-can-and-cannot-see), and use one you can revoke.
+
 ## Keep it running when you close your laptop
 
-Claude Code runs in the sandbox, so a long task doesn't need your computer. This program starts one and ends, and Claude Code works on:
+Claude Code runs in the sandbox, so a long task doesn't need your computer. This program starts one with [the key you stored](#store-the-key-once) and ends, and Claude Code works on:
 
 {/* sandbox-proof: skip Calls the reader's own Anthropic key */}
 
@@ -126,9 +152,10 @@ const box = await client.create({
     model: {
       provider: "anthropic",
       model: "claude-opus-5-6",
-      apiKey: process.env.ANTHROPIC_API_KEY!,
+      apiKeyEnv: "ANTHROPIC_KEY",
     },
   },
+  secrets: ["ANTHROPIC_KEY"],
   maxSpendUsd: 5,
   maxLifetimeSeconds: 8 * 3600,
 });
@@ -238,30 +265,6 @@ await Promise.all(["cli", "dates", "format"].map(fix));
 ```
 
 For one budget over all of them, use a [fleet](/sandbox/agents-fleet).
-
-## Store the key once
-
-To keep the key out of your programs' environment, save it as a [secret](/sandbox/secrets) and name it in each create:
-
-{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
-
-```bash
-tangle secret create ANTHROPIC_KEY --value-stdin <<< "$ANTHROPIC_API_KEY"
-```
-
-{/* sandbox-proof: skip Calls the reader's own Anthropic key */}
-
-```ts
-const box = await client.create({
-  backend: {
-    type: "claude-code",
-    model: { provider: "anthropic", model: "claude-opus-5-6", apiKeyEnv: "ANTHROPIC_KEY" },
-  },
-  secrets: ["ANTHROPIC_KEY"],
-});
-```
-
-Treat the key as [readable in the sandbox](/sandbox/secrets#what-the-agent-can-and-cannot-see), and use one you can revoke.
 
 ## How this differs from Claude Code's own sandbox setting
 
