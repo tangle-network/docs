@@ -346,11 +346,20 @@ export async function sendMessage(
     sessionId: runtimeSessionId,
     turnId: messageId, // sending it twice doesn't run it twice
   });
+  if (!turn.dispatched) {
+    // Either this message was answered before, or the agent is still busy.
+    const answered = await box.findCompletedTurn(messageId, { sessionId: runtimeSessionId });
+    if (!answered) {
+      return new Response("Still answering", { status: 409, headers: { "retry-after": "2" } });
+    }
+  }
   return Response.json({ executionId: turn.executionId });
 }
 ```
 
 It answers as soon as the turn has started. The agent's reply arrives in the page through the stream that `follow` opened.
+
+A session answers one message at a time. On a `409`, the page waits two seconds and sends the same message again with the same `messageId`. Better still, keep the send button off until the reply ends.
 
 ## Stream a process's output
 
