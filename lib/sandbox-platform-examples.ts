@@ -37,37 +37,6 @@ try {
 } finally {
   await box.delete();
 }`,
-  storage: `import type { StorageConfig } from "@tangle-network/sandbox";
-${client}
-
-const bucket = process.env.S3_BUCKET;
-const region = process.env.S3_REGION;
-const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
-const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
-if (!bucket || !region || !accessKeyId || !secretAccessKey) {
-  throw new Error("Set S3_BUCKET, S3_REGION, AWS_ACCESS_KEY_ID, and AWS_SECRET_ACCESS_KEY");
-}
-const storage: StorageConfig = {
-  type: "s3",
-  bucket,
-  region,
-  credentials: { accessKeyId, secretAccessKey },
-  prefix: "sandbox-snapshots/",
-};
-const box = await client.create({
-  maxLifetimeSeconds: 900,
-  storage,
-});
-try {
-  await box.write("checkpoint.txt", "saved");
-  const saved = await box.snapshot({ storage });
-  await box.write("checkpoint.txt", "changed");
-  const restored = await box.restoreFromStorage(storage, { snapshotId: saved.snapshotId });
-  if (!restored) throw new Error("Snapshot was not found in storage");
-  console.log(await box.read("checkpoint.txt"));
-} finally {
-  await box.delete();
-}`,
   terminal: `import { createInterface } from "node:readline/promises";
 ${existing}
 

@@ -16,7 +16,7 @@ As published in version 1.0.1140.
 | Object | Members |
 |---|---|
 | [`client`](#client) | 59 |
-| [`box`](#box) | 132 |
+| [`box`](#box) | 131 |
 | [`client.modelConnections`](#clientmodelconnections) | 8 |
 | [`client.instances`](#clientinstances) | 3 |
 | [`client.fleets`](#clientfleets) | 31 |
@@ -156,12 +156,11 @@ Class `SandboxInstance`. A sandbox instance with methods for interaction.
 | `getRollout(rolloutId: string, options?: { signal? })` | `Promise<Rollout>` | Poll a rollout's status and per-child results. |
 | `waitForRollout(rolloutId: string, options?: WaitForRolloutOptions)` | `Promise<Rollout>` | Poll getRollout until the rollout leaves `running`, then return the terminal record — including `partial`/`failed` outcomes, whose per-child `error` entries are results the caller inspects, not exceptions. Throws TimeoutError on deadline or abort. |
 | `snapshot(options?: SnapshotOptions)` | `Promise<SnapshotResult>` | Save the workspace as a snapshot. |
-| `listSnapshots(storage?: SnapshotOptions["storage"])` | `Promise<SnapshotInfo[]>` | List snapshots; storage selects the direct customer-S3 path. |
+| `listSnapshots(storage?: SnapshotOptions["storage"])` | `Promise<SnapshotInfo[]>` | List snapshots. |
 | `deleteSnapshot(snapshotId: string, options?: { timeoutMs?, onRetained?, signal? })` | `Promise<SnapshotDeleteAcknowledgement>` | Delete returns already_absent for a missing snapshot; 404 means the sandbox itself is unknown. |
 | `getSnapshotOperation(idempotencyKey: string, options?: Pick<SnapshotOptions, "tags">)` | `Promise<WorkspaceOperationLookup>` | Read the checkpoint operation by key; options request an exact-body lookup. |
 | `revertToSnapshot(snapshotId: string)` | `Promise<SnapshotResult>` | Restore the whole workspace from a snapshot, in place. |
 | `restorePaths(snapshotId: string, paths: string[])` | `Promise<SnapshotResult>` | Replace selected workspace-relative paths from a whole-workspace snapshot. Files outside the requested paths are left untouched. |
-| `restoreFromStorage(storage: SnapshotOptions["storage"], options?: RestoreSnapshotOptions)` | `Promise<SnapshotResult \| null>` | Restore the latest customer-storage snapshot directly; null means none found. |
 | `driveTurn(message: string \| PromptInputPart[], opts: DriveTurnOptions)` | `Promise<TurnDriveResult>` | Drive a detached turn forward by exactly one settle → poll → dispatch pass and report where it stands. Built for tick-based callers — Cloudflare Workflows steps, queue consumers, crons — that re-invoke on their own schedule instead of holding a stream open. The pass does not poll repeatedly or keep a connection alive. Session admission may retry one classified pre-dispatch credential refusal. |
 | `driveConversationTurn(message: string \| PromptInputPart[], opts: ConversationTurnOptions)` | `Promise<ConversationTurnResult>` | Advance exactly the named turn while retaining the native conversation. Admission receipts are independent of expiring event logs. A previous turn's terminal session status cannot settle a newly submitted message. |
 | `registerSessionMapping(opts: { sessionId, runtimeSessionId, sidecarId?, projectRef? })` | `Promise<SessionMappingResult>` | Associate a session ID with this sandbox so the Sandbox API can route subsequent WebSocket connections. |
