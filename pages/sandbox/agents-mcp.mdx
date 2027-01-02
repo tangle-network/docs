@@ -7,10 +7,10 @@ description: Connect Claude Desktop, Cursor, Zed or any MCP client to a sandbox,
 
 There are two ways to reach a sandbox over the Model Context Protocol:
 
-| Path                         | Tools                                                       | Runs                                                           |
-| ---------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
-| Local stdio server           | Run code, run commands, read, write, list and search files. | On your machine: `tangle mcp serve` or `createMcpServer(box)`. |
-| Hosted computer-use endpoint | Computer use: control the sandbox's desktop.                | In the sandbox, over HTTPS with a scoped token.                |
+| Path | Tools | Runs |
+|---|---|---|
+| Local stdio server | Run code, run commands, read, write, list and search files. | On your machine: `tangle mcp serve` or `createMcpServer(box)`. |
+| Hosted computer-use endpoint | Computer use: control the sandbox's desktop. | In the sandbox, over HTTPS with a scoped token. |
 
 <span id="local-mcp-stdio" />
 
@@ -51,17 +51,17 @@ Add the server to your client. Claude Desktop and Cursor use the same shape:
 }
 ```
 
-| Client         | Config file                                                                                        |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| Claude Desktop | `claude_desktop_config.json`, under Settings, Developer                                            |
-| Cursor         | `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json`                                         |
-| Zed            | `~/.config/zed/settings.json`. Put the same entry under `context_servers` instead of `mcpServers`. |
-| Others         | The client's MCP server settings, with the same command, args and env                              |
+| Client | Config file |
+|---|---|
+| Claude Desktop | `claude_desktop_config.json`, under Settings, Developer |
+| Cursor | `.cursor/mcp.json` in the project, or `~/.cursor/mcp.json` |
+| Zed | `~/.config/zed/settings.json`. Put the same entry under `context_servers` instead of `mcpServers`. |
+| Others | The client's MCP server settings, with the same command, args and env |
 
-| Flag             | Default          | Effect                                                                        |
-| ---------------- | ---------------- | ----------------------------------------------------------------------------- |
-| `--session <id>` | `mcp-local`      | The kernel session. Variables in `sandbox_run_code` persist for that session. |
-| `--name <name>`  | `tangle-sandbox` | The server name the client shows.                                             |
+| Flag | Default | Effect |
+|---|---|---|
+| `--session <id>` | `mcp-local` | The kernel session. Variables in `sandbox_run_code` persist for that session. |
+| `--name <name>` | `tangle-sandbox` | The server name the client shows. |
 
 The server stops when the client closes its stdin. The sandbox keeps running;
 delete it with `tangle sandbox delete mcp-box --force` when you are done.
@@ -80,12 +80,6 @@ Catalogs can read the machine-readable files on this site:
 - Computer-use server card: [docs.tangle.tools/.well-known/mcp/tangle-sandbox-computer-use.json](https://docs.tangle.tools/.well-known/mcp/tangle-sandbox-computer-use.json)
 
 PulseMCP reads `/.well-known/ai-catalog.json`. The same files should also be served from tangle.tools, because that is the product domain catalogs check first. A directory install of the stdio server also needs `@modelcontextprotocol/sdk`. The catalog asks npx to install that package with the CLI.
-
-Directory pages:
-
-- Glama: [glama.ai/mcp/servers/tangle-network/agent-sdk](https://glama.ai/mcp/servers/tangle-network/agent-sdk). TODO: this listing does not exist yet. Glama uses `https://glama.ai/mcp/servers/<github-owner>/<repo>`.
-- Official MCP Registry: [io.github.tangle-network/sandbox](https://registry.modelcontextprotocol.io/v0/servers/io.github.tangle-network%2Fsandbox/versions/latest). That entry currently names `@tangle-network/agent-provider-tangle`. The stdio server on this page is `tangle mcp serve` from `@tangle-network/sandbox-cli`.
-- Smithery: [smithery.ai](https://smithery.ai/). No Tangle Sandbox listing was found. Smithery pages use `https://smithery.ai/servers/<namespace>/<server>`.
 
 ### Build the server in your own program
 
@@ -176,13 +170,13 @@ sandbox's `/mcp` URL and an `Authorization` header. To use it with an MCP
 client that speaks the HTTP transport, pass `endpoint.config` to the client
 and keep the sandbox running for that client's session.
 
-| Field          | Meaning                                                                    |
-| -------------- | -------------------------------------------------------------------------- |
-| `url`          | The sandbox's MCP endpoint.                                                |
-| `authToken`    | A short-lived token limited to the requested capabilities.                 |
-| `expiresAt`    | When the token expires. Call `getMcpEndpoint()` again for a new one.       |
-| `serverName`   | The entry name in `config`, `tangle-sandbox` unless you pass `serverName`. |
-| `capabilities` | What the token may do: `["computer_use"]`.                                 |
+| Field | Meaning |
+|---|---|
+| `url` | The sandbox's MCP endpoint. |
+| `authToken` | A short-lived token limited to the requested capabilities. |
+| `expiresAt` | When the token expires. Call `getMcpEndpoint()` again for a new one. |
+| `serverName` | The entry name in `config`, `tangle-sandbox` unless you pass `serverName`. |
+| `capabilities` | What the token may do: `["computer_use"]`. |
 
 The token works only on the MCP endpoint. The sandbox's command and file routes
 refuse it, so handing it to a client grants computer use and nothing else.

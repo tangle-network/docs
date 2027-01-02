@@ -11,24 +11,24 @@ This guide maps Modal Sandbox calls to Tangle Sandbox. Most Modal code is Python
 
 ## What maps to what
 
-| Modal                                     | Tangle Sandbox (Python)                                                                                                                              | TypeScript                                                                   |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `modal.App.lookup(...)` and a Modal token | `Sandbox(api_key=..., base_url="https://sandbox.tangle.tools")`; no app object                                                                       | `new Sandbox({ apiKey, baseUrl })`                                           |
-| `modal.Sandbox.create(image=...)`         | `client.create(environment=...)`. `environment` takes a catalog environment or a container image reference.                                          | `client.create({ environment })`                                             |
-| `modal.Sandbox.from_id(id)`               | `client.get(id)`                                                                                                                                     | `client.get(id)`                                                             |
-| `sb.exec("python", "-c", code)`           | `box.exec("python3 -c '...'")`, which returns `exit_code` and `stdout`                                                                               | `box.exec(...)`                                                              |
-| Reading `p.stdout` while it runs          | `box.process.spawn(cmd)`, then iterate over `proc.stdout()`                                                                                          | `box.process.spawn(cmd)`, then `proc.stdout()`                               |
-| `sb.open(path)`                           | `box.read(path)`, `box.write(path, text)`                                                                                                            | `box.read`, `box.write`, `box.fs.*`                                          |
-| `timeout=`                                | `max_lifetime_seconds=`                                                                                                                              | `maxLifetimeSeconds`                                                         |
-| `idle_timeout=`                           | `idle_timeout_seconds=`                                                                                                                              | `idleTimeoutSeconds`                                                         |
-| `cpu=`, `memory=`                         | `resources=SandboxResources(cpu_cores=..., memory_mb=...)`                                                                                           | `resources: { cpuCores, memoryMB }`                                          |
-| `encrypted_ports=` and `sb.tunnels()`     | `box.preview_links.create(port)`                                                                                                                     | `box.previewLinks.create(port)`                                              |
-| `block_network=True`                      | `egress_policy=EgressPolicy(mode="blocked")`                                                                                                         | `egressPolicy: { mode: "blocked" }`                                          |
-| `cidr_allowlist=`                         | `EgressPolicy(mode="strict", allow_domains=[...])`; rules name domains                                                                               | `egressPolicy: { mode: "strict", allowDomains }`                             |
-| `secrets=[modal.Secret.from_name(...)]`   | `secrets=["NAME"]`, stored with `client.secrets.create`                                                                                              | `secrets: ["NAME"]`                                                          |
-| `sb.snapshot_filesystem()`                | `box.snapshot()`, then `client.create(from_snapshot=snapshot_id, from_sandbox_id=box.id)`                                                            | `box.snapshot()`, `client.create({ fromSnapshot, fromSandboxId })`           |
-| `sb.terminate()`                          | `box.delete()`                                                                                                                                       | `box.delete()`                                                               |
-| `volumes=`                                | `client.volumes.create(name)`, then `volumes=[SandboxVolumeMount(...)]` on create. One sandbox at a time, on Docker; see [Volumes](/sandbox/volumes) | `client.volumes.create({ name })`, then `volumes: [{ volumeId, mountPath }]` |
+| Modal | Tangle Sandbox (Python) | TypeScript |
+|---|---|---|
+| `modal.App.lookup(...)` and a Modal token | `Sandbox(api_key=..., base_url="https://sandbox.tangle.tools")`; no app object | `new Sandbox({ apiKey, baseUrl })` |
+| `modal.Sandbox.create(image=...)` | `client.create(environment=...)`. `environment` takes a catalog environment or a container image reference. | `client.create({ environment })` |
+| `modal.Sandbox.from_id(id)` | `client.get(id)` | `client.get(id)` |
+| `sb.exec("python", "-c", code)` | `box.exec("python3 -c '...'")`, which returns `exit_code` and `stdout` | `box.exec(...)` |
+| Reading `p.stdout` while it runs | `box.process.spawn(cmd)`, then iterate over `proc.stdout()` | `box.process.spawn(cmd)`, then `proc.stdout()` |
+| `sb.open(path)` | `box.read(path)`, `box.write(path, text)` | `box.read`, `box.write`, `box.fs.*` |
+| `timeout=` | `max_lifetime_seconds=` | `maxLifetimeSeconds` |
+| `idle_timeout=` | `idle_timeout_seconds=` | `idleTimeoutSeconds` |
+| `cpu=`, `memory=` | `resources=SandboxResources(cpu_cores=..., memory_mb=...)` | `resources: { cpuCores, memoryMB }` |
+| `encrypted_ports=` and `sb.tunnels()` | `box.preview_links.create(port)` | `box.previewLinks.create(port)` |
+| `block_network=True` | `egress_policy=EgressPolicy(mode="blocked")` | `egressPolicy: { mode: "blocked" }` |
+| `cidr_allowlist=` | `EgressPolicy(mode="strict", allow_domains=[...])`; rules name domains | `egressPolicy: { mode: "strict", allowDomains }` |
+| `secrets=[modal.Secret.from_name(...)]` | `secrets=["NAME"]`, stored with `client.secrets.create` | `secrets: ["NAME"]` |
+| `sb.snapshot_filesystem()` | `box.snapshot()`, then `client.create(from_snapshot=snapshot_id, from_sandbox_id=box.id)` | `box.snapshot()`, `client.create({ fromSnapshot, fromSandboxId })` |
+| `sb.terminate()` | `box.delete()` | `box.delete()` |
+| `volumes=` | `client.volumes.create(name)`, then `volumes=[SandboxVolumeMount(...)]` on create. One sandbox at a time, on Docker; see [Volumes](/sandbox/volumes) | `client.volumes.create({ name })`, then `volumes: [{ volumeId, mountPath }]` |
 
 A stopped Tangle sandbox keeps its files for at least 30 days while your account has credit, or for the `deleteAfterStoppedSeconds` you set. Delete it in a `finally` block when you don't need it again.
 
@@ -119,7 +119,7 @@ try {
 </Tabs.Tab>
 </Tabs>
 
-A relative path such as `data.csv` is under `/home/agent`. Commands start there, file calls only reach that folder, and a stop keeps that folder. See [Snapshots and forks](/sandbox/snapshots).
+A relative path such as `data.csv` is under `/home/agent`. Commands start there, and a stop keeps that folder. See [Snapshots and forks](/sandbox/snapshots).
 
 ## Coding agents
 

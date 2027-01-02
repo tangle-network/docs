@@ -45,17 +45,17 @@ The shorter examples below use `box` and `orders.csv` from this program. To try 
 
 ## Properties
 
-| Property                                       | Type                        | Description                                                                                                                                           |
-| ---------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                           | `str`                       | Sandbox id                                                                                                                                            |
-| `name`                                         | `str \| None`               | Display name                                                                                                                                          |
-| `status`                                       | `SandboxStatus`             | Cached status                                                                                                                                         |
-| `connection`                                   | `SandboxConnection \| None` | `runtime_url`, `host_url`, `auth_token`, `auth_token_expires_at`, `ssh`, `web_terminal_url`. `auth_token` opens the sandbox's runtime; keep it secret |
-| `metadata`                                     | `dict`                      | Your metadata                                                                                                                                         |
-| `created_at`, `started_at`, `last_activity_at` | `datetime \| None`          | Timestamps                                                                                                                                            |
-| `expires_at`                                   | `datetime \| None`          | `None`. Read the deadline from the [REST answer](/sandbox/api-reference/sandboxes)                                                                    |
-| `error`                                        | `str \| None`               | Why the sandbox failed, when it did                                                                                                                   |
-| `git`                                          | `GitCapability`             | Git operations; see [Git](#git)                                                                                                                       |
+| Property | Type | Description |
+| --- | --- | --- |
+| `id` | `str` | Sandbox id |
+| `name` | `str \| None` | Display name |
+| `status` | `SandboxStatus` | Cached status |
+| `connection` | `SandboxConnection \| None` | `runtime_url`, `host_url`, `auth_token`, `auth_token_expires_at`, `ssh`, `web_terminal_url`. `auth_token` opens the sandbox's runtime; keep it secret |
+| `metadata` | `dict` | Your metadata |
+| `created_at`, `started_at`, `last_activity_at` | `datetime \| None` | Timestamps |
+| `expires_at` | `datetime \| None` | `None`. Read the deadline from the [REST answer](/sandbox/api-reference/sandboxes) |
+| `error` | `str \| None` | Why the sandbox failed, when it did |
+| `git` | `GitCapability` | Git operations; see [Git](#git) |
 
 ## Lifecycle
 
@@ -90,6 +90,7 @@ print(box.status.value)
 
 Polls until the status is one of the targets. `WaitForOptions(timeout_ms=120000, poll_interval_ms=2000)` are the defaults.
 Raises `StateError` with the sandbox's error when it reaches `FAILED`, and `TimeoutError` after `timeout_ms`. A sandbox that is `EXPIRED` or `DELETED` keeps polling until the timeout.
+
 
 ### `stop`
 
@@ -157,12 +158,12 @@ It prints exit code 2, then the file that is there and the message about the one
 Runs `command` with bash and waits for it. Returns `ExecResult(exit_code, stdout, stderr)`; a non-zero exit code is returned, not raised.
 stderr is merged into stdout, so `stderr` is empty.
 
-| `ExecOptions` field | Description                                                                                                                                                                        |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cwd`               | Directory to run in. A directory that does not exist is ignored and the command runs in the default directory                                                                      |
-| `env`               | Extra environment variables                                                                                                                                                        |
-| `timeout_ms`        | Default 30000. `tangle-sandbox` 0.2.1 waits at most 600 seconds. A command that runs longer raises an error that names the timeout. For a longer command, use `box.process.spawn`. |
-| `session_id`        | Accepted and not sent                                                                                                                                                              |
+| `ExecOptions` field | Description |
+| --- | --- |
+| `cwd` | Directory to run in. A directory that does not exist is ignored and the command runs in the default directory |
+| `env` | Extra environment variables |
+| `timeout_ms` | Default 30000. `tangle-sandbox` 0.2.1 waits for this many milliseconds plus 15 seconds. A command that runs longer raises an error that names the timeout. |
+| `session_id` | Accepted and not sent |
 
 The default directory is `/home/agent`, or the cloned repository when the sandbox was created with `git`.
 Request: `POST /v1/sandboxes/{id}/runtime/process/spawn`
@@ -191,7 +192,7 @@ header, *rows = box.read("orders.csv").splitlines()
 print(len(rows), "orders")  # 2 orders
 ```
 
-Reads a UTF-8 text file. A relative path resolves from `/home/agent`. File calls only reach `/home/agent`. An absolute path outside that folder is refused with a 403 error.
+Reads a UTF-8 text file. A relative path resolves from `/home/agent`. An absolute path outside `/home/agent`, `/tmp`, `/output`, `/home/user` and `/opt/cache` is refused. `resolveWorkspacePath()` in `apps/sidecar/src/lib/workspace.ts` applies those roots.
 Request: `POST /v1/sandboxes/{id}/runtime/files/read`
 
 ### `write`
@@ -206,6 +207,7 @@ box.write("reports/monday.md", "# Monday\n")
 
 Writes a UTF-8 text file, replacing any content.
 Request: `POST /v1/sandboxes/{id}/runtime/files/write`
+
 
 ### `search`
 
@@ -241,12 +243,12 @@ prompt(message: str, options: PromptOptions | None = None) -> PromptResult
 Sends `message` to the sandbox's coding agent and waits for the whole turn.
 Returns `PromptResult(success, response, error, trace_id, duration_ms, usage)`. A failed turn comes back with `success=False` and `error` set; it does not raise.
 
-| `PromptOptions` field | Description                                                                |
-| --------------------- | -------------------------------------------------------------------------- |
-| `session_id`          | Continue a conversation                                                    |
-| `backend`             | `BackendConfig(type=..., model=..., profile=...)` to send with the message |
-| `timeout_ms`          | Longest wait between events                                                |
-| `context`             | Sent as metadata with the turn                                             |
+| `PromptOptions` field | Description |
+| --- | --- |
+| `session_id` | Continue a conversation |
+| `backend` | `BackendConfig(type=..., model=..., profile=...)` to send with the message |
+| `timeout_ms` | Longest wait between events |
+| `context` | Sent as metadata with the turn |
 
 Request: `POST /v1/sandboxes/{id}/runtime/agents/run/stream`
 
@@ -280,12 +282,12 @@ stream_prompt(message: str, options: PromptOptions | None = None) -> Iterator[Sa
 
 Yields `SandboxEvent(type, data, id)` as the agent works. On `AsyncSandboxInstance` it is an async iterator.
 
-| Event `type`           | `data`                                                               |
-| ---------------------- | -------------------------------------------------------------------- |
+| Event `type` | `data` |
+| --- | --- |
 | `message.part.updated` | `part` (with `type` such as `text` or `tool`) and, for text, `delta` |
-| `result`               | `finalText` and `tokenUsage`                                         |
-| `trace.id`             | `traceId`                                                            |
-| `error`                | `message`                                                            |
+| `result` | `finalText` and `tokenUsage` |
+| `trace.id` | `traceId` |
+| `error` | `message` |
 
 {/* sandbox-proof: skip Uses the sandbox created in the preceding example */}
 
@@ -316,17 +318,17 @@ Fixed. ...
 
 `box.git` runs [git](/sandbox/git) in the working directory. `AsyncSandboxInstance.git` has the same methods as coroutines.
 
-| Method                            | Returns                                                                                                               | Request                         |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `status()`                        | `GitStatus`: `is_repo`, `branch`, `head`, `is_dirty`, `ahead`, `behind`, `staged`, `modified`, `untracked`            | `GET .../runtime/git/status`    |
-| `log(limit=10)`                   | `list[GitCommit]`                                                                                                     | `GET .../runtime/git/log`       |
-| `diff(ref=None)`                  | `GitDiff`: `files`, `additions`, `deletions`, `raw`. `diff()` shows unstaged changes; `diff("HEAD")` adds staged ones | `GET .../runtime/git/diff`      |
-| `add(paths)`                      |                                                                                                                       | `POST .../runtime/git/add`      |
-| `commit(message, *, amend=False)` | `GitCommit`: `sha`, `short_sha`, `message`, `author`, `email`, `date`                                                 | `POST .../runtime/git/commit`   |
-| `push(*, force=False)`            |                                                                                                                       | `POST .../runtime/git/push`     |
-| `pull(*, rebase=False)`           |                                                                                                                       | `POST .../runtime/git/pull`     |
-| `branches()`                      | `list[GitBranch]`: `name`, `current`, `upstream`, `commit`                                                            | `GET .../runtime/git/branches`  |
-| `checkout(ref, *, create=False)`  |                                                                                                                       | `POST .../runtime/git/checkout` |
+| Method | Returns | Request |
+| --- | --- | --- |
+| `status()` | `GitStatus`: `is_repo`, `branch`, `head`, `is_dirty`, `ahead`, `behind`, `staged`, `modified`, `untracked` | `GET .../runtime/git/status` |
+| `log(limit=10)` | `list[GitCommit]` | `GET .../runtime/git/log` |
+| `diff(ref=None)` | `GitDiff`: `files`, `additions`, `deletions`, `raw`. `diff()` shows unstaged changes; `diff("HEAD")` adds staged ones | `GET .../runtime/git/diff` |
+| `add(paths)` | | `POST .../runtime/git/add` |
+| `commit(message, *, amend=False)` | `GitCommit`: `sha`, `short_sha`, `message`, `author`, `email`, `date` | `POST .../runtime/git/commit` |
+| `push(*, force=False)` | | `POST .../runtime/git/push` |
+| `pull(*, rebase=False)` | | `POST .../runtime/git/pull` |
+| `branches()` | `list[GitBranch]`: `name`, `current`, `upstream`, `commit` | `GET .../runtime/git/branches` |
+| `checkout(ref, *, create=False)` | | `POST .../runtime/git/checkout` |
 
 `push` and `pull` use the credentials in the sandbox, such as a token from `GitConfig(auth=GitAuth(token=...))` at create.
 `commit` takes no author, and the sandbox has no git identity, so set one first. This makes a repository in the working directory and commits a file:

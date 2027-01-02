@@ -152,14 +152,14 @@ It prints:
 
 ## Timeouts and retries
 
-| What                                      | Limit                                                                                                                                                                    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Each request                              | `timeout_ms` on the client, default 30000 ms                                                                                                                             |
-| `exec`                                    | `ExecOptions.timeout_ms` (default 30000 ms) plus 15 s for the response. `tangle-sandbox` 0.2.1 waits at most 600 seconds. For a longer command, use `box.process.spawn`. |
-| `prompt`, `stream_prompt`, `stream_batch` | 300 s without an event, or `PromptOptions.timeout_ms`                                                                                                                    |
-| `wait_for`                                | `WaitForOptions.timeout_ms`, default 120000 ms, polling every 2000 ms                                                                                                    |
-| `snapshot`, `restore_paths`               | up to 600 s for the operation                                                                                                                                            |
-| Fleet dispatch                            | the larger of `timeout_ms` and 600 s, plus 15 s                                                                                                                          |
+| What | Limit |
+| --- | --- |
+| Each request | `timeout_ms` on the client, default 30000 ms |
+| `exec` | `ExecOptions.timeout_ms` (default 30000 ms) plus 15 s for the response. In `tangle-sandbox` 0.2.1 that wait is `timeoutMs / 1000 + TIMEOUTS["margin"]` in `tangle_sandbox/_generated_operations.py`. |
+| `prompt`, `stream_prompt`, `stream_batch` | 300 s without an event, or `PromptOptions.timeout_ms` |
+| `wait_for` | `WaitForOptions.timeout_ms`, default 120000 ms, polling every 2000 ms |
+| `snapshot`, `restore_paths` | up to 600 s for the operation |
+| Fleet dispatch | the larger of `timeout_ms` and 600 s, plus 15 s |
 
 `GET`, `PUT`, `DELETE`, `HEAD` and `OPTIONS` requests are retried up to 3 times on a 429, 502, 503 or 504 whose error code is retryable, waiting for `Retry-After`.
 `create()` sends an `Idempotency-Key` with every attempt. When the service is out of capacity it sends the same request again for up to 150 s or the client timeout, whichever comes first, so a retry joins the first create instead of making a second sandbox.
