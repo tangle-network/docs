@@ -143,7 +143,7 @@ It prints:
 - `create()` waits until the sandbox runs. If the sandbox exists but does not become ready, it raises `PartialFailureError`, whose `resource_id` is the sandbox to look at or delete.
 - `resume()` can return while the sandbox is still starting, and so can a create you send yourself with `client.fetch`. Then `exec`, `read`, `write`, `prompt` and the other calls raise `StateError` until you call `box.wait_for(SandboxStatus.RUNNING)`.
 - Pass `SandboxStatus` members, not strings. `wait_for("running")` raises `AttributeError` instead of `TimeoutError` when it times out, and `ListSandboxOptions(status="running")` raises at once.
-- `exec` runs the command with bash and merges stderr into stdout, so `ExecResult.stderr` is empty. A non-zero exit code is returned, not raised.
+- `exec` runs the command with bash and returns separate `stdout` and `stderr`. Pass `ExecOptions(merge_stderr=True)` to combine them. A non-zero exit code is returned, not raised. To cancel a running command, start it with `exec_start` and call `exec_cancel`.
 - A `cwd` that does not exist is ignored: the command runs in the default directory, `/home/agent`, or the cloned repository when the sandbox was created with `git`.
 - `prompt()` returns `success=False` with `error` set when the turn fails. Check `success`.
 - `box.read` and `box.write` handle UTF-8 text only. For bytes, use `box.fs.upload_data` and `box.fs.download`.

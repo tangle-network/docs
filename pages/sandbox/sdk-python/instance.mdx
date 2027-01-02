@@ -156,7 +156,9 @@ print(result.stdout)
 It prints exit code 2, then the file that is there and the message about the one that isn't.
 
 Runs `command` with bash and waits for it. Returns `ExecResult(exit_code, stdout, stderr)`; a non-zero exit code is returned, not raised.
-stderr is merged into stdout, so `stderr` is empty.
+`stdout` and `stderr` are separate. Pass `ExecOptions(merge_stderr=True)` to combine stderr into `stdout` and leave `stderr` empty.
+
+To cancel a running command, start it with `exec_start`, then call `exec_cancel`. Cancel sends `SIGKILL` to the process tree, so child processes stop too.
 
 | `ExecOptions` field | Description |
 | --- | --- |
@@ -164,6 +166,7 @@ stderr is merged into stdout, so `stderr` is empty.
 | `env` | Extra environment variables |
 | `timeout_ms` | Default 30000. A command that runs longer raises an error that names the timeout |
 | `session_id` | Accepted and not sent |
+| `merge_stderr` | Default false. True combines stderr into `stdout` |
 
 The default directory is `/home/agent`, or the cloned repository when the sandbox was created with `git`.
 Request: `POST /v1/sandboxes/{id}/runtime/process/spawn`

@@ -62,7 +62,8 @@ The SDK programs print `0 499999500000`: the exit code, then the output.
 | `env` | Extra environment variables for this command. |
 | `timeoutMs` | Ends the command after this long. The default and the ceiling are on [Limits](/sandbox/limits). |
 | `sessionId` | Resolves `cwd` inside that task session's isolated workspace. |
-| `signal` | An `AbortSignal` that cancels the call. |
+| `signal` | An `AbortSignal` that cancels the call and kills the process tree. |
+| `execStart` / `exec_start` | Starts the command and returns a handle. `cancel()` / `exec_cancel` sends `SIGKILL` to the process tree. |
 
 This program runs a project's tests in its own folder, with a time limit, and prints the totals:
 
@@ -161,7 +162,7 @@ Delete the sandbox with `tangle sandbox delete my-project --force` when you're d
 
 ## Run commands as root
 
-Create a Firecracker sandbox with `privilege: "rootless"`, and its commands run as root. They can install packages with `apt-get` and make folders such as `/app`:
+Create a Firecracker sandbox with `privilege: "rootless"` (`privilege="rootless"` in Python), and its commands run as root. They can install packages with `apt-get` and make folders such as `/app`:
 
 {/* sandbox-proof: run */}
 
@@ -379,6 +380,8 @@ process 4211 answers <h1>Hello from a sandbox</h1>
 | `logs()` | Async iterable of `stdout`, `stderr` and `gap` entries; a gap reports `missedBytes` that were dropped. |
 | `stdout()`, `stderr()` | Async iterables of one stream's text. |
 | `kill(signal, { tree })` | Sends a signal; `tree: true` signals the whole process tree. |
+| `writeStdin(data)` / `write_stdin` | Writes to a process started with `keepStdinOpen` / `keep_stdin_open`. Reconnect with `get(pid)` and write again. |
+| `closeStdin()` / `close_stdin` | Closes stdin so the process sees EOF. |
 
 `box.process.list()` lists processes, and `box.process.get(pid)` returns a handle or `null` when the pid is unknown.
 
@@ -492,7 +495,7 @@ To stop it from another program, keep `server.pid` and the sandbox's id, and get
 
 ### Exact arguments and stdin
 
-`spawnExact(executable, args, options)` runs a program without a shell, so arguments are passed exactly. Its `stdin` option writes those bytes and then closes stdin. For a program you need to type into, open a [terminal](/sandbox/terminals).
+`spawnExact(executable, args, options)` runs a program without a shell, so arguments are passed exactly. Its `stdin` option writes those bytes and then closes stdin. Pass `keepStdinOpen: true` (`keep_stdin_open=True` in Python) to leave stdin open, then write later with `writeStdin` / `write_stdin` and finish with `closeStdin` / `close_stdin`. For an interactive terminal, open a [terminal](/sandbox/terminals).
 
 Use it when a value comes from a user. Here the customer's name would break a shell command, and the data goes in through stdin without a file:
 
@@ -611,7 +614,7 @@ tangle process kill my-project 4211
 
 ## Python
 
-`exec` runs the command under `bash`, merges stderr into stdout, raises on timeout, and silently ignores a `cwd` that does not exist. `run_code` keeps variables between calls that share a `session_id`:
+`exec` runs the command under `bash` and returns separate `stdout` and `stderr`. Pass `ExecOptions(merge_stderr=True)` to combine them. A timeout raises, and a `cwd` that does not exist is ignored. To cancel a running command, start it with `exec_start` and call `exec_cancel`; cancel sends `SIGKILL` to the process tree. `run_code` keeps variables between calls that share a `session_id`:
 
 {/* sandbox-proof: run */}
 

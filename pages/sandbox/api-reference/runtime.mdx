@@ -95,7 +95,8 @@ A non-zero exit is still a 201; read `exitCode`. A command that runs past `timeo
 | `GET /process` | Lists the processes the sandbox tracks, with their status. |
 | `GET /process/{pid}` | Reads one process: its command, folder, state, exit code and the names of the variables it was started with. |
 | `GET /process/{pid}/logs` | Streams the process's stdout and stderr as server-sent events, starting with what it has already printed. |
-| `DELETE /process/{pid}` | Sends a signal to the process. The body may name `signal`, such as `SIGTERM` or `SIGKILL`. |
+| `DELETE /process/{pid}` | Sends a signal to the process. The body may name `signal`, such as `SIGTERM` or `SIGKILL`, and `tree: true` to signal the process tree. |
+| `POST /process/{pid}/stdin` | Writes to a running process stdin. The body may name `data` and `close`. Reconnect by PID and write again. A closed or exited stdin is refused. |
 | `POST /process/ensure-dev-server` | Starts the workspace's dev server, installing dependencies first if they are missing, or returns the one already running. It detects Node, Rust, Go and Python projects. |
 | `POST /terminals/commands` | Runs a shell command and answers with its output. Takes `command`, and optionally `cwd`, `env` and `timeout`. |
 
@@ -110,7 +111,8 @@ A non-zero exit is still a 201; read `exitCode`. A command that runs past `timeo
 | `inheritEnv` | boolean | No | Start from the sandbox's environment. Default `true`. |
 | `blocking` | boolean | No | Wait for the process to exit. Default `false`. |
 | `timeoutMs` | integer | No | How long a blocking process may run. |
-| `stdin` | string | No | Text written to the process's standard input. |
+| `stdin` | string | No | Text written to the process's standard input. Closed after the write unless `keepStdinOpen` is true. |
+| `keepStdinOpen` | boolean | No | Leave stdin open after spawn so later `POST /process/{pid}/stdin` writes can send more bytes. Default `false`. Only valid for a non-blocking spawn. |
 | `idempotencyKey` | string | No | Makes a repeated spawn with the same key return the first process. Needs `inheritEnv: false`. |
 | `retentionMs` | integer | No | How long the result of a keyed process is kept. Needs `idempotencyKey`. |
 
