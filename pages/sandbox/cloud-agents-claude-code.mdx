@@ -63,7 +63,7 @@ const run = await box.prompt("`npm test` fails. Find the cause and fix it.");
 console.log(run.success ? run.response : run.error);
 
 const change = await box.exec("git add --intent-to-add --all && git diff --binary refs/tangle/start --");
-if (change.exitCode !== 0 || !change.stdout) throw new Error(change.stderr || "No patch saved");
+if (change.exitCode !== 0 || !change.stdout) throw new Error(change.stderr || "No patch saved. The sandbox was not deleted.");
 await writeFile("fix.patch", change.stdout);
 if (run.success) await box.delete();
 ```
@@ -101,7 +101,7 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
     print(run.response if run.success else run.error)
     change = box.exec("git add --intent-to-add --all && git diff --binary refs/tangle/start --")
     if change.exit_code != 0 or not change.stdout:
-        raise RuntimeError(change.stderr or "No patch saved")
+        raise RuntimeError(change.stderr or "No patch saved. The sandbox was not deleted.")
     Path("fix.patch").write_text(change.stdout)
     if run.success:
         box.delete()
@@ -111,7 +111,7 @@ with Sandbox() as client:  # reads TANGLE_API_KEY
 
 The demo repository has tests that fail on purpose. Claude Code looks for the cause, edits the code and tells you what it did, and `fix.patch` holds the change, new files included. For your own work, put your repository's address in place of the example's. A private one needs [access](/sandbox/git#clone-a-private-repository).
 
-The examples mark the starting commit in the sandbox as `refs/tangle/start`. If the task fails, the patch is empty or saving fails, keep the sandbox. Retry step 3 with the printed sandbox ID in place of `claude`. [Stop the sandbox](/sandbox/lifecycle#stop-and-resume) if you need to come back later.
+The examples mark the starting commit in the sandbox as `refs/tangle/start`. If the task fails, the patch is empty or saving fails, the sandbox stays. It costs money until it stops or you delete it, with `tangle sandbox stop <id>` or `tangle sandbox delete <id>`. If saving failed, run step 3 of the CLI example again with the printed sandbox ID in place of `claude`. If the patch is empty, read Claude Code's answer first because it may have found nothing to change. You can [come back to a stopped sandbox](/sandbox/lifecycle#stop-and-resume) later.
 
 Anthropic bills the model calls to your key. Tangle bills [the machine by the second](/sandbox/cost).
 
@@ -218,7 +218,7 @@ tangle agent prompt claude 'Run npm test. Name one failing test. Change nothing.
 tangle agent prompt claude 'Fix the test you picked.' --session first-fix
 ```
 
-This also works from another computer. Save the change and delete the sandbox, as in step 3, when you are done.
+This also works from another computer. When you are done, save the change as in step 3, then delete the sandbox.
 
 ## Get the files out and open a pull request
 
@@ -275,13 +275,20 @@ async function fix(test: string) {
     `node --test test/${test}.test.js fails. Fix the cause. Don't change the test.`,
   );
   const change = await box.exec("git add --intent-to-add --all && git diff --binary refs/tangle/start --");
-  if (change.exitCode !== 0 || !change.stdout) throw new Error(change.stderr || "No patch saved");
+  if (change.exitCode !== 0 || !change.stdout) throw new Error(change.stderr || "No patch saved. The sandbox was not deleted.");
   await writeFile(`${test}.patch`, change.stdout);
   console.log(test, run.success ? run.response : run.error);
   if (run.success) await box.delete();
 }
 
-await Promise.all(["cli", "dates", "format"].map(fix));
+await Promise.all(
+  ["cli", "dates", "format"].map((test) =>
+    fix(test).catch((error) => {
+      console.error(test, error.message); // the other tasks go on
+      process.exitCode = 1;
+    }),
+  ),
+);
 ```
 
 For one budget over all of them, use a [fleet](/sandbox/agents-fleet).
