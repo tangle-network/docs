@@ -1,0 +1,45 @@
+---
+title: OpenHands on Tangle
+description: Watch OpenHands reproduce a failing test, apply the upstream patch and reopen the same workspace on a Tangle sandbox. See how to verify the sandbox and delete it.
+---
+
+# Run OpenHands on Tangle
+
+In our OpenHands preview, you can start a Tangle sandbox from **Manage backends**, work on a repository, close the app and resume the same conversation. You approve the login in your browser. Canvas connects without asking you to paste a key or a server address.
+
+**Availability.** We tested the [proposed Canvas change](https://github.com/OpenHands/OpenHands/issues/21188) with a source build of the Tangle CLI. This preview needs both changes. The standard OpenHands app and the [published CLI](https://www.npmjs.com/package/@tangle-network/sandbox-cli) do not yet include the full flow.
+
+<video controls playsInline preload="metadata" poster="/images/docs/openhands-start.png" width="100%" aria-label="OpenHands connects to a Tangle sandbox, fixes a failing test, reopens the conversation and deletes the sandbox">
+  <source src="/images/docs/openhands-tangle.mp4" type="video/mp4" />
+  <a href="/images/docs/openhands-tangle.mp4">Download the Canvas recording</a>
+</video>
+
+## Start a sandbox in the preview
+
+1. On a trusted, single-user machine, follow the [preview setup](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/REPLAY.md). The host registers the provider. The page can only select a provider the host already knows.
+2. Open **Manage backends → Add backend → Providers → Tangle**. If you see [Open sign-in page](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/evidence/desktop-signed-out.png), select it. Approve the Tangle CLI in your browser.
+3. Check the lifetime and spending limit on the card. Select **Start sandbox**. The CLI requests billable [sandbox compute](https://sandbox.tangle.tools/pricing) and starts the [Agent Server version pinned by Canvas](https://github.com/drewstone/OpenHands/blob/0147b0d8d30972430ed210cd522ddbb52868c208/config/defaults.json).
+4. Check the sandbox ID and expiry in **Manage backends**. Select the Tangle backend, set up your model in OpenHands and start a conversation. Model charges depend on the provider you configure in OpenHands.
+
+The CLI keeps your Tangle sign-in on the machine running Canvas. The app receives a session key for one Agent Server. Its [HTTPS preview](/sandbox/ports-previews) is publicly reachable. Keep the connection details, your browser profile and the host bridge private.
+
+## Reconnect or recover a lost reply
+
+Before expiry, select the same backend and reopen the conversation. If the first launch loses its reply, choose **Try again**. Canvas reuses the original request so Tangle can return the same sandbox.
+
+We dropped the reply after the sandbox started, reloaded Canvas and retried. Tangle returned the same sandbox. We then blocked validation. The provider deleted the sandbox before Canvas could attach it. [Check the request and sandbox IDs](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/evidence/recovery.json).
+
+<video controls playsInline preload="none" poster="/images/docs/openhands-retry.png" width="100%" aria-label="Canvas retries the original request after a lost reply and cleans up after failed validation">
+  <source src="/images/docs/openhands-recovery.mp4" type="video/mp4" />
+  <a href="/images/docs/openhands-recovery.mp4">Download the recovery recording</a>
+</video>
+
+Export your work while the sandbox is running. This is a temporary workspace. Closing Canvas leaves the sandbox running. To delete the sandbox and its files, select **Stop sandbox** and confirm the ID. If Canvas cannot confirm deletion, keep the ID and check the sandbox in your Tangle account.
+
+## Check the work
+
+The recording replays [OpenHands SDK pull request #7694](https://github.com/OpenHands/software-agent-sdk/pull/7694). A user message could split the results of two tool calls. The hosted terminal reproduced the failure, applied the published patch and passed all 24 tests. The tests passed again after reconnect.
+
+We supplied the patch and used OpenHands TestLLM to script the tool calls. The terminal, tests, sandbox and deletion were real. We repeated the task from web Canvas, Linux desktop and the Python SDK, then compared the hostname and file hashes through the Tangle CLI.
+
+[See the sandbox IDs, test results and replay scripts](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/README.md). The [Python example](https://github.com/drewstone/OpenHands/blob/f33780fe54eb899e4c171b37511c0dfe1a1c8139/.pr/hosted/replay/workspace.py) connects an OpenHands `RemoteWorkspace` without a running Canvas app.
